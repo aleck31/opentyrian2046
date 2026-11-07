@@ -64,6 +64,8 @@ typedef enum
 extern RenderContext render_context;
 // Set while drawing commands the classic camera skips.
 extern bool render_hidden;
+// Set while a camera hides a classic overlay: blits and fills draw and record nothing.
+extern bool render_muted;
 
 SDL_Surface *render_create_surface(int width, int height);
 SDL_Surface *render_create_target(int width, int height, int scale);
@@ -85,6 +87,8 @@ bool render_image_shared(const RenderImage *image);
 RenderPlanes render_planes_retain(const RenderImage *image, int scale);
 void render_planes_release(RenderPlanes *planes);
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
+// Draws planes 1:1 at physical pixel (px, py); HUD layouts place art at half units.
+void render_blit_physical(RenderTarget target, int px, int py, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value);
 void render_blit_planes(RenderTarget target, int x, int y, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
 // Whether a pixel draw at world (x, y) lands on the target under the camera rules.
 bool render_point_visible(RenderTarget target, int x, int y);

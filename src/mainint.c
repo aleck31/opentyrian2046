@@ -19,6 +19,7 @@
 #include "mainint.h"
 #include "display_list.h"
 #include "view.h"
+#include "hud.h"
 #include "gameplay_clock.h"
 
 #include "backgrnd.h"
@@ -95,6 +96,7 @@ void JE_drawTextWindow(const char *text)
 
 	textErase = 100;
 	JE_outText(VGAScreenSeg, 20, 190, text, 0, 4);
+	hud_message(text);
 }
 
 void JE_outCharGlow(JE_word x, JE_word y, const char *s)
@@ -2054,8 +2056,13 @@ void JE_inGameHelp(void)
 	}
 
 	// "press a key"
-	blit_sprite(VGAScreenSeg, 16, 189, OPTION_SHAPES, 36);  // in-game text area
-	JE_outText(VGAScreenSeg, 120 - JE_textWidth(miscText[5-1], TINY_FONT) / 2 + 20, 190, miscText[5-1], 0, 4);
+	if (view_wide())
+		hud_modal_message(miscText[5-1]);
+	else
+	{
+		blit_sprite(VGAScreenSeg, 16, 189, OPTION_SHAPES, 36);  // in-game text area
+		JE_outText(VGAScreenSeg, 120 - JE_textWidth(miscText[5-1], TINY_FONT) / 2 + 20, 190, miscText[5-1], 0, 4);
+	}
 
 	do
 	{
@@ -4183,7 +4190,11 @@ redo:
 	}
 
 	if (play_demo)
+	{
+		hud_classic_overlay_begin(false);
 		JE_dString(VGAScreen, 115, 10, miscText[7], SMALL_FONT_SHAPES); // insert coin
+		hud_classic_overlay_end();
+	}
 
 	if (this_player->is_alive && !endLevel)
 	{

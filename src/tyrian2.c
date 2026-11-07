@@ -23,6 +23,7 @@
 #include "display_list.h"
 #include "gameplay_clock.h"
 #include "view.h"
+#include "hud.h"
 #include "map_edges.h"
 
 #include "animlib.h"
@@ -152,6 +153,7 @@ void JE_starShowVGA(void)
 {
 	bool show = !playerEndLevel && !skipStarShowVGA;
 	bool present = gameplay_clock_present(reallyEndLevel);
+	hud_update();
 	if (show)
 	{
 		SDL_Rect view = render_context.view, viewport = render_context.viewport;
@@ -180,6 +182,7 @@ void JE_starShowVGA(void)
 				command.args[i] = args[i];
 			replay(&command, render_target_ref(VGAScreenSeg), render_target_ref(game_screen));
 		}
+		hud_draw_overlays();
 		display_list_present_scope(false);
 	}
 	display_list_finish_tick();
@@ -863,6 +866,7 @@ start_level_first:
 	JE_drawOptions();
 
 	JE_outText(VGAScreen, 268, twoPlayerMode ? 76 : 118, levelName, 12, 4);
+	hud_begin_level();
 
 	JE_showVGA();
 	JE_gammaCorrect(&colors, gammaCorrection);
@@ -2140,11 +2144,13 @@ draw_player_shot_loop_end:
 			{
 				warningColChange = -warningColChange;
 			}
+			hud_classic_overlay_begin(false);
 			fill_rectangle_xy(VGAScreen, 24, 181, 138, 183, warningCol);
 			fill_rectangle_xy(VGAScreen, 175, 181, 287, 183, warningCol);
 			fill_rectangle_xy(VGAScreen, 24, 0, 287, 3, warningCol);
 
 			JE_outText(VGAScreen, 140, 178, "WARNING", 7, (warningCol % 16) / 2);
+			hud_classic_overlay_end();
 
 		}
 	}
@@ -2190,6 +2196,7 @@ draw_player_shot_loop_end:
 
 	if (debug)
 	{
+		hud_classic_overlay_begin(true);
 		for (size_t i = 0; i < 9; i++)
 		{
 			tempStr[i] = '0' + smoothies[i];
@@ -2209,12 +2216,15 @@ draw_player_shot_loop_end:
 		snprintf(buffer, sizeof(buffer), "X:%d Y:%-5d  %s FPS  %d %d %d %d", (mapX - 1) * 12 + player[0].x, curLoc, tempStr, player[0].x_velocity, player[0].y_velocity, player[0].x, player[0].y);
 		JE_outText(VGAScreen, 45, 175, buffer, 15, 3);
 		lastDebugTime = debugTime;
+		hud_classic_overlay_end();
 	}
 
 	if (displayTime > 0)
 	{
 		displayTime--;
+		hud_classic_overlay_begin(true);
 		JE_outTextAndDarken(VGAScreen, 90, 10, miscText[59], 15, (JE_byte)flash - 8, FONT_SHAPES);
+		hud_classic_overlay_end();
 		flash += flashChange;
 		if (flash > 4 || flash == 0)
 			flashChange = -flashChange;
@@ -2250,10 +2260,12 @@ draw_player_shot_loop_end:
 			soundQueue[7] = S_WARNING;
 		}
 
+		hud_classic_overlay_begin(false);
 		JE_textShade (VGAScreen, 140, 6, miscText[66], 7, (levelTimerCountdown % 20) / 3, FULL_SHADE);
 		// Don't use floats due to rounding.
 		snprintf(buffer, sizeof(buffer), "%d.%d", levelTimerCountdown / 100, (levelTimerCountdown / 10) % 10);
 		JE_dString (VGAScreen, 100, 2, buffer, SMALL_FONT_SHAPES);
+		hud_classic_overlay_end();
 	}
 
 	/*GAME OVER*/
@@ -2273,7 +2285,11 @@ draw_player_shot_loop_end:
 				if (play_demo || normalBonusLevelCurrent || bonusLevelCurrent)
 					reallyEndLevel = true;
 				else
+				{
+					hud_classic_overlay_begin(true);
 					JE_dString(VGAScreen, 120, 60, miscText[21], FONT_SHAPES); // game over
+					hud_classic_overlay_end();
+				}
 
 				if (firstGameOver)
 				{
@@ -2476,7 +2492,9 @@ draw_player_shot_loop_end:
 
 	draw_boss_bar();
 
+	hud_classic_overlay_begin(false);
 	JE_inGameDisplays();
+	hud_classic_overlay_end();
 
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
@@ -5368,6 +5386,14 @@ void draw_boss_bar(void)
 		boss_bar[1].link_num = 0;
 	}
 
+	unsigned int armor[2] = { 0 }, flash[2] = { 0 };
+	for (unsigned int b = 0; b < bars && b < COUNTOF(armor); b++)
+	{
+		armor[b] = boss_bar[b].armor;
+		flash[b] = boss_bar[b].color;
+	}
+	hud_boss_bars(bars, armor, flash);
+
 	for (unsigned int b = 0; b < bars; b++)
 	{
 		unsigned int x = (bars == 2)
@@ -5375,8 +5401,10 @@ void draw_boss_bar(void)
 		               : ((levelTimer) ? 250 : 155);  // level timer and boss bar would overlap
 		unsigned int y = (levelTimer) ? 15 : 7;
 
+		hud_classic_overlay_begin(false);
 		JE_barX(x - 25, y, x + 25, y + 5, 115);
 		JE_barX(x - (boss_bar[b].armor / 10), y, x + (boss_bar[b].armor + 5) / 10, y + 5, 118 + boss_bar[b].color);
+		hud_classic_overlay_end();
 
 		if (boss_bar[b].color > 0)
 			boss_bar[b].color--;

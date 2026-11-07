@@ -220,6 +220,87 @@ invalid:
 	return false;
 }
 
+bool hd_ui_load(const char *name, const Uint8 identity[32], const HDUiPiece *pieces, unsigned int count, RenderImage *images)
+{
+	FILE *file = hd_companion_open(name);
+	if (!file)
+	{
+		SDL_Log("HD UI art %s not found", name);
+		return false;
+	}
+	HDBank *bank = read_bank(file, identity, 8);
+	fclose(file);
+	const char *reason = "invalid file";
+	if (!bank)
+		goto invalid;
+	reason = "manifest identity";
+	if (!bank->source_matches)
+		goto invalid;
+	reason = "piece set";
+	if (bank->count != count)
+		goto invalid;
+	for (unsigned int i = 0; i < count; ++i)
+	{
+		const Uint8 *entry = NULL;
+		for (Uint32 j = 0; j < bank->count && !entry; ++j)
+		{
+			const Uint8 *candidate = bank->data + HD_HEADER_SIZE + HD_ENTRY_SIZE * j;
+			if (u16(candidate) == pieces[i].block && u16(candidate + 2) == pieces[i].slot)
+				entry = candidate;
+		}
+		reason = "piece set";
+		if (!entry || u16(entry + 4) != pieces[i].width || u16(entry + 6) != pieces[i].height)
+			goto invalid;
+		reason = "flags";
+		if (u32(entry + 28) != HD_CONTENT_OVERRIDE)
+			goto invalid;
+		const size_t n = (size_t)u16(entry + 8) * u16(entry + 10);
+		const Uint8 *coverage = bank->data + u32(entry + 20);
+		reason = "coverage";
+		for (size_t k = 0; k < n; ++k)
+			if (coverage[k] != 0 && coverage[k] != 255)
+				goto invalid;
+	}
+	for (unsigned int i = 0; i < count; ++i)
+	{
+		const Uint8 *entry = NULL;
+		for (Uint32 j = 0; j < bank->count && !entry; ++j)
+		{
+			const Uint8 *candidate = bank->data + HD_HEADER_SIZE + HD_ENTRY_SIZE * j;
+			if (u16(candidate) == pieces[i].block && u16(candidate + 2) == pieces[i].slot)
+				entry = candidate;
+		}
+		const int width = u16(entry + 4), height = u16(entry + 6);
+		const size_t n = (size_t)4 * width * height;
+		// Logical nearest planes are placeholders; the content override planes are authoritative at both art settings.
+		Uint8 *logical = calloc(2, (size_t)width * height);
+		if (!logical) abort();
+		render_image_init(&images[i], width, height, logical, logical + (size_t)width * height);
+		free(logical);
+		Uint8 *planes = malloc(2 * n);
+		if (!planes) abort();
+		memcpy(planes, bank->data + u32(entry + 12), n);
+		memcpy(planes + n, bank->data + u32(entry + 20), n);
+		images[i].hd_pixels = planes;
+		images[i].hd_coverage = planes + n;
+		images[i].content_override = true;
+	}
+	SDL_Log("HD UI art %s: %u pieces", name, count);
+	free(bank->data);
+	free(bank->rejected_records);
+	free(bank);
+	return true;
+invalid:
+	SDL_Log("HD UI art %s rejected: %s", name, reason);
+	if (bank)
+	{
+		free(bank->data);
+		free(bank->rejected_records);
+		free(bank);
+	}
+	return false;
+}
+
 void hd_bank_close(HDBank *bank)
 {
 	if (!bank)

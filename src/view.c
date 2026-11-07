@@ -1,6 +1,7 @@
 #include "view.h"
 
 #include "display_list.h"
+#include "hud.h"
 #include "video.h"
 
 #include "dev_harness.h"
@@ -84,7 +85,11 @@ void view_gameplay_begin(void)
 	if (forced)
 		view_setting = strcmp(forced, "classic") == 0 ? VIEW_CLASSIC : VIEW_WIDE;
 #endif
-	apply(view_setting);
+	ViewMode mode = view_setting;
+	// The wide camera needs its HUD art; without it the classic camera stays.
+	if (mode == VIEW_WIDE && !hud_art_ready())
+		mode = VIEW_CLASSIC;
+	apply(mode);
 }
 
 void view_gameplay_end(void)
@@ -112,6 +117,11 @@ void view_tick(void)
 #endif
 	if (!pending)
 		return;
+	if (requested == VIEW_WIDE && !hud_art_ready())
+	{
+		pending = false;
+		return;
+	}
 	pending = false;
 	// A camera switch is a flush point: queued commands replay into the surfaces they were recorded for.
 	display_list_reset();

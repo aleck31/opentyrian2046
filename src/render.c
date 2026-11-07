@@ -15,7 +15,7 @@ RenderContext render_context = {
 	.scale = 2,
 };
 
-bool render_hidden;
+bool render_hidden, render_muted;
 
 static RenderTarget targets[32], *last_target;
 static Uint64 target_generation, image_generation;
@@ -155,6 +155,8 @@ static void replay_fill(const RenderCommand *command, RenderTarget *target, Rend
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
+	if (render_muted)
+		return;
 	const int args[] = { x, y, width, height, color };
 	if (display_list_record(RENDER_OP_FILL, replay_fill, surface, NULL, args, COUNTOF(args), false, (RenderBox){ x, y, x + width, y + height })) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
@@ -444,8 +446,27 @@ void render_blit_planes(RenderTarget target, int x, int y, const RenderPlanes *p
 	}
 }
 
+void render_blit_physical(RenderTarget target, int px, int py, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value)
+{
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
+	px -= target.origin.x * target.scale;
+	py -= target.origin.y * target.scale;
+	const int width = planes->width, height = planes->height, physical_width = target.width * target.scale, physical_height = target.height * target.scale;
+	const Uint8 *coverage = planes->pixels + (size_t)width * height;
+	const int x0 = MAX(0, -px), x1 = MIN(width, physical_width - px);
+	for (int y = MAX(0, -py); y < MIN(height, physical_height - py); ++y)
+	{
+		Uint8 *d = target.pixels + (size_t)(py + y) * target.physical_pitch + px;
+		for (int x = x0; x < x1; ++x)
+			if (coverage[y * width + x])
+				d[x] = apply_effect(planes->pixels[y * width + x], d[x], effect, hue, value);
+	}
+}
+
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
 {
+	if (render_muted)
+		return;
 	RenderCommand *command = display_list_record(RENDER_OP_BLIT, replay_blit, surface, NULL, NULL, 0, false, render_span_box(surface, x, y, image->width / 2, image->height / 2, clip));
 	if (command)
 	{

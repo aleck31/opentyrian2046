@@ -65,7 +65,7 @@ android {
         assets.srcDirs += file("${buildDir}/generated/tyrianAssets").absolutePath
     }
     androidResources {
-        noCompress 'hd2', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
+        noCompress 'hd2', 'bin', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
     }
     lint {
         abortOnError false
@@ -83,12 +83,25 @@ if (!hdDirectory.isDirectory()) {
     hdDirectory = null
 }
 
+// Wide-camera companions: the HUD art and the packed map edges, from the HD set or the level worktree's build.
+def remasterFile = { String property, String fallback ->
+    def chosen = project.findProperty(property)?.toString()
+    def candidate = chosen != null ? file(chosen) : rootProject.file(fallback)
+    if (chosen != null && !candidate.isFile()) throw new GradleException("Missing ${property}: ${candidate}")
+    return candidate.isFile() ? candidate : null
+}
+def inHdSet = { String name -> hdDirectory != null && new File(hdDirectory, name).isFile() }
+def hudArt = inHdSet('hud2046.hd2') ? null : remasterFile('hudArt', '../../opentyrian2000-levels/build/hud/hud2046.hd2')
+def mapEdges = inHdSet('mapedges.bin') ? null : remasterFile('mapEdges', '../../opentyrian2000-levels/build/levels/mapedges.bin')
+
 tasks.register('stageTyrianData', Sync) {
-    description = "Stage original data and the selected HD companions into APK assets."
+    description = "Stage original data, the selected HD companions and the wide-camera companions into APK assets."
     from rootProject.file('../data')
     if (hdDirectory != null) {
-        from(hdDirectory) { include '*.hd2' }
+        from(hdDirectory) { include '*.hd2', 'mapedges.bin' }
     }
+    if (hudArt != null) from(hudArt)
+    if (mapEdges != null) from(mapEdges)
     into "${buildDir}/generated/tyrianAssets/data"
 }
 

@@ -1,0 +1,565 @@
+#include "hud.h"
+
+#include "config.h"
+#include "dev_harness.h"
+#include "display_list.h"
+#include "episodes.h"
+#include "fonthand.h"
+#include "hd_assets.h"
+#include "helptext.h"
+#include "mainint.h"
+#include "network.h"
+#include "player.h"
+#include "sprite.h"
+#include "tyrian2.h"
+#include "varz.h"
+#include "vga256d.h"
+#include "view.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { const char *name; Uint16 block, slot, width, height; } HudPiece;
+typedef enum { HUD_ART, HUD_BAR, HUD_SEGMENTS, HUD_PIPS, HUD_LAMPS, HUD_SIDEKICK, HUD_ICON, HUD_ICONS, HUD_NUMBER } HudKind;
+typedef enum
+{
+	HUD_VALUE_NONE, HUD_VALUE_POWER, HUD_VALUE_SHIELD, HUD_VALUE_ARMOR, HUD_VALUE_WEAPON_POWER, HUD_VALUE_WEAPON_MODE,
+	HUD_VALUE_CHARGE, HUD_VALUE_SIDEKICK_LEVEL, HUD_VALUE_SPECIAL, HUD_VALUE_SUPERBOMBS, HUD_VALUE_LIVES, HUD_VALUE_CASH
+} HudValue;
+// Positions and sizes are half units, which are physical pixels of the density-2 wide display.
+typedef struct
+{
+	const char *id;
+	Uint8 kind, value, player, slot;
+	Sint16 x, y, w, h;
+	Sint8 piece, warning;
+	Uint8 colour, colour_off, colour_on, count;
+	Uint16 sprite;
+	Uint8 when, cell_w, cell_h, gap, per_row, count_from, minus, advance;
+} HudElement;
+typedef struct { Sint16 x, y, w, h; } HudRect;
+typedef struct
+{
+	HudRect strip_cap_left, strip_cap_right, message_strip, message_text, level_name, warning_text,
+	        insert_coin, boss_bar, level_timer, banners;
+} HudOverlays;
+
+#include "hud_layout.h"
+
+enum { UNIT = 2, MAX_ELEMENTS = 64, LEVEL_NAME_TICKS = 100 };
+
+static RenderImage pieces[HUD_PIECE_COUNT];
+static bool art_tried, art_loaded;
+static int digit_piece, cap_left_piece, cap_right_piece;
+
+static int piece_named(const char *name)
+{
+	for (int i = 0; i < HUD_PIECE_COUNT; ++i)
+		if (!strcmp(hud_pieces[i].name, name))
+			return i;
+	return -1;
+}
+static SDL_Surface *base;
+static const HudElement *elements;
+static size_t element_count;
+static const HudOverlays *overlays;
+static bool two_player_layout, arcade_lives, composed;
+static Uint64 cache[MAX_ELEMENTS];
+static bool cached[MAX_ELEMENTS];
+static char message[256];
+static unsigned int level_name_ticks;
+static unsigned int boss_count, boss_armor[2], boss_flash[2];
+
+bool hud_art_ready(void)
+{
+	if (!art_tried)
+	{
+		art_tried = true;
+		HDUiPiece expected[HUD_PIECE_COUNT];
+		for (unsigned int i = 0; i < HUD_PIECE_COUNT; ++i)
+			expected[i] = (HDUiPiece){ hud_pieces[i].block, hud_pieces[i].slot, hud_pieces[i].width, hud_pieces[i].height };
+		digit_piece = piece_named("digit_0");
+		cap_left_piece = piece_named("strip_cap_left");
+		cap_right_piece = piece_named("strip_cap_right");
+		for (int d = 1; d < 10; ++d)
+			assert(piece_named((char[]){ 'd', 'i', 'g', 'i', 't', '_', (char)('0' + d), 0 }) == digit_piece + d);
+		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 &&
+		             hd_ui_load("hud2046.hd2", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
+	}
+	return art_loaded;
+}
+
+/* --- density-2 drawing on the wide display, recorded into its retained HUD or, in present scope, the frame --- */
+
+static RenderBox physical_box(int px, int py, int pw, int ph)
+{
+	return (RenderBox){ px / UNIT, py / UNIT, (px + pw + UNIT - 1) / UNIT, (py + ph + UNIT - 1) / UNIT };
+}
+
+static void fill_now(RenderTarget target, int px, int py, int pw, int ph, Uint8 color)
+{
+	SDL_Rect rect = { px - target.origin.x * target.scale, py - target.origin.y * target.scale, pw, ph };
+	SDL_FillSurfaceRect(target.surface, &rect, color);
+}
+
+static void replay_fill(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
+{
+	fill_now(*target, command->args[0], command->args[1], command->args[2], command->args[3], (Uint8)command->args[4]);
+}
+
+static void hud_fill(int px, int py, int pw, int ph, Uint8 color)
+{
+	if (render_muted || pw <= 0 || ph <= 0)
+		return;
+	const int args[] = { px, py, pw, ph, color };
+	if (!display_list_record_layers(RENDER_OP_HUD_FILL, replay_fill, RENDER_LAYER_WIDE, RENDER_LAYER_WIDE, args, COUNTOF(args), false, physical_box(px, py, pw, ph)))
+		fill_now(*render_target_ref(wide_display), px, py, pw, ph, color);
+}
+
+static void copy_now(RenderTarget target, RenderTarget source, int px, int py, int pw, int ph)
+{
+	for (int y = py; y < py + ph; ++y)
+		memcpy(target.pixels + (size_t)y * target.physical_pitch + px, source.pixels + (size_t)y * source.physical_pitch + px, pw);
+}
+
+static void replay_copy(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
+{
+	copy_now(*target, *source, command->args[0], command->args[1], command->args[2], command->args[3]);
+}
+
+// Erases a column rectangle back to the composed art.
+static void hud_restore(int px, int py, int pw, int ph)
+{
+	if (pw <= 0 || ph <= 0)
+		return;
+	const int args[] = { px, py, pw, ph };
+	if (!display_list_record_layers(RENDER_OP_HUD_COPY, replay_copy, RENDER_LAYER_WIDE, render_layer_of(base), args, COUNTOF(args), false, physical_box(px, py, pw, ph)))
+		copy_now(*render_target_ref(wide_display), *render_target_ref(base), px, py, pw, ph);
+}
+
+static void replay_blit(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
+{
+	render_blit_physical(*target, command->blit.x, command->blit.y, &command->blit.planes, command->blit.effect, command->blit.hue, command->blit.value);
+}
+
+static void hud_image(int px, int py, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value)
+{
+	if (render_muted || !image->pixels)
+		return;
+	RenderCommand *command = display_list_record_layers(RENDER_OP_HUD_BLIT, replay_blit, RENDER_LAYER_WIDE, RENDER_LAYER_WIDE, NULL, 0, false,
+		physical_box(px, py, image->width, image->height));
+	if (command)
+	{
+		command->blit.x = px;
+		command->blit.y = py;
+		command->blit.effect = effect;
+		command->blit.hue = hue;
+		command->blit.value = value;
+		command->blit.planes = render_planes_retain(image, 2);
+		return;
+	}
+	const bool hd = image->hd_pixels && (image->content_override || hd_art_enabled);
+	const RenderPlanes planes = { hd ? image->hd_pixels : image->pixels, NULL, image->width, image->height, hd };
+	render_blit_physical(*render_target_ref(wide_display), px, py, &planes, effect, hue, value);
+}
+
+static const RenderImage *sprite_image(unsigned int table, unsigned int index)
+{
+	return index < sprite_table[table].count && sprite_exists(table, index) ? &sprite(table, index)->image : NULL;
+}
+
+static const RenderImage *sprite2_image(const Sprite2_array *sheet, unsigned int index)
+{
+	return index > 0 && index <= sheet->count ? &sheet->images[index - 1] : NULL;
+}
+
+// The tiny font at density-2 pixels, coloured like JE_outText; `shade` adds JE_textShade's black outline.
+static void hud_text(int px, int py, const char *text, Uint8 bank, int brightness, bool shade)
+{
+	if (shade)
+	{
+		static const int offsets[][2] = { { -UNIT, 0 }, { UNIT, 0 }, { 0, -UNIT }, { 0, UNIT } };
+		for (unsigned int i = 0; i < COUNTOF(offsets); ++i)
+			hud_text(px + offsets[i][0], py + offsets[i][1], text, 0, -1, false);
+	}
+	for (const char *c = text; *c; ++c)
+	{
+		if (*c == ' ')
+		{
+			px += 6 * UNIT;
+			continue;
+		}
+		const int id = font_ascii[(unsigned char)*c];
+		const RenderImage *glyph = id >= 0 ? sprite_image(TINY_FONT, id) : NULL;
+		if (!glyph)
+			continue;
+		if (brightness >= 0)
+			hud_image(px, py, glyph, RENDER_HV_UNSAFE, bank << 4, brightness);
+		else
+			hud_image(px, py, glyph, RENDER_BLACK, 0, 0);
+		px += glyph->width + UNIT;
+	}
+}
+
+static void hud_sprite2x2(int px, int py, const Sprite2_array *sheet, unsigned int index)
+{
+	const unsigned int cells[] = { index, index + 1, index + 19, index + 20 };
+	for (unsigned int i = 0; i < 4; ++i)
+	{
+		const RenderImage *cell = sprite2_image(sheet, cells[i]);
+		if (cell)
+			hud_image(px + (i & 1) * 12 * UNIT, py + (i >> 1) * 14 * UNIT, cell, RENDER_COPY, 0, 0);
+	}
+}
+
+/* --- static composition --- */
+
+static void compose(void)
+{
+	const bool two = twoPlayerMode && !galagaMode;
+	two_player_layout = two;
+	arcade_lives = onePlayerAction;
+	elements = two ? hud_wide_2p_elements : hud_wide_1p_elements;
+	element_count = two ? COUNTOF(hud_wide_2p_elements) : COUNTOF(hud_wide_1p_elements);
+	overlays = two ? &hud_wide_2p_overlays : &hud_wide_1p_overlays;
+	assert(element_count <= MAX_ELEMENTS);
+	if (!base)
+		base = render_create_target(WIDE_UI_WIDTH, WIDE_UI_HEIGHT, 2);
+	RenderTarget target = *render_target_ref(base);
+	SDL_FillSurfaceRect(base, NULL, 0);
+	for (size_t i = 0; i < element_count; ++i)
+	{
+		const HudElement *e = &elements[i];
+		if (e->kind != HUD_ART || (e->when && !arcade_lives))
+			continue;
+		const RenderImage *image = &pieces[e->piece];
+		const RenderPlanes planes = { image->hd_pixels, NULL, image->width, image->height, true };
+		render_blit_physical(target, e->x, e->y, &planes, RENDER_COPY, 0, 0);
+	}
+	const int column = WIDE_COLUMN_WIDTH * UNIT;
+	hud_restore(0, 0, column, WIDE_UI_HEIGHT * UNIT);
+	hud_restore((WIDE_UI_WIDTH - WIDE_COLUMN_WIDTH) * UNIT, 0, column, WIDE_UI_HEIGHT * UNIT);
+	memset(cached, 0, sizeof(cached));
+	composed = true;
+}
+
+void hud_begin_level(void)
+{
+	message[0] = '\0';
+	level_name_ticks = LEVEL_NAME_TICKS;
+	boss_count = 0;
+	composed = false;
+	if (!hud_art_ready())
+		return;
+	view_init();
+	compose();
+	hud_update();
+}
+
+/* --- dynamic elements: the classic update rules in the wide rectangles, driven by dirty checks --- */
+
+static bool warning_for(unsigned int p)
+{
+	const bool low = player[p].is_alive && player[p].armor < 6 && (!isNetworkGame || thisPlayerNum == p + 1);
+	return p == 0 ? low : twoPlayerMode && !galagaMode && low;
+}
+
+static Uint64 element_state(const HudElement *e)
+{
+	const Player *p = &player[e->player];
+	switch (e->kind)
+	{
+	case HUD_ART:
+		return e->warning >= 0 && warning_for(e->player) && warningColChange > 0;
+	case HUD_SIDEKICK:
+	{
+		const unsigned int icon = options[p->items.sidekick[e->slot]].icongr;
+		return icon | (Uint64)p->sidekick[e->slot].ammo << 16 | (Uint64)p->sidekick[e->slot].ammo_max << 32;
+	}
+	default:
+		break;
+	}
+	switch (e->value)
+	{
+	case HUD_VALUE_POWER: return power / 10;
+	case HUD_VALUE_SHIELD: return p->shield | (Uint64)p->shield_max << 16;
+	case HUD_VALUE_ARMOR: return p->armor;
+	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
+	case HUD_VALUE_WEAPON_MODE: return player[0].weapon_mode;
+	case HUD_VALUE_CHARGE: return chargeLevel;
+	case HUD_VALUE_SIDEKICK_LEVEL: return player[1].items.sidekick_level;
+	case HUD_VALUE_SPECIAL: return player[0].items.special;
+	case HUD_VALUE_SUPERBOMBS: return p->superbombs;
+	case HUD_VALUE_LIVES: return *p->lives;
+	case HUD_VALUE_CASH: return p->cash;
+	default: return 0;
+	}
+}
+
+// JE_dBar3: value + 1 bands of two units from the bottom, colour + 2 rising every second band after the first two.
+static void draw_bands(const HudElement *e, int value)
+{
+	int colour = e->colour + 2, wait = 2;
+	const int bottom = e->y + e->h, band = 2 * UNIT;
+	for (int z = 0; z <= value && (z + 1) * band <= e->h; ++z)
+	{
+		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, colour);
+		if (wait > 0)
+			--wait;
+		else
+		{
+			++colour;
+			wait = 1;
+		}
+	}
+}
+
+static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
+{
+	const HudElement *e = &elements[index];
+	const Player *p = &player[e->player];
+	switch (e->kind)
+	{
+	case HUD_ART:
+		hud_restore(e->x, e->y, e->w, e->h);
+		if (state)
+			hud_image(e->x, e->y, &pieces[e->warning], RENDER_COPY, 0, 0);
+		break;
+	case HUD_BAR:
+		if (e->value == HUD_VALUE_POWER)
+		{
+			// Rows keep the colour of the level that filled them, like the classic generator bar.
+			const int level = MIN((int)state, e->h / UNIT), previous = had ? MIN((int)old, e->h / UNIT) : 0, bottom = e->y + e->h;
+			if (level > previous)
+				hud_fill(e->x, bottom - level * UNIT, e->w, (level - previous) * UNIT, e->colour + level / 7);
+			else
+				hud_restore(e->x, bottom - previous * UNIT, e->w, (previous - level) * UNIT);
+			break;
+		}
+		hud_restore(e->x, e->y, e->w, e->h);
+		draw_bands(e, e->value == HUD_VALUE_SHIELD ? p->shield : p->armor);
+		if (e->value == HUD_VALUE_SHIELD && p->shield != p->shield_max && p->shield_max * 2 * UNIT + UNIT <= e->h)
+			hud_fill(e->x, e->y + e->h - UNIT - p->shield_max * 2 * UNIT, e->w, 1, 68);
+		break;
+	case HUD_SEGMENTS:
+		hud_restore(e->x, e->y, e->w, e->h);
+		for (unsigned int j = 1; j <= state && (int)(j * (e->cell_w + e->gap)) <= e->w + e->gap; ++j)
+			hud_fill(e->x + (j - 1) * (e->cell_w + e->gap), e->y, e->cell_w, e->cell_h, e->colour + j);
+		break;
+	case HUD_PIPS:
+		hud_restore(e->x, e->y, e->w, e->h);
+		for (unsigned int k = 0; k < e->count; ++k)
+		{
+			const bool lit = e->value == HUD_VALUE_CHARGE ? k < state : (int)k + 1 == (int)state - 100;
+			hud_fill(e->x + k * (e->cell_w + e->gap), e->y, e->cell_w, e->cell_h, lit ? e->colour_on : e->colour_off);
+		}
+		break;
+	case HUD_LAMPS:
+	{
+		hud_restore(e->x, e->y, e->w, e->h);
+		const RenderImage *lit = sprite_image(OPTION_SHAPES, 18), *unlit = sprite_image(OPTION_SHAPES, 19);
+		if (lit && unlit)
+		{
+			hud_image(e->x, e->y, state == 1 ? lit : unlit, RENDER_COPY, 0, 0);
+			hud_image(e->x + e->w - 10 * UNIT, e->y, state == 1 ? unlit : lit, RENDER_COPY, 0, 0);
+		}
+		break;
+	}
+	case HUD_SIDEKICK:
+	{
+		hud_restore(e->x, e->y, e->w, e->h);
+		const unsigned int icon = state & 0xffff;
+		const RenderImage *image = icon > 0 ? sprite_image(OPTION_SHAPES, icon - 1) : NULL;
+		if (image)
+			hud_image(e->x + (e->w - image->width) / 2, e->y, image, RENDER_COPY, 0, 0);
+		// draw_segmented_gauge(colour 112, 2x2 segments one unit apart) 13 units below the icon's top.
+		const unsigned int ammo = p->sidekick[e->slot].ammo, segment = MAX(1, p->sidekick[e->slot].ammo_max / 10);
+		int gx = e->x + UNIT;
+		const int gy = e->y + 13 * UNIT;
+		for (unsigned int i = 0; i < ammo / segment && gx + 2 * UNIT <= e->x + e->w; ++i, gx += 3 * UNIT)
+			hud_fill(gx, gy, 2 * UNIT, 2 * UNIT, 112 + 12);
+		if (ammo % segment && gx + 2 * UNIT <= e->x + e->w)
+			hud_fill(gx, gy, 2 * UNIT, 2 * UNIT, 112 + 12 * (ammo % segment) / segment);
+		break;
+	}
+	case HUD_ICON:
+		hud_restore(e->x, e->y, e->w, e->h);
+		if (state > 0)
+			hud_sprite2x2(e->x, e->y, &spriteSheet10, special[state].itemgraphic);
+		break;
+	case HUD_ICONS:
+	{
+		hud_restore(e->x, e->y, e->w, e->h);
+		const int count = (int)state - e->minus;
+		const RenderImage *icon = sprite2_image(&spriteSheet9, e->sprite);
+		if (count <= 0 || !icon)
+			break;
+		if (count >= e->count_from)
+		{
+			char text[16];
+			snprintf(text, sizeof(text), "x%d", count);
+			hud_image(e->x, e->y, icon, RENDER_COPY, 0, 0);
+			hud_text(e->x + e->cell_w + 3 * UNIT, e->y + 4 * UNIT, text, 2, 6, true);
+			break;
+		}
+		for (int k = 0; k < count; ++k)
+			hud_image(e->x + (k % e->per_row) * (e->cell_w + 2 * UNIT), e->y + (k / e->per_row) * e->cell_h, icon, RENDER_COPY, 0, 0);
+		break;
+	}
+	case HUD_NUMBER:
+	{
+		hud_restore(e->x, e->y, e->w, e->h);
+		char digits[24];
+		snprintf(digits, sizeof(digits), "%llu", (unsigned long long)state);
+		const char *shown = digits + MAX(0, (int)strlen(digits) - e->count);
+		const int length = strlen(shown), glyph = 3 * UNIT;
+		const int left = e->x + e->w - (length * e->advance - (e->advance - glyph));
+		// Four black copies a pixel away, then hue 2 brightness +4: JE_textShade(FULL_SHADE) at density 2.
+		static const int offsets[][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+		for (unsigned int pass = 0; pass <= COUNTOF(offsets); ++pass)
+			for (int k = 0; k < length; ++k)
+			{
+				const RenderImage *digit = &pieces[digit_piece + (shown[k] - '0')];
+				if (pass < COUNTOF(offsets))
+					hud_image(left + k * e->advance + offsets[pass][0], e->y + offsets[pass][1], digit, RENDER_BLACK, 0, 0);
+				else
+					hud_image(left + k * e->advance, e->y, digit, RENDER_HV_UNSAFE, 2 << 4, 4);
+			}
+		break;
+	}
+	}
+}
+
+void hud_update(void)
+{
+	if (!art_loaded || !composed)
+		return;
+	if (level_name_ticks)
+		--level_name_ticks;
+	if (two_player_layout != (twoPlayerMode && !galagaMode) || arcade_lives != onePlayerAction)
+		compose();
+	for (size_t i = 0; i < element_count; ++i)
+	{
+		const HudElement *e = &elements[i];
+		if ((e->kind == HUD_ART && e->warning < 0) || (e->when && !arcade_lives))
+			continue;
+		const Uint64 state = element_state(e);
+		if (cached[i] && cache[i] == state)
+			continue;
+		draw_element(i, state, cached[i], cache[i]);
+		cache[i] = state;
+		cached[i] = true;
+	}
+}
+
+/* --- overlays over the wide playfield --- */
+
+void hud_message(const char *text)
+{
+	snprintf(message, sizeof(message), "%s", text);
+}
+
+void hud_boss_bars(unsigned int bars, const unsigned int *armor, const unsigned int *flash)
+{
+	boss_count = MIN(bars, 2u);
+	for (unsigned int b = 0; b < boss_count; ++b)
+	{
+		boss_armor[b] = armor[b];
+		boss_flash[b] = flash[b];
+	}
+}
+
+static void bar_x(int x1, int y1, int x2, int y2, Uint8 colour)
+{
+	fill_rectangle_xy(wide_display, x1, y1, x2, y1, colour + 1);
+	fill_rectangle_xy(wide_display, x1, y1 + 1, x2, y2 - 1, colour);
+	fill_rectangle_xy(wide_display, x1, y2, x2, y2, colour - 1);
+}
+
+static void draw_strip(const HudOverlays *o)
+{
+	hud_image(o->strip_cap_left.x, o->strip_cap_left.y, &pieces[cap_left_piece], RENDER_COPY, 0, 0);
+	const RenderImage *strip = sprite_image(OPTION_SHAPES, 36);
+	if (strip)
+		hud_image(o->message_strip.x, o->message_strip.y, strip, RENDER_COPY, 0, 0);
+	hud_image(o->strip_cap_right.x, o->strip_cap_right.y, &pieces[cap_right_piece], RENDER_COPY, 0, 0);
+}
+
+void hud_draw_overlays(void)
+{
+	if (!art_loaded || !composed || !view_wide())
+		return;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (dev_harness_hide_hud())
+		return;
+#endif
+	const HudOverlays *o = overlays;
+	const SDL_Rect field = VIEW_WIDE_VIEWPORT;
+
+	if (warning_for(0) || warning_for(1))
+	{
+		fill_rectangle_xy(wide_display, field.x, field.y, field.x + field.w - 1, field.y + 2, warningCol);
+		fill_rectangle_xy(wide_display, field.x, field.y + field.h - 2, field.x + field.w - 1, field.y + field.h - 1, warningCol);
+		JE_outText(wide_display, o->warning_text.x / UNIT, o->warning_text.y / UNIT, "WARNING", 7, (warningCol % 16) / 2);
+	}
+
+	const bool show_name = level_name_ticks > 0;
+	if (textErase > 0 || show_name)
+		draw_strip(o);
+	if (textErase > 0)
+		JE_outText(wide_display, o->message_text.x / UNIT, o->message_text.y / UNIT, message, 0, 4);
+	if (show_name)
+		JE_outText(wide_display, (o->level_name.x + o->level_name.w) / UNIT - JE_textWidth(levelName, TINY_FONT), o->level_name.y / UNIT, levelName, 12, 4);
+
+	const int cx = (o->boss_bar.x + o->boss_bar.w / 2) / UNIT, by = o->boss_bar.y / UNIT, bh = o->boss_bar.h / UNIT;
+	for (unsigned int b = 0; b < boss_count; ++b)
+	{
+		const int x = boss_count == 2 ? cx + (b == 0 ? -35 : 35) : cx;
+		bar_x(x - 25, by, x + 25, by + bh - 1, 115);
+		bar_x(x - boss_armor[b] / 10, by, x + (boss_armor[b] + 5) / 10, by + bh - 1, 118 + boss_flash[b]);
+	}
+
+	if (levelTimer && levelTimerCountdown > 0)
+	{
+		char buffer[32];
+		snprintf(buffer, sizeof(buffer), "%d.%d", levelTimerCountdown / 100, (levelTimerCountdown / 10) % 10);
+		JE_dString(wide_display, o->level_timer.x / UNIT, o->level_timer.y / UNIT, buffer, SMALL_FONT_SHAPES);
+		JE_textShade(wide_display, o->level_timer.x / UNIT + 44, o->level_timer.y / UNIT + 4, miscText[66], 7, (levelTimerCountdown % 20) / 3, FULL_SHADE);
+	}
+
+	if (play_demo)
+		JE_dString(wide_display, (o->insert_coin.x + o->insert_coin.w / 2) / UNIT - JE_textWidth(miscText[7], SMALL_FONT_SHAPES) / 2, o->insert_coin.y / UNIT, miscText[7], SMALL_FONT_SHAPES);
+}
+
+void hud_modal_message(const char *text)
+{
+	if (!art_loaded || !composed)
+		return;
+	RenderTarget *target = render_target_ref(wide_display);
+	const SDL_Point origin = target->origin;
+	target->origin = (SDL_Point){ 0, 0 };
+	draw_strip(overlays);
+	const HudRect t = overlays->message_text;
+	JE_outText(wide_display, (t.x + t.w / 2) / UNIT - JE_textWidth(text, TINY_FONT) / 2, t.y / UNIT, text, 0, 4);
+	target->origin = origin;
+}
+
+static bool muting;
+
+void hud_classic_overlay_begin(bool banner)
+{
+	bool hide = !banner && view_wide() && art_loaded;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	hide |= dev_harness_hide_hud();
+#endif
+	muting = hide;
+	render_muted = hide;
+}
+
+void hud_classic_overlay_end(void)
+{
+	if (muting)
+		render_muted = false;
+	muting = false;
+}
