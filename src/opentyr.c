@@ -1237,10 +1237,16 @@ int main(int argc, char *argv[])
 	if (!override_xmas) // arg handler may override
 		xmas = xmas_time();
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_session_options();
+#endif
 	JE_loadHelpText();
 	/*debuginfo("Help text complete");*/
 
 	JE_loadConfiguration();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_session_configure();
+#endif
 
 	JE_scanForEpisodes();
 
@@ -1337,7 +1343,11 @@ int main(int argc, char *argv[])
 		else
 #endif /* WITH_NETWORK */
 		{
-			if (!titleScreen())
+			if (
+#ifdef OPENTYRIAN_DEV_HARNESS
+			    !dev_harness_start_session() &&
+#endif
+			    !titleScreen())
 			{
 				// Player quit from title screen.
 				break;

@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "mainint.h"
+#include "dev_harness.h"
 #include "display_list.h"
 #include "gameplay_clock.h"
 
@@ -1568,6 +1569,9 @@ void JE_doInGameSetup(void)
 JE_boolean JE_inGameSetup(void)
 {
 	bool result = false;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_begin("setup");
+#endif
 
 	SDL_Surface *temp_surface = VGAScreen;
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
@@ -1667,6 +1671,9 @@ JE_boolean JE_inGameSetup(void)
 		// Draw help text.
 		JE_outTextAdjust(VGAScreen, 10, 147, mainMenuHelp[helpIndexes[selectedIndex]], 14, 6, TINY_FONT, true);
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_menu_poll("setup", 0, selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -1968,12 +1975,18 @@ JE_boolean JE_inGameSetup(void)
 
 	VGAScreen = temp_surface; /* side-effect of game_screen */
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_end();
+#endif
 	return result;
 }
 
 void JE_inGameHelp(void)
 {
 	display_list_suspend();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_begin("help");
+#endif
 	SDL_Surface *temp_surface = VGAScreen;
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
@@ -2055,6 +2068,9 @@ void JE_inGameHelp(void)
 
 	do
 	{
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_menu_poll("help", 0, 0);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -2069,6 +2085,9 @@ void JE_inGameHelp(void)
 		NETWORK_KEEP_ALIVE();
 	} while (!(newkey || newmouse));
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_end();
+#endif
 	textErase = 1;
 
 	VGAScreen = temp_surface;
@@ -3231,6 +3250,9 @@ void JE_inGameDisplays(void)
 
 void JE_mainKeyboardInput(void)
 {
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_record_action();
+#endif
 	JE_gammaCheck();
 
 	/* { Network Request Commands } */
@@ -3476,6 +3498,9 @@ void JE_mainKeyboardInput(void)
 void JE_pauseGame(void)
 {
 	display_list_suspend();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_begin("pause");
+#endif
 #ifdef WITH_SDL3
     mouseSetRelative(main_window, false);
 #else
@@ -3583,6 +3608,9 @@ void JE_pauseGame(void)
 	}
 #endif
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_end();
+#endif
 	set_volume(tyrMusicVolume, fxVolume);
 
 	//skipStarShowVGA = true;
@@ -3823,6 +3851,9 @@ redo:
 				}
 
 				service_SDL_events(false);
+#ifdef OPENTYRIAN_DEV_HARNESS
+				dev_harness_player_keys(playerNum_);
+#endif
 
 				/* mouse input */
 				if ((inputDevice == 0 || inputDevice == 2) && has_mouse)

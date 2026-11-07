@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "keyboard.h"
+#include "dev_harness.h"
 #include "gameplay_clock.h"
 
 #include "config.h"
@@ -219,6 +220,9 @@ void mouseGetRelativePosition(Sint32 *const out_x, Sint32 *const out_y)
 
 void service_SDL_events(JE_boolean clear_new)
 {
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (dev_harness_service_events(clear_new)) return;
+#endif
 	SDL_Event ev;
 #ifdef WITH_SDL3
     Sint32 mx = 0;

@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "game_menu.h"
+#include "dev_harness.h"
 
 #include "backgrnd.h"
 #include "config.h"
@@ -161,6 +162,9 @@ JE_longint JE_cashLeft(void)
 void JE_itemScreen(void)
 {
 	bool quit = false;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_begin("shop");
+#endif
 
 	if (shopSpriteSheet.data == NULL)
 #ifdef __CDROM__
@@ -817,6 +821,9 @@ void JE_itemScreen(void)
 		   any user input (and do a few other things) */
 
 		/* SYN: Let's start by getting fresh events from SDL */
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_menu_poll("shop", curMenu, curSel[curMenu]);
+#endif
 		service_SDL_events(true);
 
 		if (constantPlay)
@@ -1002,6 +1009,9 @@ void JE_itemScreen(void)
 				wait_delay();
 
 				push_joysticks_as_keyboard();
+#ifdef OPENTYRIAN_DEV_HARNESS
+				if (curMenu == MENU_DATA_CUBE_SUB) dev_harness_menu_poll("datacube", curMenu, yLoc);
+#endif
 				service_SDL_events(false);
 				mouseButton = JE_mousePosition(&mouseX, &mouseY);
 				inputDetected = newkey || mouseButton > 0;
@@ -1623,6 +1633,10 @@ void JE_itemScreen(void)
 		}
 
 	} while (!(quit || gameLoaded || jumpSection));
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_modal_end();
+#endif
 
 #ifdef WITH_NETWORK
 	if (!quit && isNetworkGame)

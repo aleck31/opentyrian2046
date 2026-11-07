@@ -24,6 +24,8 @@
 #include "keyboard.h"
 #include "config.h"
 #include "mouse.h"
+#include "nortsong.h"
+#include "xmas.h"
 #include "picload.h"
 #include "starlib.h"
 #include "tyrian2.h"
@@ -39,6 +41,8 @@
 #include "video.h"
 
 #include <stdio.h>
+#include <errno.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -63,6 +67,9 @@ static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms;
+
+#include "dev_input.inc"
+#include "dev_ui.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -176,6 +183,7 @@ void dev_harness_init(void)
 		if (*end || value > 60000) exit(EXIT_FAILURE);
 		render_stall_ms = value;
 	}
+	input_session_init();
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -219,6 +227,7 @@ void dev_harness_advance_to(Uint32 ticks)
 
 void dev_harness_advance_step(Uint64 period_ns)
 {
+	if (session.active) session.elapsed_ns += period_ns;
 	virtual_remainder_ns += period_ns;
 	virtual_ticks += virtual_remainder_ns / 1000000;
 	virtual_remainder_ns %= 1000000;
@@ -287,6 +296,7 @@ static void tick_state(unsigned char *state, unsigned char *rng)
 void dev_harness_tick_begin(void)
 {
 	in_tick = true;
+	input_tick_begin();
 }
 
 void dev_harness_tick_end(void)
@@ -311,6 +321,7 @@ void dev_harness_tick_end(void)
 		fprintf(pacing_trace, "T %llu %llu\n", (unsigned long long)tick_number, (unsigned long long)SDL_GetTicksNS());
 	++tick_number;
 	in_tick = false;
+	input_tick_end();
 	if (exit_pending)
 		exit(EXIT_SUCCESS);
 }
