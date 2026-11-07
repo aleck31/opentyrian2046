@@ -541,6 +541,11 @@ static SDL_Point minimum_window_size(unsigned int index)
 
 void reinit_fullscreen(int new_display)
 {
+#if defined(__ANDROID__) || defined(ANDROID)
+	// Windows exclude the system bars; the wide canvas needs the whole 1920x1080 panel to present at 2.5x.
+	if (new_display < 0)
+		new_display = 0;
+#endif
 	fullscreen_display = new_display;
 
 #ifdef WITH_SDL3
@@ -686,6 +691,13 @@ void JE_showVGA(void)
 	scale_and_flip(view_presented(VGAScreen));
 }
 
+// The wide canvas always uses whole multiples of its logical size: 5x, or 2.5 physical pixels per pixel, fills 1920x1080.
+// The classic canvas keeps the selected policy.
+static ScalingMode presentation_mode(void)
+{
+	return render_context.ui_width == WIDE_UI_WIDTH && render_context.ui_height == WIDE_UI_HEIGHT ? SCALE_INTEGER : scaling_mode;
+}
+
 static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)
 {
 	// Decides how the logical output texture (after software scaling applied) will fit
@@ -700,7 +712,7 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 
 	int maxh_width, maxw_height;
 
-	switch (scaling_mode)
+	switch (presentation_mode())
 	{
 	case SCALE_CENTER:
 #ifdef WITH_SDL3
@@ -811,7 +823,7 @@ static void scale_and_flip(SDL_Surface *src_surface)
 
 #ifdef WITH_SDL3
     // Integer mode uses nearest sampling; fit modes use linear sampling.
-    SDL_SetTextureScaleMode(main_window_texture, scaling_mode == SCALE_INTEGER ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    SDL_SetTextureScaleMode(main_window_texture, presentation_mode() == SCALE_INTEGER ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #else
 	SDL_RenderCopy(main_window_renderer, main_window_texture, NULL, &dst_rect);
@@ -912,7 +924,35 @@ static void test_video_transforms(void)
 			if (mode == SCALE_CENTER && (rect.w != VGAScreen->w || rect.h != VGAScreen->h)) abort();
 		}
 	}
-	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d\n", scalers_count, VGAScreen->w, VGAScreen->h);
+	// The wide canvas fills 1920x1080 at 2.5 physical pixels per pixel under every policy.
+	const int saved_w = render_context.ui_width, saved_h = render_context.ui_height;
+	render_context.ui_width = WIDE_UI_WIDTH;
+	render_context.ui_height = WIDE_UI_HEIGHT;
+	SDL_SetWindowSize(main_window, 1920, 1080);
+	SDL_SyncWindow(main_window);
+	int ww, wh;
+	SDL_GetWindowSize(main_window, &ww, &wh);
+	for (ScalingMode mode = 0; mode < ScalingMode_MAX; ++mode)
+	{
+		scaling_mode = mode;
+		SDL_Rect rect;
+		calc_dst_render_rect(VGAScreen, &rect);
+		if (ww == 1920 && wh == 1080 && (rect.x || rect.y || rect.w != 1920 || rect.h != 1080)) abort();
+	}
+	last_output_rect = (SDL_Rect){ 0, 0, 1920, 1080 };
+	for (int y = 0; y < WIDE_UI_HEIGHT; ++y)
+		for (int x = 0; x < WIDE_UI_WIDTH; ++x)
+		{
+			Sint32 px = x, py = y;
+			mapScreenPointToWindow(&px, &py);
+			mapWindowPointToScreen(&px, &py);
+			if (px != x || py != y)
+				abort();
+		}
+	render_context.ui_width = saved_w;
+	render_context.ui_height = saved_h;
+	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d; the %dx%d wide canvas fills %dx%d\n",
+	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, ww, wh);
 	exit(EXIT_SUCCESS);
 }
 #endif
