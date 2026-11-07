@@ -1,5 +1,6 @@
 #include "display_list.h"
 #include "diagnostics.h"
+#include "dev_harness.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +116,9 @@ static void replay_command(const RenderCommand *command)
 static void replay_streams(CommandStream *field, bool bounded, Uint32 limit, bool presented)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (field->count) dev_harness_replay_stall();
+#endif
 	bool was_recording = recording;
 	recording = false;
 	size_t p = 0, h = 0;
@@ -231,6 +235,9 @@ void display_list_begin_tick(void)
 	present_scope = false;
 	classic_visible = true;
 	render_hidden = false;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	history_pending |= dev_harness_force_history();
+#endif
 }
 
 void display_list_finish_tick(void)

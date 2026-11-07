@@ -5,11 +5,12 @@
 #include "keyboard.h"
 #include "nortsong.h"
 #include "varz.h"
+#include "display_list.h"
 
 #include <assert.h>
 #include <stdlib.h>
 
-enum { MAX_BURST_TICKS = 4 };
+enum { MAX_BURST_TICKS = 4, LOADED_BURST_TICKS = 2 };
 
 static void step_clock_update(StepClock *clock, Uint64 now_ns, bool fast)
 {
@@ -45,28 +46,38 @@ void step_clock_take(StepClock *clock, Uint64 period_ns, bool fast)
 	++clock->ticks;
 }
 
-bool step_clock_present(StepClock *clock, Uint64 now_ns, Uint64 next_period_ns, bool fast)
+unsigned int step_clock_cap(const StepClock *clock, bool history)
 {
-	Uint64 wait = step_clock_wait(clock, now_ns, next_period_ns, fast);
-	return fast || clock->ticks == MAX_BURST_TICKS || wait > 0;
+	// Skipping a presentation saves only upload and present when history replays every tick.
+	return history || clock->overloaded ? LOADED_BURST_TICKS : MAX_BURST_TICKS;
 }
 
-Uint64 step_clock_finish_burst(StepClock *clock, Uint64 now_ns, Uint64 next_period_ns, bool fast)
+bool step_clock_present(StepClock *clock, Uint64 now_ns, Uint64 next_period_ns, bool fast, unsigned int cap)
+{
+	Uint64 wait = step_clock_wait(clock, now_ns, next_period_ns, fast);
+	return fast || clock->ticks >= cap || wait > 0;
+}
+
+Uint64 step_clock_finish_burst(StepClock *clock, Uint64 now_ns, Uint64 next_period_ns, bool fast, unsigned int cap)
 {
 	step_clock_update(clock, now_ns, fast);
 	Uint64 dropped = 0;
-	// Substep time remains available; a capped burst discards debt that could run another tick.
-	if (clock->ticks == MAX_BURST_TICKS && clock->accumulator_ns >= next_period_ns)
+	// Substep time remains available; a capped burst drops the debt beyond one period, which runs the next tick at once.
+	if (!fast && clock->ticks >= cap && clock->accumulator_ns >= next_period_ns)
 	{
-		dropped = clock->accumulator_ns;
-		clock->accumulator_ns = 0;
+		dropped = clock->accumulator_ns - next_period_ns;
+		clock->accumulator_ns = next_period_ns;
+		clock->overloaded = true;
 	}
+	else
+		clock->overloaded = false;
 	clock->ticks = 0;
 	return dropped;
 }
 
 static StepClock gameplay;
 static bool running, in_tick, burst_end, reset_burst, backgrounded;
+static unsigned int burst_cap = MAX_BURST_TICKS;
 static SDL_AtomicInt lifecycle_background, lifecycle_generation;
 static int lifecycle_seen;
 static bool lifecycle_watch_installed;
@@ -199,7 +210,8 @@ bool gameplay_clock_present(bool force)
 	if (!running) return true;
 	assert(in_tick);
 	sync_lifecycle();
-	burst_end = force || reset_burst || step_clock_present(&gameplay, SDL_GetTicksNS(), next_period(), fast_clock());
+	burst_cap = step_clock_cap(&gameplay, display_list_history_pending());
+	burst_end = force || reset_burst || step_clock_present(&gameplay, SDL_GetTicksNS(), next_period(), fast_clock(), burst_cap);
 	return burst_end;
 }
 
@@ -212,7 +224,7 @@ void gameplay_clock_tick_end(bool force)
 	if (burst_end || force || reset_burst)
 	{
 		unsigned int ticks = gameplay.ticks;
-		Uint64 dropped = step_clock_finish_burst(&gameplay, SDL_GetTicksNS(), next_period(), fast_clock());
+		Uint64 dropped = step_clock_finish_burst(&gameplay, SDL_GetTicksNS(), next_period(), fast_clock(), burst_cap);
 		diagnostics_loop(ticks, dropped);
 		reset_burst = false;
 	}
@@ -230,27 +242,34 @@ void gameplay_clock_fixture(void)
 {
 	StepClock clock;
 	const Uint64 period = 28750023;
+	const unsigned int cap = MAX_BURST_TICKS;
 	step_clock_reset(&clock, 0, true);
 	require(step_clock_wait(&clock, 0, period, false) == 0);
 	step_clock_take(&clock, period, false);
-	require(step_clock_present(&clock, 0, period, false));
-	require(step_clock_finish_burst(&clock, 0, period, false) == 0);
+	require(step_clock_present(&clock, 0, period, false, cap));
+	require(step_clock_finish_burst(&clock, 0, period, false, cap) == 0);
 	require(step_clock_wait(&clock, 10, period, false) == period - 10);
 	require(step_clock_wait(&clock, period - 1, period, false) == 1);
 	require(step_clock_wait(&clock, period, period, false) == 0);
 	step_clock_take(&clock, period, false);
-	require(step_clock_present(&clock, period, period, false));
-	require(step_clock_finish_burst(&clock, period, period, false) == 0);
+	require(step_clock_present(&clock, period, period, false, cap));
+	require(step_clock_finish_burst(&clock, period, period, false, cap) == 0);
 
 	Uint64 hitch = 11 * period + period / 2;
+	require(step_clock_cap(&clock, false) == MAX_BURST_TICKS && step_clock_cap(&clock, true) == LOADED_BURST_TICKS);
 	for (unsigned int i = 0; i < MAX_BURST_TICKS; ++i)
 	{
 		require(step_clock_wait(&clock, hitch, period, false) == 0);
 		step_clock_take(&clock, period, false);
-		require(step_clock_present(&clock, hitch, period, false) == (i == MAX_BURST_TICKS - 1));
+		require(step_clock_present(&clock, hitch, period, false, cap) == (i == MAX_BURST_TICKS - 1));
 	}
-	require(step_clock_finish_burst(&clock, hitch, period, false) == 6 * period + period / 2);
-	require(step_clock_wait(&clock, hitch, period, false) == period);
+	// A drop keeps one period of credit and caps the following bursts at two ticks until one ends early.
+	require(step_clock_finish_burst(&clock, hitch, period, false, cap) == 5 * period + period / 2);
+	require(clock.overloaded && step_clock_cap(&clock, false) == LOADED_BURST_TICKS);
+	require(step_clock_wait(&clock, hitch, period, false) == 0);
+	step_clock_take(&clock, period, false);
+	require(step_clock_present(&clock, hitch, period, false, LOADED_BURST_TICKS));
+	require(step_clock_finish_burst(&clock, hitch, period, false, LOADED_BURST_TICKS) == 0 && !clock.overloaded);
 	step_clock_reset(&clock, hitch + 10000000000ULL, false);
 	require(step_clock_wait(&clock, hitch + 10000000000ULL, period, false) == period);
 
@@ -258,20 +277,20 @@ void gameplay_clock_fixture(void)
 	Uint64 slow = nortsong_gameplay_period_ns(3), normal = nortsong_gameplay_period_ns(2);
 	require(step_clock_wait(&clock, slow, slow, false) == 0);
 	step_clock_take(&clock, slow, false);
-	require(step_clock_finish_burst(&clock, slow, normal, false) == 0);
+	require(step_clock_finish_burst(&clock, slow, normal, false, cap) == 0);
 	require(step_clock_wait(&clock, slow + normal - 1, normal, false) == 1);
 	require(step_clock_wait(&clock, slow + normal, normal, false) == 0);
 	step_clock_take(&clock, normal, false);
-	require(step_clock_finish_burst(&clock, slow + normal, slow, false) == 0);
+	require(step_clock_finish_burst(&clock, slow + normal, slow, false, cap) == 0);
 
 	step_clock_reset(&clock, 0, false);
 	for (unsigned int i = 0; i < 10; ++i)
 	{
 		require(step_clock_wait(&clock, i, period, true) == 0);
 		step_clock_take(&clock, period, true);
-		require(step_clock_present(&clock, i, period, true));
-		require(step_clock_finish_burst(&clock, i, period, true) == 0);
+		require(step_clock_present(&clock, i, period, true, cap));
+		require(step_clock_finish_burst(&clock, i, period, true, cap) == 0);
 	}
-	puts("Gameplay clock: immediate start, fractional waits, four-tick cap/debt drop, reset, variable periods and FAST pass");
+	puts("Gameplay clock: immediate start, fractional waits, four-tick cap, drop with one period of credit, two-tick cap under load, reset, variable periods and FAST pass");
 }
 #endif

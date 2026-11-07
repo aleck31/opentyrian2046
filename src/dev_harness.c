@@ -62,7 +62,8 @@ static Uint64 frame_number = 0;
 static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
-static unsigned int render_stall_ms;
+static unsigned int render_stall_ms, replay_stall_ms;
+static bool force_history;
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -176,6 +177,15 @@ void dev_harness_init(void)
 		if (*end || value > 60000) exit(EXIT_FAILURE);
 		render_stall_ms = value;
 	}
+	if ((v = getenv("OPENTYRIAN_REPLAY_STALL_MS")) != NULL)
+	{
+		char *end;
+		unsigned long value = strtoul(v, &end, 10);
+		if (*end || value > 60000) exit(EXIT_FAILURE);
+		replay_stall_ms = value;
+	}
+	if ((v = getenv("OPENTYRIAN_FORCE_HISTORY")) != NULL)
+		force_history = atoi(v) != 0;
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -231,6 +241,17 @@ void dev_harness_render_stall(void)
 		DIAGNOSTIC_SCOPE(DIAG_WAIT);
 		SDL_Delay(render_stall_ms);
 	}
+}
+
+void dev_harness_replay_stall(void)
+{
+	if (replay_stall_ms)
+		SDL_Delay(replay_stall_ms);
+}
+
+bool dev_harness_force_history(void)
+{
+	return force_history;
 }
 
 static void digest_value(Digest *digest, Uint64 value)
