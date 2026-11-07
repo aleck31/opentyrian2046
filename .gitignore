@@ -21,6 +21,7 @@ tyrian.sav
 /opentyrian2000
 /opentyrian2000.exe
 /opentyrian2000.app/
+/tools/desktop/__pycache__/
 
 # Windows build output
 /opentyrian.exe

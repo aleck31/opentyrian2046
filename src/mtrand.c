@@ -53,6 +53,30 @@
 static unsigned long x[N];      /* the array for the state vector  */
 static unsigned long *p0, *p1, *pm;
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+unsigned long long mt_state_hash(void)
+{
+	unsigned long long hash = 14695981039346656037ULL;
+	for (unsigned int i = 0; i < N + 3; ++i)
+	{
+		unsigned long value;
+		if (i < N)
+			value = x[i];
+		else
+		{
+			unsigned long *cursor = (i == N) ? p0 : (i == N + 1) ? p1 : pm;
+			value = cursor != NULL ? (unsigned long)(cursor - x) : 0xffffffffUL;
+		}
+		for (unsigned int byte = 0; byte < 4; ++byte)
+		{
+			hash = (hash ^ (value & 0xff)) * 1099511628211ULL;
+			value >>= 8;
+		}
+	}
+	return hash;
+}
+#endif
+
 void mt_srand(unsigned long s)
 {
 	int i;

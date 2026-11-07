@@ -10,7 +10,7 @@
 
 // Development harness for deterministic demo replays and frame dumps; compiled only with OPENTYRIAN_DEV_HARNESS.
 // Environment: OPENTYRIAN_SEED=n, OPENTYRIAN_DEMO=1..5, OPENTYRIAN_FAST=1 (virtual clock),
-// OPENTYRIAN_DUMP=file (64000 palette indices + 256 RGBA palette entries per frame), OPENTYRIAN_FRAMES=n (exit after n frames).
+// OPENTYRIAN_DUMP=file (OTYRFRM1 indices/palette/state records), OPENTYRIAN_FRAMES=n, OPENTYRIAN_CONFIG_DIR=directory.
 #ifdef OPENTYRIAN_DEV_HARNESS
 
 #include "opentyr.h"

@@ -838,6 +838,11 @@ void JE_decryptSaveTemp(void)
 
 const char * get_user_directory(void)
 {
+#ifdef OPENTYRIAN_DEV_HARNESS
+	const char *harness_directory = getenv("OPENTYRIAN_CONFIG_DIR");
+	if (harness_directory != NULL)
+		return harness_directory;
+#endif
 	static char user_dir[500] = "";
 	
 	if (strlen(user_dir) == 0)

@@ -26,4 +26,8 @@ unsigned long mt_rand(void);
 float mt_rand_1(void);
 float mt_rand_lt1(void);
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+unsigned long long mt_state_hash(void);
+#endif
+
 #endif /* MTRAND_H */
