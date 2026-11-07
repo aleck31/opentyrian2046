@@ -191,15 +191,10 @@ JE_byte *map_edges_cell(unsigned int layer, int row, int col, JE_byte *const *ma
 
 void map_edges_pad_maps(void)
 {
+	// The classic walk reads these rows; they repeat row 0 so classic output never depends on mapedges.bin.
 	JE_byte **pads[LAYERS] = { &megaData1.top_pad[0][0], &megaData2.top_pad[0][0], &megaData3.top_pad[0][0] };
 	JE_byte **maps[LAYERS] = { &megaData1.mainmap[0][0], &megaData2.mainmap[0][0], &megaData3.mainmap[0][0] };
 	for (unsigned int i = 0; i < LAYERS; ++i)
-		for (int row = -2; row < 0; ++row)
-			for (unsigned int col = 0; col < MAP_COLUMNS[i]; ++col)
-			{
-				bool mirror = false;
-				JE_byte *tile = layers[i].rows ? map_edges_cell(i, row, col, maps[i], MAP_COLUMNS[i], MAP_ROWS[i], &mirror) : maps[i][col];
-				// The pointer walk cannot mirror; a mirrored top cell keeps row 0's tile.
-				pads[i][(row + 2) * MAP_COLUMNS[i] + col] = mirror ? maps[i][col] : tile;
-			}
+		for (unsigned int row = 0; row < 2; ++row)
+			memcpy(pads[i] + row * MAP_COLUMNS[i], maps[i], MAP_COLUMNS[i] * sizeof(*maps[i]));
 }
