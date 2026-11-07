@@ -463,21 +463,6 @@ void JE_checkSmoothies(void)
 	anySmoothies = (processorType > 2 && (smoothies[1-1] || smoothies[2-1])) || (processorType > 1 && (smoothies[3-1] || smoothies[4-1] || smoothies[5-1]));
 }
 
-static inline Uint8 *shifted_pixel(RenderTarget target, int y, int x, int plane)
-{
-	if (x < 0) { --y; x += target.pitch; }
-	else if (x >= target.pitch) { ++y; x -= target.pitch; }
-	return render_row(target, y, target.scale == 2 ? plane >> 1 : 0) + x * target.scale + (plane & 1);
-}
-
-// Classic row carry within the 320-unit classic frame, on a camera's world surface.
-static inline Uint8 *classic_carry_pixel(RenderTarget target, int y, int x, int plane)
-{
-	if (x < 0) { --y; x += CLASSIC_UI_WIDTH; }
-	else if (x >= CLASSIC_UI_WIDTH) { ++y; x -= CLASSIC_UI_WIDTH; }
-	return world_pixel(target, x, y, plane);
-}
-
 static inline Uint8 wave_value(bool lava, Uint8 water_hue, Uint8 original, Uint8 shifted_source, Uint8 below, Uint8 above, bool has_source, bool has_above)
 {
 	if (lava)
@@ -497,13 +482,37 @@ static inline Uint8 wave_value(bool lava, Uint8 water_hue, Uint8 original, Uint8
 
 /* On a camera, the classic frame (320x185) runs the classic traversal and row carry first, then the rest of the world
  * surface continues outward with the same phase w = 320 y + x (per 8-unit group) and direct neighbours. */
+// Base of world row y for one subpixel plane: the pixel at x is base + x * scale.
+static inline Uint8 *world_row(RenderTarget target, int y, int plane)
+{
+	return render_row(target, y - target.origin.y, target.scale == 2 ? plane >> 1 : 0) - target.origin.x * target.scale + (plane & 1);
+}
+
+// Classic row carry within the 320-unit frame: rows[0..2] are the bases of the rows above, at and below the pixel's row.
+static inline Uint8 *carry_pixel(Uint8 *const *rows, int x, int scale)
+{
+	if (x < 0) return rows[0] + (x + CLASSIC_UI_WIDTH) * scale;
+	if (x >= CLASSIC_UI_WIDTH) return rows[2] + (x - CLASSIC_UI_WIDTH) * scale;
+	return rows[1] + x * scale;
+}
+
+/* On a camera, the classic frame (320x185) runs the classic traversal and row carry first, then the rest of the world
+ * surface continues outward with the same phase w = 320 y + x (per 8-unit group) and direct neighbours. */
 static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
 {
 	assert(dst.scale == src.scale && dst.origin.x == src.origin.x && dst.origin.y == src.origin.y);
-	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+	const int scale = dst.scale;
+	for (int plane = 0; plane < scale * scale; ++plane)
 	{
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
+		{
+			// Destination rows y-2..y+2 serve the carried neighbours of rows y-1 and y+1; source rows y-1..y+1.
+			Uint8 *d[5], *s[3];
+			for (int k = 0; k < 5; ++k)
+				d[k] = world_row(dst, y + k - 2, plane);
+			for (int k = 0; k < 3; ++k)
+				s[k] = world_row(src, y + k - 1, plane);
 			for (int x = 319; x >= 0; x -= 8)
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
@@ -511,24 +520,33 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 				for (int i = 0; i < 8; ++i)
 				{
 					const int offset = y * CLASSIC_UI_WIDTH + x - i, shifted_x = x - i + waver;
-					Uint8 *pixel = world_pixel(dst, x - i, y, plane);
-					*pixel = wave_value(lava, water_hue, *world_pixel(src, x - i, y, plane), *classic_carry_pixel(src, y, shifted_x, plane),
-						*classic_carry_pixel(dst, y + 1, shifted_x, plane), *classic_carry_pixel(dst, y - 1, shifted_x, plane),
+					Uint8 *pixel = d[2] + (x - i) * scale;
+					*pixel = wave_value(lava, water_hue, s[1][(x - i) * scale], *carry_pixel(s, shifted_x, scale),
+						*carry_pixel(d + 2, shifted_x, scale), *carry_pixel(d, shifted_x, scale),
 						offset + waver >= 0, offset + waver - CLASSIC_UI_WIDTH >= 0);
 				}
 			}
+		}
 		const int x0 = dst.origin.x + 8, x1 = dst.origin.x + dst.width - 8, y0 = dst.origin.y + 1, y1 = dst.origin.y + dst.height - 1;
 		for (int y = y1 - 1; y >= y0; --y)
+		{
+			Uint8 *above = world_row(dst, y - 1, plane), *row = world_row(dst, y, plane), *below = world_row(dst, y + 1, plane);
+			const Uint8 *source = world_row(src, y, plane);
+			// Inside the classic rows, only the margins left and right of the classic frame remain.
+			const bool classic_row = y >= 0 && y <= 184;
 			for (int x = x1 - 1; x >= x0; --x)
 			{
-				if (x >= 0 && x < CLASSIC_UI_WIDTH && y >= 0 && y <= 184)
+				if (classic_row && x >= 0 && x < CLASSIC_UI_WIDTH)
+				{
+					x = 0;
 					continue;
+				}
 				const int phase = CLASSIC_UI_WIDTH * y + (x | 7);
 				const int waver = lava ? abs(((phase >> 9) & 15) - 8) - 1 : abs(((phase >> 10) & 7) - 4) - 1;
-				Uint8 *pixel = world_pixel(dst, x, y, plane);
-				*pixel = wave_value(lava, water_hue, *world_pixel(src, x, y, plane), *world_pixel(src, x + waver, y, plane),
-					*world_pixel(dst, x + waver, y + 1, plane), *world_pixel(dst, x + waver, y - 1, plane), true, true);
+				row[x * scale] = wave_value(lava, water_hue, source[x * scale], source[(x + waver) * scale],
+					below[(x + waver) * scale], above[(x + waver) * scale], true, true);
 			}
+		}
 	}
 }
 
@@ -539,15 +557,20 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 		wave_camera(dst, src, lava, water_hue);
 		return;
 	}
-	assert(dst.scale == src.scale && dst.pitch == src.pitch);
-	// Each subpixel plane retains the logical phase and reverse traversal.
-	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+	assert(dst.scale == src.scale && dst.pitch == src.pitch && dst.pitch == CLASSIC_UI_WIDTH);
+	assert(!dst.origin.x && !dst.origin.y && !src.origin.x && !src.origin.y);
+	// Each subpixel plane retains the logical phase and reverse traversal; row bases make every read base + x * scale.
+	const int scale = dst.scale;
+	for (int plane = 0; plane < scale * scale; ++plane)
 	{
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
-			Uint8 *drow = render_row(dst, y, (dst.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
-			Uint8 *srow = render_row(src, y, (src.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
+			Uint8 *d[5], *s[3];
+			for (int k = 0; k < 5; ++k)
+				d[k] = world_row(dst, y + k - 2, plane);
+			for (int k = 0; k < 3; ++k)
+				s[k] = world_row(src, y + k - 1, plane);
 			for (int x = 319; x >= 0; x -= 8)
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
@@ -556,18 +579,18 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 				{
 					int offset = y * dst.pitch + x - i;
 					int source_offset = y * src.pitch + x - i;
-					Uint8 *pixel = drow + (x - i) * dst.scale;
-					Uint8 original = srow[(x - i) * src.scale];
+					Uint8 *pixel = d[2] + (x - i) * scale;
+					Uint8 original = s[1][(x - i) * scale];
 					int shifted_x = x - i + waver;
-					Uint8 *below = shifted_pixel(dst, y + 1, shifted_x, plane);
+					Uint8 *below = carry_pixel(d + 2, shifted_x, scale);
 					if (lava)
 					{
 						Uint8 value = 0;
 						if (source_offset + waver >= 0)
-							value += (*shifted_pixel(src, y, shifted_x, plane) & 15) * 2;
+							value += (*carry_pixel(s, shifted_x, scale) & 15) * 2;
 						value += *below & 15;
 						if (offset + waver - dst.pitch >= 0)
-							value += *shifted_pixel(dst, y - 1, shifted_x, plane) & 15;
+							value += *carry_pixel(d, shifted_x, scale) & 15;
 						*pixel = value / 4 | 112;
 					}
 					else if ((original & 48) == 0)
