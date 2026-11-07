@@ -1,0 +1,29 @@
+/*
+ * OpenTyrian: A modern cross-platform port of Tyrian
+ *
+ * This program is free software; you can redistribute it and/or modify it under the terms of the
+ * GNU General Public License as published by the Free Software Foundation; either version 2 of the
+ * License, or (at your option) any later version.
+ */
+#ifndef DEV_HARNESS_H
+#define DEV_HARNESS_H
+
+// Development harness for deterministic demo replays and frame dumps; compiled only with OPENTYRIAN_DEV_HARNESS.
+// Environment: OPENTYRIAN_SEED=n, OPENTYRIAN_DEMO=1..5, OPENTYRIAN_FAST=1 (virtual clock),
+// OPENTYRIAN_DUMP=file (64000 palette indices + 256 RGBA palette entries per frame), OPENTYRIAN_FRAMES=n (exit after n frames).
+#ifdef OPENTYRIAN_DEV_HARNESS
+
+#include "opentyr.h"
+
+#include <stdbool.h>
+
+void dev_harness_init(void);
+bool dev_harness_start_demo(void);
+bool dev_harness_fast(void);
+Uint32 dev_harness_ticks(void);
+void dev_harness_advance_to(Uint32 ticks);
+void dev_harness_frame(const SDL_Surface *surface);
+
+#endif
+
+#endif

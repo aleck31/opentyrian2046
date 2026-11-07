@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "dev_harness.h"
 #include "video.h"
 
 #include "keyboard.h"
@@ -743,6 +744,10 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 
 static void scale_and_flip(SDL_Surface *src_surface)
 {
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_frame(src_surface);
+#endif
+
 	// Do software scaling
     scaler_function(src_surface, main_window_texture);
 

@@ -16,6 +16,7 @@
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
+#include "dev_harness.h"
 #include "tyrian2.h"
 
 #include "animlib.h"
@@ -3470,7 +3471,11 @@ bool titleScreen(void)
 		do
 		{
 			// Play demo after idle for 30 seconds.
-			if (SDL_GetTicks() - idleStartTick > 30000)
+			if (SDL_GetTicks() - idleStartTick > 30000
+#ifdef OPENTYRIAN_DEV_HARNESS
+			    || dev_harness_start_demo()
+#endif
+			    )
 			{
 				fade_black(15);
 

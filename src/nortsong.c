@@ -18,6 +18,7 @@
  */
 #include "nortsong.h"
 
+#include "dev_harness.h"
 #include "file.h"
 #include "joystick.h"
 #include "keyboard.h"
@@ -56,31 +57,43 @@ static float delayPeriod = 0x4300 * ((12.0f / 14318180.0f) * 1000.0f);
 static Uint32 target = 0;
 static Uint32 target2 = 0;
 
+// Clock for frame pacing; the dev harness can swap in a virtual clock that waits advance instantly
+#ifdef OPENTYRIAN_DEV_HARNESS
+#define PACE_TICKS() dev_harness_ticks()
+#define PACE_SKIP_WAIT(until) (dev_harness_fast() ? (dev_harness_advance_to(until), true) : false)
+#else
+#define PACE_TICKS() ((Uint32)SDL_GetTicks())
+#define PACE_SKIP_WAIT(until) false
+#endif
+
 void setDelay(int delay)  // FKA NortSong.frameCount
 {
-	target = SDL_GetTicks() + delay * delayPeriod;
+	target = PACE_TICKS() + delay * delayPeriod;
 }
 
 void setDelay2(int delay)  // FKA NortSong.frameCount2
 {
-	target2 = SDL_GetTicks() + delay * delayPeriod;
+	target2 = PACE_TICKS() + delay * delayPeriod;
 }
 
 Uint32 getDelayTicks(void)  // FKA NortSong.frameCount
 {
-	Sint32 delay = target - (Sint32)SDL_GetTicks();
+	Sint32 delay = target - (Sint32)PACE_TICKS();
 	return MAX(0, delay);
 }
 
 Uint32 getDelayTicks2(void)  // FKA NortSong.frameCount2
 {
-	Sint32 delay = target2 - (Sint32)SDL_GetTicks();
+	Sint32 delay = target2 - (Sint32)PACE_TICKS();
 	return MAX(0, delay);
 }
 
 void wait_delay(void)
 {
-	Sint32 delay = target - (Sint32)SDL_GetTicks();
+	if (PACE_SKIP_WAIT(target))
+		return;
+
+	Sint32 delay = target - (Sint32)PACE_TICKS();
 	if (delay > 0)
 		SDL_Delay(delay);
 }
@@ -91,7 +104,10 @@ void service_wait_delay(void)
 	{
 		service_SDL_events(false);
 
-		Sint32 delay = target - (Sint32)SDL_GetTicks();
+		if (PACE_SKIP_WAIT(target))
+			return;
+
+		Sint32 delay = target - (Sint32)PACE_TICKS();
 		if (delay <= 0)
 			return;
 
@@ -112,7 +128,10 @@ void wait_delayorinput(void)
 			return;
 		}
 
-		Sint32 delay = target - (Sint32)SDL_GetTicks();
+		if (PACE_SKIP_WAIT(target))
+			return;
+
+		Sint32 delay = target - (Sint32)PACE_TICKS();
 		if (delay <= 0)
 			return;
 

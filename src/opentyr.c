@@ -19,6 +19,7 @@
 
 #undef OPENTYRIAN_VERSION
 
+#include "dev_harness.h"
 #include "opentyr.h"
 #include "opentyrian_version.h"
 
@@ -1079,6 +1080,9 @@ int main(int argc, char *argv[])
 #endif
 
 	mt_srand(time(NULL));
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_init();
+#endif
 
 #ifdef VITA
 #ifdef VDEBUG
