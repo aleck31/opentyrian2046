@@ -47,14 +47,16 @@ void JE_darkenBackground(JE_word neat)
 	RenderTarget target = render_target(VGAScreen);
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
 		for (int y = 184; y; --y)
+		{
+			Uint8 *pixel = render_row(target, 184 - y, (target.scale == 2 ? plane >> 1 : 0)) + 24 * target.scale + (plane & 1);
 			for (int x = 264; x; --x)
 			{
-				int offset = (184 - y) * target.pitch + 24 + 264 - x;
-				Uint8 *pixel = render_pixel(target, offset, plane);
-				int left = *render_pixel(target, offset - 2, plane);
-				int above = y == 184 ? 0 : *render_pixel(target, offset - (target.pitch - 1), plane);
+				int left = pixel[-2 * target.scale];
+				int above = y == 184 ? 0 : pixel[-target.physical_pitch * target.scale + target.scale];
 				*pixel = ((((*pixel & 15) << 4) - (*pixel & 15) + ((((x - neat - y) >> 2) + left + above) & 15)) >> 4) | (*pixel & 240);
+				pixel += target.scale;
 			}
+		}
 }
 
 static void draw_tile_row(SDL_Surface *surface, int x, int y, Uint8 **map, bool blend)
@@ -67,16 +69,26 @@ static void draw_tile_row(SDL_Surface *surface, int x, int y, Uint8 **map, bool 
 			if (!map[tile])
 				continue;
 			const Uint8 *source = map[tile] + row * 24;
-			for (int col = 0; col < 24; ++col)
+			int offset = (y + row) * target.pitch + x + tile * 24, col = 0;
+			if (offset < 0) { col = MIN(24, -offset); offset += col; }
+			while (col < 24 && offset < target.pitch * target.height)
 			{
-				int offset = (y + row) * target.pitch + x + tile * 24 + col;
-				if (offset < 0 || offset >= target.pitch * target.height || source[col] == 0)
-					continue;
-				for (int plane = 0; plane < target.scale * target.scale; ++plane)
+				int length = MIN(24 - col, target.pitch - offset % target.pitch);
+				Uint8 *pixel = render_pixel(target, offset, 0);
+				for (int end = col + length; col < end; ++col, pixel += target.scale)
 				{
-					Uint8 *pixel = render_pixel(target, offset, plane);
-					*pixel = blend ? (source[col] & 240) | (((*pixel & 15) + (source[col] & 15)) / 2) : source[col];
+					if (source[col] == 0) continue;
+					if (!blend)
+						render_store(target, pixel, source[col]);
+					else
+						for (int dy = 0; dy < target.scale; ++dy)
+							for (int dx = 0; dx < target.scale; ++dx)
+							{
+								Uint8 *p = pixel + dy * target.physical_pitch + dx;
+								*p = (source[col] & 240) | (((*p & 15) + (source[col] & 15)) / 2);
+							}
 				}
+				offset += length;
 			}
 		}
 }
@@ -217,11 +229,11 @@ void JE_filterScreen(JE_shortint col, JE_shortint int_)
 		}
 	}
 	
-	for (int plane = 0; plane < target.scale * target.scale; ++plane)
-		for (int y = 0; y < 184; ++y)
-			for (int x = 24; x < 288; ++x)
+	for (int y = 0; y < 184 * target.scale; ++y)
+	{
+		Uint8 *pixel = target.pixels + y * target.physical_pitch + 24 * target.scale;
+		for (int x = 0; x < 264 * target.scale; ++x, ++pixel)
 			{
-				Uint8 *pixel = render_pixel(target, y * target.pitch + x, plane);
 				if (col != -99 && filtrationAvail)
 					*pixel = ((Uint8)col << 4) | (*pixel & 15);
 				if (int_ != -99 && explosionTransparent)
@@ -230,6 +242,7 @@ void JE_filterScreen(JE_shortint col, JE_shortint int_)
 					*pixel = (*pixel & 240) | (brightness >= 31 ? 0 : MIN(brightness, 15));
 				}
 			}
+	}
 }
 
 void JE_checkSmoothies(void)
@@ -237,14 +250,25 @@ void JE_checkSmoothies(void)
 	anySmoothies = (processorType > 2 && (smoothies[1-1] || smoothies[2-1])) || (processorType > 1 && (smoothies[3-1] || smoothies[4-1] || smoothies[5-1]));
 }
 
+static inline Uint8 *shifted_pixel(RenderTarget target, int y, int x, int plane)
+{
+	if (x < 0) { --y; x += target.pitch; }
+	else if (x >= target.pitch) { ++y; x -= target.pitch; }
+	return render_row(target, y, target.scale == 2 ? plane >> 1 : 0) + x * target.scale + (plane & 1);
+}
+
 static void wave_filter(SDL_Surface *destination, SDL_Surface *source, bool lava)
 {
 	RenderTarget dst = render_target(destination), src = render_target(source);
+	assert(dst.scale == src.scale && dst.pitch == src.pitch);
 	// Each subpixel plane retains the logical phase and reverse traversal.
 	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
 	{
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
+		{
+			Uint8 *drow = render_row(dst, y, (dst.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
+			Uint8 *srow = render_row(src, y, (src.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
 			for (int x = 319; x >= 0; x -= 8)
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
@@ -253,24 +277,27 @@ static void wave_filter(SDL_Surface *destination, SDL_Surface *source, bool lava
 				{
 					int offset = y * dst.pitch + x - i;
 					int source_offset = y * src.pitch + x - i;
-					Uint8 *pixel = render_pixel(dst, offset, plane);
-					Uint8 original = *render_pixel(src, source_offset, plane);
+					Uint8 *pixel = drow + (x - i) * dst.scale;
+					Uint8 original = srow[(x - i) * src.scale];
+					int shifted_x = x - i + waver;
+					Uint8 *below = shifted_pixel(dst, y + 1, shifted_x, plane);
 					if (lava)
 					{
 						Uint8 value = 0;
 						if (source_offset + waver >= 0)
-							value += (*render_pixel(src, source_offset + waver, plane) & 15) * 2;
-						value += *render_pixel(dst, offset + waver + dst.pitch, plane) & 15;
+							value += (*shifted_pixel(src, y, shifted_x, plane) & 15) * 2;
+						value += *below & 15;
 						if (offset + waver - dst.pitch >= 0)
-							value += *render_pixel(dst, offset + waver - dst.pitch, plane) & 15;
+							value += *shifted_pixel(dst, y - 1, shifted_x, plane) & 15;
 						*pixel = value / 4 | 112;
 					}
 					else if ((original & 48) == 0)
 						*pixel = original;
 					else
-						*pixel = (((original & 15) + (*render_pixel(dst, offset + waver + dst.pitch, plane) & 15)) / 2) | (smoothie_data[1] << 4);
+						*pixel = (((original & 15) + (*below & 15)) / 2) | (smoothie_data[1] << 4);
 				}
 			}
+		}
 	}
 }
 
@@ -289,14 +316,16 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 static void temporal_blur(SDL_Surface *destination, SDL_Surface *source, bool ice)
 {
 	RenderTarget dst = render_target(destination), src = render_target(source);
-	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
-		for (int y = 0; y < 184; ++y)
-			for (int x = 0; x < 320; ++x)
+	assert(dst.scale == src.scale);
+	for (int y = 0; y < 184 * dst.scale; ++y)
+	{
+		Uint8 *pixel = dst.pixels + y * dst.physical_pitch;
+		const Uint8 *original = src.pixels + y * src.physical_pitch;
+		for (int x = 0; x < 320 * dst.scale; ++x, ++pixel, ++original)
 			{
-				Uint8 *pixel = render_pixel(dst, y * dst.pitch + x, plane);
-				Uint8 original = *render_pixel(src, y * src.pitch + x, plane);
-				*pixel = (((original & 15) + (*pixel & 15)) / 2) | (ice ? 128 : original & 240);
+				*pixel = (((*original & 15) + (*pixel & 15)) / 2) | (ice ? 128 : *original & 240);
 			}
+	}
 }
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
@@ -326,9 +355,10 @@ int starfield_speed;
 
 void initialize_starfield(void)
 {
+	const int pitch = render_target(VGAScreen).pitch;
 	for (int i = MAX_STARS-1; i >= 0; --i)
 	{
-		starfield_stars[i].position = mt_rand() % 320 + mt_rand() % 200 * render_target(VGAScreen).pitch;
+		starfield_stars[i].position = mt_rand() % 320 + mt_rand() % 200 * pitch;
 		starfield_stars[i].speed = mt_rand() % 3 + 2;
 		starfield_stars[i].color = mt_rand() % 16 + STARFIELD_HUE;
 	}
@@ -347,16 +377,16 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 
 		if (star->position < 177 * target.pitch)
 		{
-			for (int plane = 0; plane < target.scale * target.scale; ++plane)
+			int offsets[] = { 0, 1, -1, target.pitch, -target.pitch };
+			for (int n = 0; n < 5; ++n)
 			{
-				int offsets[] = { 0, 1, -1, target.pitch, -target.pitch };
-				for (int n = 0; n < 5; ++n)
+				if (n && star->color - 4 < STARFIELD_HUE) break;
+				if ((n == 2 && star->position == 0) || (n == 4 && star->position < target.pitch)) continue;
+				Uint8 *base = render_pixel(target, star->position + offsets[n], 0);
+				for (int dy = 0; dy < target.scale; ++dy)
+					for (int dx = 0; dx < target.scale; ++dx)
 				{
-					if (n && star->color - 4 < STARFIELD_HUE)
-						break;
-					if ((n == 2 && star->position == 0) || (n == 4 && star->position < target.pitch))
-						continue;
-					Uint8 *pixel = render_pixel(target, star->position + offsets[n], plane);
+					Uint8 *pixel = base + dy * target.physical_pitch + dx;
 					if (*pixel == 0)
 						*pixel = star->color - (n ? 4 : 0);
 				}

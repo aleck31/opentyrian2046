@@ -331,9 +331,9 @@ void init_video(void)
 	VGAScreen = VGAScreenSeg = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
 	VGAScreen2 = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
 	game_screen = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
-	render_context.display = VGAScreenSeg;
-	render_context.game = game_screen;
-	render_context.scratch = VGAScreen2;
+	render_context.display = render_target_ref(VGAScreenSeg);
+	render_context.game = render_target_ref(game_screen);
+	render_context.scratch = render_target_ref(VGAScreen2);
 	SDL_Log("Indexed canvas %dx%d; logical UI %dx%d", VGAScreen->w, VGAScreen->h, render_context.ui_width, render_context.ui_height);
 
 	// The game code writes to surface->pixels directly without locking, so make sure that we
@@ -787,7 +787,7 @@ static void scale_and_flip(SDL_Surface *src_surface)
     SDL_RenderClear(main_window_renderer);
 
 #ifdef WITH_SDL3
-    // Whole-number scaling stays pixel-sharp; fractional scaling is smoothed to hide uneven pixels
+    // Integer mode uses nearest sampling; fit modes use linear sampling.
     SDL_SetTextureScaleMode(main_window_texture, scaling_mode == SCALE_INTEGER ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #else
@@ -844,22 +844,52 @@ static void test_video_transforms(void)
 			if (px != x || py != y)
 				abort();
 		}
-	SDL_FillSurfaceRect(VGAScreen, NULL, 85);
-	rgb_palette[85] = SDL_MapRGB(main_window_tex_format, NULL, 32, 64, 128);
+	for (int color = 0; color < 256; ++color)
+		rgb_palette[color] = SDL_MapRGB(main_window_tex_format, NULL, color, 255 - color, (color * 3) & 255);
+	for (int y = 0; y < VGAScreen->h; ++y)
+		for (int x = 0; x < VGAScreen->w; ++x)
+			((Uint8 *)VGAScreen->pixels)[y * VGAScreen->pitch + x] = (x * 17 + y * 29) & 255;
 	for (unsigned int i = 0; i < scalers_count; ++i)
 	{
 		if (!init_scaler(i))
 			abort();
+		int w, h;
+		SDL_Point minimum = minimum_window_size(i);
+		reinit_fullscreen(-1);
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (w < minimum.x || h < minimum.y) abort();
+		SDL_SetWindowSize(main_window, 320, 200);
+		video_on_win_resize();
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (w < minimum.x || h < minimum.y) abort();
 		nn_32(VGAScreen, main_window_texture);
-		SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, NULL);
-		SDL_Surface *readback = SDL_RenderReadPixels(main_window_renderer, NULL);
-		Uint8 r, g, b, a;
-		if (!readback || !SDL_ReadSurfacePixel(readback, readback->w / 2, readback->h / 2, &r, &g, &b, &a) ||
-		    r != 32 || g != 64 || b != 128)
-			abort();
+		SDL_FRect output = { 0, 0, VGAScreen->w, VGAScreen->h };
+		SDL_Rect region = { 0, 0, VGAScreen->w, VGAScreen->h };
+		SDL_SetTextureScaleMode(main_window_texture, SDL_SCALEMODE_NEAREST);
+		SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &output);
+		SDL_Surface *readback = SDL_RenderReadPixels(main_window_renderer, &region);
+		if (!readback || readback->w != region.w || readback->h != region.h) abort();
+		for (int y = 0; y < region.h; ++y)
+			for (int x = 0; x < region.w; ++x)
+			{
+				Uint8 r, g, b, a, expected = ((Uint8 *)VGAScreen->pixels)[y * VGAScreen->pitch + x];
+				if (!SDL_ReadSurfacePixel(readback, x, y, &r, &g, &b, &a) ||
+				    r != expected || g != 255 - expected || b != ((expected * 3) & 255))
+					abort();
+			}
 		SDL_DestroySurface(readback);
+		for (ScalingMode mode = 0; mode < ScalingMode_MAX; ++mode)
+		{
+			scaling_mode = mode;
+			SDL_Rect rect;
+			calc_dst_render_rect(VGAScreen, &rect);
+			if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > w || rect.y + rect.h > h ||
+			    rect.x != (w - rect.w) / 2 || rect.y != (h - rect.h) / 2)
+				abort();
+			if (mode == SCALE_CENTER && (rect.w != VGAScreen->w || rect.h != VGAScreen->h)) abort();
+		}
 	}
-	printf("video gate: 64000 mouse targets and %u window presets pass at %dx%d\n", scalers_count, VGAScreen->w, VGAScreen->h);
+	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d\n", scalers_count, VGAScreen->w, VGAScreen->h);
 	exit(EXIT_SUCCESS);
 }
 #endif

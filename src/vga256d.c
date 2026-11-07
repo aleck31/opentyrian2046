@@ -45,8 +45,8 @@ void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
-	if (x >= 0 && y >= 0 && x < target.width && y < target.height)
-		render_put(target, y * target.pitch + x, c);
+	if (x >= target.origin.x && y >= target.origin.y && x < target.origin.x + target.width && y < target.origin.y + target.height)
+		render_store(target, render_xy(target, x, y), c);
 }
 
 void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
@@ -63,7 +63,7 @@ void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int color)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
-	if (a < 0 || b < 0 || c >= target.width || d >= target.height)
+	if (a < target.origin.x || b < target.origin.y || c >= target.origin.x + target.width || d >= target.origin.y + target.height)
 		return;
 	render_fill(surface, a, b, c - a + 1, 1, color);
 	render_fill(surface, a, d, c - a + 1, 1, color);
@@ -79,8 +79,10 @@ void fill_rectangle_xy(SDL_Surface *surface, int x, int y, int x2, int y2, Uint8
 static void shade_rectangle(SDL_Surface *surface, int a, int b, int c, int d, bool brighten)
 {
 	RenderTarget target = render_target(surface);
-	if (a < 0 || b < 0 || c >= target.width || d >= target.height)
+	if (a < target.origin.x || b < target.origin.y || c >= target.origin.x + target.width || d >= target.origin.y + target.height)
 		return;
+	a -= target.origin.x; c -= target.origin.x;
+	b -= target.origin.y; d -= target.origin.y;
 	for (int y = b * target.scale; y < (d + 1) * target.scale; ++y)
 		for (int x = a * target.scale; x < (c + 1) * target.scale; ++x)
 		{

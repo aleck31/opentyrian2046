@@ -108,13 +108,18 @@ void JE_starShowVGA(void)
 		if (starShowVGASpecialCode == 2 && processorType >= 2)
 		{
 			RenderTarget dst = render_target(VGAScreenSeg), src = render_target(game_screen);
+			assert(dst.scale == src.scale);
 			int lighty = 172 - player[0].y, lightx = 281 - player[0].x;
-			for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
-				for (int y = view.h; y; --y)
+			for (int y = view.h; y; --y)
+				for (int subrow = 0; subrow < dst.scale; ++subrow)
+				{
+					int row = view.h - y;
+					Uint8 *d = render_row(dst, viewport.y + row, subrow) + viewport.x * dst.scale;
+					const Uint8 *s = render_row(src, view.y + row, subrow) + view.x * src.scale;
 					for (int x = view.w; x; --x)
+						for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
 					{
-						int row = view.h - y, col = view.w - x;
-						Uint8 original = *render_pixel(src, (view.y + row) * src.pitch + view.x + col, plane);
+						Uint8 original = *s;
 						int distance = abs(lightx - x) + lighty;
 						Uint8 value;
 						if (lighty > y)
@@ -125,8 +130,9 @@ void JE_starShowVGA(void)
 							value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
 						else
 							value = (original & 240) | ((original & 15) >> 2);
-						*render_pixel(dst, (viewport.y + row) * dst.pitch + viewport.x + col, plane) = value;
+						*d = value;
 					}
+				}
 		}
 		else
 			for (int row = 0; row < view.h; ++row)
@@ -5172,6 +5178,8 @@ void JE_whoa(void)
 {
 	RenderTarget display = render_target(VGAScreenSeg);
 	RenderTarget first = render_target(game_screen), second = render_target(VGAScreen2);
+	assert(display.scale == first.scale && first.scale == second.scale);
+	assert(display.pitch == first.pitch && first.pitch == second.pitch);
 	const int size = display.pitch * display.height;
 	const int top = display.pitch * 4, bottom = display.pitch * 7;
 	render_fill(VGAScreenSeg, 0, 0, display.width, 4, 0);
@@ -5184,19 +5192,24 @@ void JE_whoa(void)
 	{
 		setDelay(1);
 		for (int plane = 0; plane < display.scale * display.scale; ++plane)
-			for (unsigned int i = size - bottom, j = top / 2; i > 0; --i, ++j)
+			for (unsigned int i = size - bottom, j = top / 2; i > 0;)
 			{
-				unsigned int offset = j + i / 8192 - 4;
-				unsigned int color = (*render_pixel(second, offset, plane) * 12 +
-				                      *render_pixel(first, offset - display.pitch, plane) +
-				                      *render_pixel(first, offset - 1, plane) +
-				                      *render_pixel(first, offset + 1, plane) +
-				                      *render_pixel(first, offset + display.pitch, plane)) / 16;
-				*render_pixel(first, j, plane) = color;
+				unsigned int offset = j + (i >> 13) - 4;
+				int dx = j % first.pitch, sx = offset % first.pitch, sy = offset / first.pitch;
+				unsigned int length = MIN(i, MIN(first.pitch - dx, MIN(first.pitch - sx, (i & 8191) + 1)));
+				Uint8 *d = render_pixel(first, j, plane), *p = render_pixel(first, offset, plane);
+				const Uint8 *s = render_pixel(second, offset, plane);
+				int subrow = (first.scale == 2 ? plane >> 1 : 0), subpixel = (plane & 1);
+				for (unsigned int n = 0; n < length; ++n, d += first.scale, p += first.scale, s += second.scale)
+				{
+					const Uint8 *left = sx + n == 0 ? render_row(first, sy - 1, subrow) + (first.pitch - 1) * first.scale + subpixel : p - first.scale;
+					const Uint8 *right = sx + n == first.pitch - 1 ? render_row(first, sy + 1, subrow) + subpixel : p + first.scale;
+					*d = (*s * 12 + p[-first.physical_pitch * first.scale] + *left + *right + p[first.physical_pitch * first.scale]) / 16;
+				}
+				i -= length;
+				j += length;
 			}
-		for (int plane = 0; plane < display.scale * display.scale; ++plane)
-			for (int i = top; i < top + size - bottom; ++i)
-				*render_pixel(display, i, plane) = *render_pixel(first, i, plane);
+		render_copy(display.surface, 0, 4, first.surface, 0, 4, display.width, display.height - 7);
 		JE_showVGA();
 		--timer;
 		wait_delay();

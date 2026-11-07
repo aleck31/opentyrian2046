@@ -2229,7 +2229,9 @@ void JE_drawPlanet(JE_byte planetNum)
 void JE_scaleBitmap(SDL_Surface *dst_bitmap, const SDL_Surface *src_bitmap,  int x1, int y1, int x2, int y2)
 {
 	RenderTarget dst = render_target(dst_bitmap), src = render_target((SDL_Surface *)src_bitmap);
+	assert(dst.scale == src.scale);
 	int width = x2 - x1 + 1, height = y2 - y1 + 1;
+	assert(width > 0 && height > 0 && x1 >= 0 && y1 >= 0 && x2 < dst.width && y2 < dst.height);
 	float skip_x = src.pitch / (float)width, skip_y = src.height / (float)height;
 	float source_y = 0;
 	for (int y = 0; y < height; ++y)
@@ -2237,10 +2239,17 @@ void JE_scaleBitmap(SDL_Surface *dst_bitmap, const SDL_Surface *src_bitmap,  int
 		float source_x = 0;
 		int sy = (unsigned int)source_y;
 		source_y += skip_y;
+		Uint8 *drows[2], *srows[2];
+		for (int subrow = 0; subrow < dst.scale; ++subrow)
+		{
+			drows[subrow] = render_row(dst, y1 + y, subrow) + x1 * dst.scale;
+			srows[subrow] = render_row(src, sy, subrow);
+		}
 		for (int x = 0; x < width; ++x)
 		{
-			for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
-				*render_pixel(dst, (y1 + y) * dst.pitch + x1 + x, plane) = *render_pixel(src, sy * src.pitch + (unsigned int)source_x, plane);
+			for (int subrow = 0; subrow < dst.scale; ++subrow)
+				for (int subpixel = 0; subpixel < dst.scale; ++subpixel)
+					drows[subrow][x * dst.scale + subpixel] = srows[subrow][(unsigned int)source_x * src.scale + subpixel];
 			source_x += skip_x;
 		}
 	}
@@ -3190,19 +3199,26 @@ void JE_drawShipSpecs(SDL_Surface * screen, SDL_Surface * temp_screen)
 	blit_sprite(temp_screen, temp_x, temp_y, OPTION_SHAPES, temp_index - 1);  // ship illustration
 
 	RenderTarget dst = render_target(screen), src = render_target(temp_screen);
+	assert(dst.scale == src.scale && dst.width == src.width && dst.height == src.height);
 	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
 		for (int y = 0; y < dst.height; ++y)
+		{
+			const Uint8 *s = render_row(src, y, (src.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
+			Uint8 *d = render_row(dst, y, (dst.scale == 2 ? plane >> 1 : 0)) + (plane & 1);
 			for (int x = 0; x < dst.width; ++x)
 			{
-				int offset = y * src.pitch + x, average = 0;
-				if (y > 0) average += *render_pixel(src, offset - src.pitch, plane) & 15;
-				if (y < dst.height - 1) average += *render_pixel(src, offset + src.pitch, plane) & 15;
-				if (x > 0) average += *render_pixel(src, offset - 1, plane) & 15;
-				if (x < dst.width - 1) average += *render_pixel(src, offset + 1, plane) & 15;
-				Uint8 value = *render_pixel(src, offset, plane) & 15;
+				int average = 0;
+				if (y > 0) average += s[-src.physical_pitch * src.scale] & 15;
+				if (y < dst.height - 1) average += s[src.physical_pitch * src.scale] & 15;
+				if (x > 0) average += s[-src.scale] & 15;
+				if (x < dst.width - 1) average += s[src.scale] & 15;
+				Uint8 value = *s & 15;
 				if (value > average / 4)
-					*render_pixel(dst, y * dst.pitch + x, plane) = value | 192;
+					*d = value | 192;
+				s += src.scale;
+				d += dst.scale;
 			}
+		}
 }
 
 void JE_weaponSimUpdate(void)

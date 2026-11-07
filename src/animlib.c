@@ -314,8 +314,11 @@ int JE_playRunSkipDump(Uint8 *incomingBuffer, unsigned int IncomingBufferLength)
 	int result = 0;
 	RenderTarget target = render_target(VGAScreen);
 	for (int y = 0; y < 200; ++y)
+	{
+		const Uint8 *row = render_row(target, y, 0);
 		for (int x = 0; x < 320; ++x)
-			animation_pixels[y * 320 + x] = *render_pixel(target, y * target.pitch + x, 0);
+			animation_pixels[y * 320 + x] = row[x * target.scale];
+	}
 	SZ_Init(pBuffer_OUT, animation_pixels, sizeof(animation_pixels));
 
 	while (true)
@@ -401,7 +404,10 @@ int JE_playRunSkipDump(Uint8 *incomingBuffer, unsigned int IncomingBufferLength)
 	}
 
 	for (int y = 0; y < 200; ++y)
+	{
+		Uint8 *row = render_row(target, y, 0);
 		for (int x = 0; x < 320; ++x)
-			render_put(target, y * target.pitch + x, animation_pixels[y * 320 + x]);
+			render_store(target, row + x * target.scale, animation_pixels[y * 320 + x]);
+	}
 	return result;
 }

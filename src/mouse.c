@@ -41,6 +41,7 @@ static JE_byte mouseGrabShape[24 * 28 * 4];
 static void cursor_backup(JE_word x, JE_word y, JE_byte *shape, bool restore)
 {
 	RenderTarget target = render_target(VGAScreen);
+	assert(target.scale * target.scale <= sizeof(mouseGrabShape) / (24 * 28));
 	for (int row = 0; row < 28; ++row)
 		for (int col = 0; col < 24; ++col)
 		{

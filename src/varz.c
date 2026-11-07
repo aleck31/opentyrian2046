@@ -1182,13 +1182,17 @@ void JE_drawSP(void)
 		{
 			int x = superpixels[i].x, y = superpixels[i].y;
 			int offsets[] = { 0, -1, 1, -target.pitch, target.pitch };
-			for (int plane = 0; plane < target.scale * target.scale; ++plane)
-				for (int n = 0; n < 5; ++n)
+			for (int n = 0; n < 5; ++n)
 				{
 					if ((n == 1 && x == 0) || (n == 2 && x == target.width - 1) || (n == 3 && y == 0) || (n == 4 && y == target.height - 1))
 						continue;
-					Uint8 *pixel = render_pixel(target, y * target.pitch + x + offsets[n], plane);
-					*pixel = (((*pixel & 15) + (n ? superpixels[i].z >> 1 : superpixels[i].z)) >> 1) + superpixels[i].color;
+					Uint8 *base = render_pixel(target, y * target.pitch + x + offsets[n], 0);
+					for (int dy = 0; dy < target.scale; ++dy)
+						for (int dx = 0; dx < target.scale; ++dx)
+						{
+							Uint8 *pixel = base + dy * target.physical_pitch + dx;
+							*pixel = (((*pixel & 15) + (n ? superpixels[i].z >> 1 : superpixels[i].z)) >> 1) + superpixels[i].color;
+						}
 				}
 		}
 		--superpixels[i].z;

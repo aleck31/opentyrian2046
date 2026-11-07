@@ -13,36 +13,111 @@ RenderContext render_context = {
 	.scale = 2,
 };
 
-SDL_Surface *render_create_surface(int width, int height)
+static RenderTarget targets[32], *last_target;
+
+static void SDLCALL release_target(void *userdata, void *value)
 {
-	SDL_Surface *surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_INDEX8);
+	RenderTarget *target = value;
+	if (last_target == target) last_target = NULL;
+	if (render_context.display == target) render_context.display = NULL;
+	if (render_context.game == target) render_context.game = NULL;
+	if (render_context.scratch == target) render_context.scratch = NULL;
+	*target = (RenderTarget){0};
+}
+
+static SDL_Surface *create_target(int width, int height, int scale)
+{
+	assert(scale == 1 || scale == 2);
+	SDL_Surface *surface = SDL_CreateSurface(width * scale, height * scale, SDL_PIXELFORMAT_INDEX8);
 	if (!surface)
 	{
 		fprintf(stderr, "Cannot allocate indexed canvas: %s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
 	SDL_FillSurfaceRect(surface, NULL, 0);
-	return surface;
+	assert(surface->pitch % scale == 0);
+	for (unsigned int i = 0; i < COUNTOF(targets); ++i)
+		if (!targets[i].surface)
+		{
+			targets[i] = (RenderTarget){ .surface = surface, .pixels = surface->pixels,
+				.physical_pitch = surface->pitch, .scale = scale,
+				.pitch = surface->pitch / scale, .width = width, .height = height };
+			if (!SDL_SetPointerPropertyWithCleanup(SDL_GetSurfaceProperties(surface), "tyrian.render_target", &targets[i], release_target, NULL))
+				abort();
+			return surface;
+		}
+	fprintf(stderr, "Indexed target registry is full\n");
+	abort();
+}
+
+SDL_Surface *render_create_surface(int width, int height)
+{
+	return create_target(width, height, 1);
 }
 
 SDL_Surface *render_create_target(int width, int height, int scale)
 {
-	SDL_Surface *surface = render_create_surface(width * scale, height * scale);
-	SDL_SetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", scale);
-	return surface;
+	return create_target(width, height, scale);
+}
+
+RenderTarget *render_target_ref(SDL_Surface *surface)
+{
+	if (!surface) abort();
+	if (last_target && last_target->surface == surface)
+		return last_target;
+	for (unsigned int i = 0; i < COUNTOF(targets); ++i)
+		if (targets[i].surface == surface)
+			return last_target = &targets[i];
+	fprintf(stderr, "Unregistered indexed target\n");
+	abort();
 }
 
 RenderTarget render_target(SDL_Surface *surface)
 {
-	const int scale = SDL_GetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", 1);
-	return (RenderTarget){ surface, scale, surface->pitch / scale, surface->w / scale, surface->h / scale };
+	return *render_target_ref(surface);
+}
+
+static int span_length(RenderTarget target, int offset, int count)
+{
+	assert(offset >= 0 && offset < target.pitch * target.height);
+	int x = offset % target.pitch;
+	return MIN(count, target.pitch - x);
+}
+
+static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int source, int count)
+{
+	assert(dst.scale == src.scale);
+	count = MIN(count, dst.pitch * dst.height - offset);
+	assert(source >= 0 && source + count <= src.pitch * src.height);
+	if (dst.surface == src.surface && offset > source && offset < source + count)
+	{
+		while (count > 0)
+		{
+			int length = MIN(count, MIN((offset + count - 1) % dst.pitch + 1, (source + count - 1) % src.pitch + 1));
+			for (int subrow = 0; subrow < dst.scale; ++subrow)
+				memmove(render_pixel(dst, offset + count - length, subrow * dst.scale),
+				        render_pixel(src, source + count - length, subrow * src.scale), length * dst.scale);
+			count -= length;
+		}
+		return;
+	}
+	while (count > 0)
+	{
+		int length = MIN(span_length(dst, offset, count), span_length(src, source, count));
+		for (int subrow = 0; subrow < dst.scale; ++subrow)
+			memmove(render_pixel(dst, offset, subrow * dst.scale),
+			        render_pixel(src, source, subrow * src.scale), length * dst.scale);
+		offset += length;
+		source += length;
+		count -= length;
+	}
 }
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	const int scale = render_target(surface).scale;
-	SDL_Rect rect = { x * scale, y * scale, width * scale, height * scale };
+	const RenderTarget target = render_target(surface);
+	SDL_Rect rect = { (x - target.origin.x) * target.scale, (y - target.origin.y) * target.scale, width * target.scale, height * target.scale };
 	SDL_FillSurfaceRect(surface, &rect, color);
 }
 
@@ -50,6 +125,8 @@ void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, in
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget dst = render_target(destination), src = render_target(source);
+	x -= dst.origin.x; y -= dst.origin.y;
+	sx -= src.origin.x; sy -= src.origin.y;
 	int start = 0, step = 1;
 	if (destination == source && y > sy)
 	{
@@ -60,14 +137,17 @@ void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, in
 	{
 		if (dst.scale == src.scale)
 		{
-			for (int subrow = 0; subrow < dst.scale; ++subrow)
-				memmove(render_pixel(dst, (y + row) * dst.pitch + x, subrow * dst.scale),
-				        render_pixel(src, (sy + row) * src.pitch + sx, subrow * src.scale), width * dst.scale);
+			copy_linear(dst, (y + row) * dst.pitch + x, src, (sy + row) * src.pitch + sx, width);
 		}
 		else
-			for (int col = 0; col < width; ++col)
-				for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
-					*render_pixel(dst, (y + row) * dst.pitch + x + col, plane) = *render_pixel(src, (sy + row) * src.pitch + sx + col, src.scale == 1 ? 0 : plane);
+		{
+			assert(x >= 0 && x + width <= dst.width && sx >= 0 && sx + width <= src.width);
+			assert(y + row >= 0 && y + row < dst.height && sy + row >= 0 && sy + row < src.height);
+			Uint8 *d = render_row(dst, y + row, 0) + x * dst.scale;
+			const Uint8 *s = render_row(src, sy + row, 0) + sx * src.scale;
+			for (int col = 0; col < width; ++col, d += dst.scale, s += src.scale)
+				render_store(dst, d, *s);
+		}
 	}
 }
 
@@ -95,7 +175,7 @@ void render_image_free(RenderImage *image)
 	*image = (RenderImage){ 0 };
 }
 
-static Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, Uint8 hue, Sint8 value)
+static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, Uint8 hue, Sint8 value)
 {
 	Uint8 brightness = (source & 15) + value;
 	if (brightness > 15)
@@ -118,41 +198,51 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
-	const int source_step = 2 / target.scale;
+	assert(target.scale == 1 || target.scale == 2);
+	assert(image->width % 2 == 0 && image->height % 2 == 0);
+	x -= target.origin.x; y -= target.origin.y;
+	const bool doubled = target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
+		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER);
+	const int source_step = target.scale == 2 && !doubled ? 1 : 2, width = image->width / 2;
 	for (int iy = 0; iy < image->height; iy += source_step)
-		for (int ix = 0; ix < image->width; ix += source_step)
+	{
+		int dy = y + iy / 2, start = 0, end = width;
+		if (clip)
 		{
-			const int src = iy * image->width + ix;
-			if (!image->coverage[src])
+			if (dy < 0 || dy >= target.height)
 				continue;
-			const int dx = x + ix / 2, dy = y + iy / 2;
-			if (clip && (dx < 0 || dx >= target.width || dy < 0 || dy >= target.height))
-				continue;
-			// Unclipped blits retain the classic horizontal row carry.
-			const int offset = dy * target.pitch + dx;
-			if (offset < 0 || offset >= target.pitch * target.height)
-				continue;
-			const int plane = (iy % 2) * target.scale + ix % 2;
-			Uint8 *destination = render_pixel(target, offset, plane);
-			*destination = apply_effect(image->pixels[src], *destination, effect, hue, value);
+			start = MAX(0, -x);
+			end = MIN(width, target.width - x);
 		}
+		int offset = dy * target.pitch + x + start;
+		if (offset < 0) { start -= offset; offset = 0; }
+		end = MIN(end, start + target.pitch * target.height - offset);
+		while (start < end)
+		{
+			int length = span_length(target, offset, end - start);
+			Uint8 *d = render_pixel(target, offset, target.scale == 2 ? (iy & 1) * 2 : 0);
+			const Uint8 *s = image->pixels + iy * image->width + start * 2;
+			const Uint8 *coverage = image->coverage + iy * image->width + start * 2;
+			for (int col = 0; col < length; ++col, d += target.scale, s += 2, coverage += 2)
+				if (doubled)
+				{
+					if (*coverage) render_store(target, d, apply_effect(*s, 0, effect, hue, value));
+				}
+				else
+					for (int subpixel = 0; subpixel < target.scale; ++subpixel)
+						if (coverage[subpixel])
+							d[subpixel] = apply_effect(s[subpixel], d[subpixel], effect, hue, value);
+			start += length;
+			offset += length;
+		}
+	}
 }
 
 void render_copy_all(SDL_Surface *destination, SDL_Surface *source)
 {
 	RenderTarget target = render_target(destination);
-	render_copy(destination, 0, 0, source, 0, 0, target.width, target.height);
-}
-
-static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int source, int count)
-{
-	for (int i = 0; i < count; ++i)
-	{
-		if (offset + i >= dst.pitch * dst.height)
-			break;
-		for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
-			*render_pixel(dst, offset + i, plane) = *render_pixel(src, source + i, plane);
-	}
+	RenderTarget src = render_target(source);
+	render_copy(destination, target.origin.x, target.origin.y, source, src.origin.x, src.origin.y, target.width, target.height);
 }
 
 void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount)

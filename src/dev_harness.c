@@ -338,6 +338,50 @@ void dev_harness_frame(const SDL_Surface *surface)
 	}
 }
 
+static void fixture_spans(void)
+{
+	for (int scale = 1; scale <= 2; ++scale)
+	{
+		SDL_Surface *a = render_create_target(8, 4, scale), *b = render_create_target(8, 4, scale);
+		RenderTarget dst = render_target(a), src = render_target(b);
+		Uint8 expected[32];
+		for (int i = 0; i < 32; ++i)
+		{
+			expected[i] = i;
+			render_put(src, i, i);
+		}
+		render_copy_all(a, b);
+		memcpy(expected + 6, expected + 13, 5);
+		render_copy(a, 6, 0, b, 5, 1, 5, 1);
+		for (int i = 0; i < 32; ++i)
+			for (int plane = 0; plane < scale * scale; ++plane)
+				if (*render_pixel(dst, i, plane) != expected[i]) abort();
+		memmove(expected + 6, expected + 3, 12);
+		render_copy(a, 6, 0, a, 3, 0, 12, 1);
+		for (int i = 0; i < 32; ++i)
+			for (int plane = 0; plane < scale * scale; ++plane)
+				if (*render_pixel(dst, i, plane) != expected[i]) abort();
+		render_target_ref(a)->origin = (SDL_Point){ -2, -1 };
+		render_fill(a, -2, -1, 1, 1, 211);
+		for (int plane = 0; plane < scale * scale; ++plane)
+			if (*render_pixel(dst, 0, plane) != 211) abort();
+		render_copy_all(a, b);
+		for (int i = 0; i < 32; ++i)
+			for (int plane = 0; plane < scale * scale; ++plane)
+				if (*render_pixel(dst, i, plane) != i) abort();
+		SDL_DestroySurface(a);
+		SDL_DestroySurface(b);
+	}
+	for (int i = 0; i < 40; ++i)
+	{
+		SDL_Surface *surface = render_create_target(8, 4, 2);
+		if (render_target(surface).scale != 2) abort();
+		SDL_DestroySurface(surface);
+	}
+	printf("span gate: row carry, overlap, origins and target lifetime pass at both densities\n");
+	exit(EXIT_SUCCESS);
+}
+
 static void fixture_background(SDL_Surface *surface, int scale)
 {
 	for (int y = 0; y < surface->h; ++y)
@@ -510,12 +554,13 @@ static void fixture_wipes(SDL_Surface *surface, int scale)
 
 void dev_harness_raster(void)
 {
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)
+		fixture_spans();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
 	const int scale = density ? atoi(density) : 1;
 	if (scale != 1 && scale != 2)
 		abort();
-	SDL_Surface *surface = render_create_surface(320 * scale, 200 * scale);
-	SDL_SetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", scale);
+	SDL_Surface *surface = render_create_target(320, 200, scale);
 	fixture_surface = surface;
 	const char *group = getenv("OPENTYRIAN_RASTER_TEST");
 	if (strcmp(group, "game") == 0)
