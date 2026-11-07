@@ -22,12 +22,14 @@
 #include "file.h"
 #include "opentyr.h"
 #include "palette.h"
+#include "menu_frames.h"
 #include "video.h"
 
 #include <string.h>
 
 void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 {
+	menu_frames_clear();
 	Uint8 pixels[320 * 200], coverage[320 * 200];
 	memset(coverage, 1, sizeof(coverage));
     FILE *f = dir_fopen_die(data_dir(), file, "rb");

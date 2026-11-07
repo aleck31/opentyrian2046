@@ -87,7 +87,7 @@ if (!hdDirectory.isDirectory()) {
     hdDirectory = null
 }
 
-// Wide-camera companions: the HUD art and the packed map edges, from the HD set or the level worktree's build.
+// Wide-view companions: the HUD art, the packed map edges and the menu frames, from the HD set or the level worktree's build.
 def remasterFile = { String property, String fallback ->
     def chosen = project.findProperty(property)?.toString()
     def candidate = chosen != null ? file(chosen) : rootProject.file(fallback)
@@ -97,6 +97,7 @@ def remasterFile = { String property, String fallback ->
 def inHdSet = { String name -> hdDirectory != null && new File(hdDirectory, name).isFile() }
 def hudArt = inHdSet('hud2046.hd2') ? null : remasterFile('hudArt', '../../opentyrian2000-levels/build/hud/hud2046.hd2')
 def mapEdges = inHdSet('mapedges.bin') ? null : remasterFile('mapEdges', '../../opentyrian2000-levels/build/levels/mapedges.bin')
+def menuArt = inHdSet('menu2046.hd2') ? null : remasterFile('menuArt', '../../opentyrian2000-levels/build/hud/menu2046.hd2')
 
 // Release APKs ship the wide view, which needs its HUD art.
 def hudPackaged = inHdSet('hud2046.hd2') || hudArt != null
@@ -115,6 +116,7 @@ tasks.register('stageTyrianData', Sync) {
     }
     if (hudArt != null) from(hudArt)
     if (mapEdges != null) from(mapEdges)
+    if (menuArt != null) from(menuArt)
     into "${buildDir}/generated/tyrianAssets/data"
     doLast {
         exec {

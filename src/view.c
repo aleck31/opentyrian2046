@@ -2,6 +2,7 @@
 
 #include "display_list.h"
 #include "hud.h"
+#include "menu_frames.h"
 #include "video.h"
 
 #include "dev_harness.h"
@@ -160,7 +161,10 @@ void view_overlay_end(void)
 
 SDL_Surface *view_presented(SDL_Surface *surface)
 {
-	return view_wide() && surface == VGAScreenSeg ? wide_display : surface;
+	// Outside gameplay a classic screen keeps its layout, framed in the wide view.
+	SDL_Surface *shown = view_wide() && surface == VGAScreenSeg ? wide_display : gameplay ? surface : menu_frames_present(surface);
+	view_set_classic_origin(menu_frames_canvas(shown) ? &(SDL_Point){ FRAMED_SCREEN_X, FRAMED_SCREEN_Y } : NULL);
+	return shown;
 }
 
 void view_presented_canvas(SDL_Surface *surface)

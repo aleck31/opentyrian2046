@@ -21,6 +21,7 @@
 
 #include "file.h"
 #include "keyboard.h"
+#include "menu_frames.h"
 #include "network.h"
 #include "nortsong.h"
 #include "palette.h"
@@ -158,6 +159,7 @@ void JE_playAnim(const char *animfile, JE_byte startingframe, JE_byte speed)
 
 	if (JE_loadAnim(animfile) != 0)
 		return; /* Failed to open or process file */
+	menu_frames_clear();
 
 	/* Blank screen */
 	JE_clr256(VGAScreen);

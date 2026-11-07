@@ -20,6 +20,7 @@
 
 #include "file.h"
 #include "nortsong.h"
+#include "menu_frames.h"
 #include "opentyr.h"
 #include "video.h"
 
@@ -66,6 +67,7 @@ void JE_loadPals(void)
 
 void set_palette(Palette colors, unsigned int first_color, unsigned int last_color)
 {
+	menu_frames_palette_upload();
 #ifdef WITH_SDL
     SDL_Surface *const surface = SDL_GetVideoSurface();
     const uint bpp = surface->format->BitsPerPixel;
@@ -134,6 +136,7 @@ void set_colors(SDL_Color color, unsigned int first_color, unsigned int last_col
 
 void init_step_fade_palette(int diff[256][3], Palette colors, unsigned int first_color, unsigned int last_color)
 {
+	menu_frames_palette_upload();
 	for (unsigned int i = first_color; i <= last_color; i++)
 	{
 		diff[i][0] = (int)colors[i].r - palette[i].r;

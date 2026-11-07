@@ -1,4 +1,5 @@
 #include "diagnostics.h"
+#include "menu_frames.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -78,6 +79,7 @@ void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 		load_pictures();
 	if (PCXnumber < 1 || PCXnumber > PCX_NUM)
 		return;
+	menu_frames_picture(PCXnumber);
 	--PCXnumber;
 	render_blit(screen, 0, 0, &pictures[PCXnumber], RENDER_COPY, 0, 0, true);
 	memcpy(colors, palettes[pcxpal[PCXnumber]], sizeof(colors));

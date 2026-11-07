@@ -38,6 +38,7 @@
 #include "lds_play.h"
 #include "loudness.h"
 #include "lvllib.h"
+#include "menu_frames.h"
 #include "menus.h"
 #include "mainint.h"
 #include "mouse.h"
@@ -2914,6 +2915,7 @@ new_game:
 							if (tempX > 900)
 							{
 								memcpy(colors, palettes[pcxpal[tempX-1 - 900]], sizeof(colors));
+								menu_frames_cutscene(pcxpal[tempX-1 - 900]);
 								JE_clr256(VGAScreen);
 								JE_showVGA();
 								fade_palette(colors, 1, 0, 255);
