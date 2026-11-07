@@ -1227,6 +1227,10 @@ int main(int argc, char *argv[])
 
     JE_loadPals();
     JE_loadMainShapeTables(xmas ? "tyrianc.shp" : "tyrian.shp");
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (getenv("OPENTYRIAN_RASTER_TEST"))
+		dev_harness_raster();
+#endif
 
 	if (xmas && !override_xmas && !xmas_prompt())
 	{

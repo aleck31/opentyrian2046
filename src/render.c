@@ -39,3 +39,89 @@ void render_expand(SDL_Surface *destination, const SDL_Surface *source)
 			memcpy(dst + row * destination->pitch, dst, destination->w);
 	}
 }
+
+SDL_Surface *render_create_target(int width, int height, int scale)
+{
+	SDL_Surface *surface = render_create_surface(width * scale, height * scale);
+	SDL_SetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", scale);
+	return surface;
+}
+
+RenderTarget render_target(SDL_Surface *surface)
+{
+	const int scale = SDL_GetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", 1);
+	return (RenderTarget){ surface, scale, surface->pitch / scale, surface->w / scale, surface->h / scale };
+}
+
+void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
+{
+	const int scale = render_target(surface).scale;
+	SDL_Rect rect = { x * scale, y * scale, width * scale, height * scale };
+	SDL_FillSurfaceRect(surface, &rect, color);
+}
+
+void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
+{
+	image->width = width * 2;
+	image->height = height * 2;
+	image->pixels = malloc(image->width * image->height);
+	image->coverage = malloc(image->width * image->height);
+	if (!image->pixels || !image->coverage)
+		abort();
+	for (int y = 0; y < image->height; ++y)
+		for (int x = 0; x < image->width; ++x)
+		{
+			const int src = (y / 2) * width + x / 2;
+			image->pixels[y * image->width + x] = pixels[src];
+			image->coverage[y * image->width + x] = coverage[src];
+		}
+}
+
+void render_image_free(RenderImage *image)
+{
+	free(image->pixels);
+	free(image->coverage);
+	*image = (RenderImage){ 0 };
+}
+
+static Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, Uint8 hue, Sint8 value)
+{
+	Uint8 brightness = (source & 15) + value;
+	if (brightness > 15)
+		brightness = brightness >= 31 ? 0 : 15;
+	switch (effect)
+	{
+	case RENDER_COPY: return source;
+	case RENDER_BLEND: return (source & 240) | (((source & 15) + (destination & 15)) / 2);
+	case RENDER_HV_UNSAFE: return hue | ((source & 15) + value);
+	case RENDER_HV: return hue | brightness;
+	case RENDER_HV_BLEND: return hue | (((destination & 15) + brightness) / 2);
+	case RENDER_DARK: return (destination & 240) | ((destination & 15) / 2);
+	case RENDER_BLACK: return 0;
+	case RENDER_FILTER: return hue | (source & 15);
+	}
+	abort();
+}
+
+void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+{
+	RenderTarget target = render_target(surface);
+	const int source_step = 2 / target.scale;
+	for (int iy = 0; iy < image->height; iy += source_step)
+		for (int ix = 0; ix < image->width; ix += source_step)
+		{
+			const int src = iy * image->width + ix;
+			if (!image->coverage[src])
+				continue;
+			const int dx = x + ix / 2, dy = y + iy / 2;
+			if (clip && (dx < 0 || dx >= target.width || dy < 0 || dy >= target.height))
+				continue;
+			// Unclipped blits retain the classic horizontal row carry.
+			const int offset = dy * target.pitch + dx;
+			if (offset < 0 || offset >= target.pitch * target.height)
+				continue;
+			const int plane = (iy % 2) * target.scale + ix % 2;
+			Uint8 *destination = render_pixel(target, offset, plane);
+			*destination = apply_effect(image->pixels[src], *destination, effect, hue, value);
+		}
+}

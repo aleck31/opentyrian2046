@@ -42,12 +42,9 @@
 
 void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
-	/* Bad things happen if we don't clip */
-	if (x <  surface->pitch && y <  surface->h)
-	{
-		Uint8 *vga = surface->pixels;
-		vga[y * surface->pitch + x] = c;
-	}
+	RenderTarget target = render_target(surface);
+	if (x >= 0 && y >= 0 && x < target.width && y < target.height)
+		render_put(target, y * target.pitch + x, c);
 }
 
 void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
@@ -60,106 +57,44 @@ void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 	JE_pix(surface, x, y + 1, c);
 }
 
-void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int e) /* x1, y1, x2, y2, color */
+void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int color)
 {
-	if (a < surface->pitch && b < surface->h &&
-	    c < surface->pitch && d < surface->h)
-	{
-		Uint8 *vga = surface->pixels;
-		int i;
-
-		/* Top line */
-		memset(&vga[b * surface->pitch + a], e, c - a + 1);
-
-		/* Bottom line */
-		memset(&vga[d * surface->pitch + a], e, c - a + 1);
-
-		/* Left line */
-		for (i = (b + 1) * surface->pitch + a; i < (d * surface->pitch + a); i += surface->pitch)
-		{
-			vga[i] = e;
-		}
-
-		/* Right line */
-		for (i = (b + 1) * surface->pitch + c; i < (d * surface->pitch + c); i += surface->pitch)
-		{
-			vga[i] = e;
-		}
-	}
-	else
-	{
-		printf("!!! WARNING: Rectangle clipped: %d %d %d %d %d\n", a, b, c, d, e);
-	}
+	RenderTarget target = render_target(surface);
+	if (a < 0 || b < 0 || c >= target.width || d >= target.height)
+		return;
+	render_fill(surface, a, b, c - a + 1, 1, color);
+	render_fill(surface, a, d, c - a + 1, 1, color);
+	render_fill(surface, a, b + 1, 1, d - b - 1, color);
+	render_fill(surface, c, b + 1, 1, d - b - 1, color);
 }
 
 void fill_rectangle_xy(SDL_Surface *surface, int x, int y, int x2, int y2, Uint8 color)
 {
-	SDL_Rect rect = { x, y, x2 - x + 1, y2 - y + 1 };
-
-#ifdef WITH_SDL3
-    SDL_FillSurfaceRect(surface, &rect, color);
-#else
-	SDL_FillRect(surface, &rect, color);
-#endif
+	render_fill(surface, x, y, x2 - x + 1, y2 - y + 1, color);
 }
 
-void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
+static void shade_rectangle(SDL_Surface *surface, int a, int b, int c, int d, bool brighten)
 {
-	if (a < surface->pitch && b < surface->h &&
-	    c < surface->pitch && d < surface->h)
-	{
-		Uint8 *vga = surface->pixels;
-		int i, j, width;
-
-		width = c - a + 1;
-
-		for (i = b * surface->pitch + a; i <= d * surface->pitch + a; i += surface->pitch)
+	RenderTarget target = render_target(surface);
+	if (a < 0 || b < 0 || c >= target.width || d >= target.height)
+		return;
+	for (int y = b * target.scale; y < (d + 1) * target.scale; ++y)
+		for (int x = a * target.scale; x < (c + 1) * target.scale; ++x)
 		{
-			for (j = 0; j < width; j++)
-			{
-				vga[i + j] = ((vga[i + j] & 0x0F) >> 1) | (vga[i + j] & 0xF0);
-			}
+			Uint8 *pixel = (Uint8 *)surface->pixels + y * surface->pitch + x;
+			int brightness = brighten ? MIN((*pixel & 15) + 2, 15) : (*pixel & 15) / 2;
+			*pixel = (*pixel & 240) | brightness;
 		}
-	}
-	else
-	{
-		printf("!!! WARNING: Darker Rectangle clipped: %d %d %d %d\n", a,b,c,d);
-	}
 }
 
-void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d) /* x1, y1, x2, y2 */
+void JE_barShade(SDL_Surface *surface, int a, int b, int c, int d)
 {
-	if (a < surface->pitch && b < surface->h &&
-	    c < surface->pitch && d < surface->h)
-	{
-		Uint8 *vga = surface->pixels;
-		int i, j, width;
+	shade_rectangle(surface, a, b, c, d, false);
+}
 
-		width = c-a+1;
-
-		for (i = b * surface->pitch + a; i <= d * surface->pitch + a; i += surface->pitch)
-		{
-			for (j = 0; j < width; j++)
-			{
-				JE_byte al, ah;
-				al = ah = vga[i + j];
-
-				ah &= 0xF0;
-				al = (al & 0x0F) + 2;
-
-				if (al > 0x0F)
-				{
-					al = 0x0F;
-				}
-
-				vga[i + j] = al + ah;
-			}
-		}
-	}
-	else
-	{
-		printf("!!! WARNING: Brighter Rectangle clipped: %d %d %d %d\n", a,b,c,d);
-	}
+void JE_barBright(SDL_Surface *surface, int a, int b, int c, int d)
+{
+	shade_rectangle(surface, a, b, c, d, true);
 }
 
 void draw_segmented_gauge(SDL_Surface *surface, int x, int y, Uint8 color, uint segment_width, uint segment_height, uint segment_value, uint value)

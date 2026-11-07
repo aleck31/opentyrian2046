@@ -14,9 +14,44 @@ typedef struct
 	SDL_Surface *display, *game, *scratch, *presentation;
 } RenderContext;
 
+typedef struct
+{
+	SDL_Surface *surface;
+	int scale, pitch, width, height;
+} RenderTarget;
+
+typedef struct
+{
+	int width, height;
+	Uint8 *pixels, *coverage;
+} RenderImage;
+
+typedef enum
+{
+	RENDER_COPY, RENDER_BLEND, RENDER_HV_UNSAFE, RENDER_HV,
+	RENDER_HV_BLEND, RENDER_DARK, RENDER_BLACK, RENDER_FILTER
+} RenderEffect;
+
 extern RenderContext render_context;
 
 SDL_Surface *render_create_surface(int width, int height);
+SDL_Surface *render_create_target(int width, int height, int scale);
 void render_expand(SDL_Surface *destination, const SDL_Surface *source);
+RenderTarget render_target(SDL_Surface *surface);
+void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color);
+void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
+void render_image_free(RenderImage *image);
+void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
+
+static inline Uint8 *render_pixel(RenderTarget target, int offset, int plane)
+{
+	return (Uint8 *)target.surface->pixels + ((offset / target.pitch) * target.scale + plane / target.scale) * target.surface->pitch + (offset % target.pitch) * target.scale + plane % target.scale;
+}
+
+static inline void render_put(RenderTarget target, int offset, Uint8 color)
+{
+	for (int plane = 0; plane < target.scale * target.scale; ++plane)
+		*render_pixel(target, offset, plane) = color;
+}
 
 #endif

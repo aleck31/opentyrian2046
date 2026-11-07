@@ -23,6 +23,7 @@ bool dev_harness_fast(void);
 Uint32 dev_harness_ticks(void);
 void dev_harness_advance_to(Uint32 ticks);
 void dev_harness_frame(const SDL_Surface *surface);
+void dev_harness_raster(void);
 
 #endif
 

@@ -20,6 +20,7 @@
 #define SPRITE_H
 
 #include "opentyr.h"
+#include "render.h"
 
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
@@ -51,6 +52,7 @@ typedef struct
 	Uint16 width, height;
 	Uint16 size;
 	Uint8 *data;
+	RenderImage image;
 }
 Sprite;
 
@@ -98,6 +100,8 @@ typedef struct
 {
 	size_t size;
 	Uint8 *data;
+	unsigned int count;
+	RenderImage *images;
 }
 Sprite2_array;
 

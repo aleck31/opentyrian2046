@@ -9,6 +9,10 @@
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 
+#include "font.h"
+#include "fonthand.h"
+#include "sprite.h"
+#include "vga256d.h"
 #include "mtrand.h"
 #include "palette.h"
 #include "player.h"
@@ -181,6 +185,96 @@ void dev_harness_frame(const SDL_Surface *surface)
 			fclose(dump);
 		exit(EXIT_SUCCESS);
 	}
+}
+
+static void fixture_background(SDL_Surface *surface, int scale)
+{
+	for (int y = 0; y < surface->h; ++y)
+		for (int x = 0; x < surface->w; ++x)
+			((Uint8 *)surface->pixels)[y * surface->pitch + x] = (x / scale + 3 * (y / scale)) & 255;
+}
+
+void dev_harness_raster(void)
+{
+	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
+	const int scale = density ? atoi(density) : 1;
+	if (scale != 1 && scale != 2)
+		abort();
+	SDL_Surface *surface = render_create_surface(320 * scale, 200 * scale);
+	SDL_SetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", scale);
+	static const int values[] = { -31, -16, -1, 0, 14, 31 };
+	for (unsigned int table = 0; table < 7; ++table)
+		for (unsigned int mode = 0; mode < 7; ++mode)
+			for (unsigned int v = 0; v < COUNTOF(values); ++v)
+			{
+				fixture_background(surface, scale);
+				for (unsigned int i = 0; i < sprite_table[table].count; ++i)
+				{
+					if (!sprite_exists(table, i))
+						continue;
+					int x = (i * 47) % 340 - 10, y = (i * 29) % 220 - 10;
+					switch (mode)
+					{
+					case 0: blit_sprite(surface, x, y, table, i); break;
+					case 1: blit_sprite_blend(surface, x, y, table, i); break;
+					case 2: blit_sprite_hv_unsafe(surface, x, y, table, i, i % 16, values[v]); break;
+					case 3: blit_sprite_hv(surface, x, y, table, i, i % 16, values[v]); break;
+					case 4: blit_sprite_hv_blend(surface, x, y, table, i, i % 16, values[v]); break;
+					case 5: blit_sprite_dark(surface, x, y, table, i, false); break;
+					case 6: blit_sprite_dark(surface, x, y, table, i, true); break;
+					}
+				}
+				dev_harness_frame(surface);
+			}
+	const char *banks = "#$%'(0123456789@^abcdefghijklmnoprstuv~";
+	for (const char *bank = banks; *bank; ++bank)
+	{
+		Sprite2_array sheet = { 0 };
+		JE_loadCompShapes(&sheet, *bank);
+		const int count = SDL_Swap16LE(*(Uint16 *)sheet.data) / 2;
+		for (unsigned int mode = 0; mode < 6; ++mode)
+		{
+			fixture_background(surface, scale);
+			for (int i = 1; i <= count; ++i)
+			{
+				int x = (i * 23) % 340 - 10, y = (i * 31) % 220 - 10;
+				switch (mode)
+				{
+				case 0: blit_sprite2(surface, x, y, sheet, i); break;
+				case 1: blit_sprite2_clip(surface, x, y, sheet, i); break;
+				case 2: blit_sprite2_blend(surface, x, y, sheet, i); break;
+				case 3: blit_sprite2_darken(surface, x, y, sheet, i); break;
+				case 4: blit_sprite2_filter(surface, x, y, sheet, i, (i % 16) << 4); break;
+				case 5: blit_sprite2_filter_clip(surface, x, y, sheet, i, (i % 16) << 4); break;
+				}
+			}
+			dev_harness_frame(surface);
+		}
+		free_sprite2s(&sheet);
+	}
+	fixture_background(surface, scale);
+	JE_pix3(surface, 1, 1, 42);
+	JE_pix3(surface, 318, 198, 80);
+	JE_rectangle(surface, 2, 4, 317, 197, 88);
+	fill_rectangle_xy(surface, -3, -2, 40, 30, 0);
+	fill_rectangle_wh(surface, 230, 170, 120, 60, 62);
+	JE_barShade(surface, 8, 8, 150, 60);
+	JE_barBright(surface, 16, 16, 310, 100);
+	draw_segmented_gauge(surface, 20, 120, 32, 8, 5, 10, 123);
+	dev_harness_frame(surface);
+	for (int font = 0; font < 3; ++font)
+	{
+		fixture_background(surface, scale);
+		draw_font_hv_shadow(surface, 160, 15, "Tyrian ~2046~ Aa09!?", font, centered, 4, -1, false, 1);
+		draw_font_hv_full_shadow(surface, 319, 50, "edge clipping", font, right_aligned, 14, 12, true, 2);
+		draw_font_hv_blend(surface, 4, 90, "palette ramps", font, left_aligned, 7, 14);
+		JE_outTextAdjust(surface, 15, 130, "Original metrics", 12, -3, font, true);
+		dev_harness_frame(surface);
+	}
+	printf("raster fixtures: %llu frames at %dx%d\n", (unsigned long long)frame_number, surface->w, surface->h);
+	if (dump)
+		fclose(dump);
+	exit(EXIT_SUCCESS);
 }
 
 #endif

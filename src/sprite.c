@@ -44,6 +44,51 @@ Sprite2_array spriteSheet11;
 Sprite2_array spriteSheet12;
 Sprite2_array spriteSheetT2000;
 
+static void decode_sprite(Sprite *sprite)
+{
+	const int size = sprite->width * sprite->height;
+	Uint8 *pixels = calloc(size, 1), *coverage = calloc(size, 1);
+	int offset = 0, x = 0;
+	for (unsigned int i = 0; i < sprite->size; ++i)
+	{
+		Uint8 byte = sprite->data[i];
+		if (byte == 255)
+		{
+			int skip = sprite->data[++i];
+			offset += skip;
+			x += skip;
+		}
+		else if (byte == 254)
+		{
+			offset += sprite->width - x;
+			x = sprite->width;
+		}
+		else if (byte == 253)
+		{
+			++offset;
+			++x;
+		}
+		else
+		{
+			if (offset >= 0 && offset < size)
+			{
+				pixels[offset] = byte;
+				coverage[offset] = 1;
+			}
+			++offset;
+			++x;
+		}
+		if (x >= sprite->width)
+		{
+			offset += sprite->width - x;
+			x = 0;
+		}
+	}
+	render_image_init(&sprite->image, sprite->width, sprite->height, pixels, coverage);
+	free(pixels);
+	free(coverage);
+}
+
 void load_sprites_file(unsigned int table, const char *filename)
 {
 	free_sprites(table);
@@ -81,6 +126,7 @@ void load_sprites(unsigned int table, FILE *f)
 		cur_sprite->data = malloc(cur_sprite->size);
 		
 		fread_u8_die(cur_sprite->data, cur_sprite->size, f);
+		decode_sprite(cur_sprite);
 	}
 }
 
@@ -94,6 +140,7 @@ void free_sprites(unsigned int table)
 		cur_sprite->height = 0;
 		cur_sprite->size   = 0;
 		
+		render_image_free(&cur_sprite->image);
 		free(cur_sprite->data);
 		cur_sprite->data = NULL;
 	}
@@ -101,378 +148,46 @@ void free_sprites(unsigned int table)
 	sprite_table[table].count = 0;
 }
 
-// does not clip on left or right edges of surface
 void blit_sprite(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-				*pixels = *data;
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, RENDER_COPY, 0, 0, false);
 }
 
-// does not clip on left or right edges of surface
 void blit_sprite_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-				*pixels = (*data & 0xf0) | (((*pixels & 0x0f) + (*data & 0x0f)) / 2);
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, RENDER_BLEND, 0, 0, false);
 }
 
-// does not clip on left or right edges of surface
-// unsafe because it doesn't check that value won't overflow into hue
-// we can replace it when we know that we don't rely on that 'feature'
-void IRATTR blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+void blit_sprite_hv_unsafe(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	hue <<= 4;
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-				*pixels = hue | ((*data & 0x0f) + value);
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, RENDER_HV_UNSAFE, hue << 4, value, false);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+void blit_sprite_hv(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	hue <<= 4;
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-			{
-				Uint8 temp_value = (*data & 0x0f) + value;
-				if (temp_value > 0xf)
-					temp_value = (temp_value >= 0x1f) ? 0x0 : 0xf;
-				
-				*pixels = hue | temp_value;
-			}
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, RENDER_HV, hue << 4, value, false);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
+void blit_sprite_hv_blend(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	hue <<= 4;
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-			{
-				Uint8 temp_value = (*data & 0x0f) + value;
-				if (temp_value > 0xf)
-					temp_value = (temp_value >= 0x1f) ? 0x0 : 0xf;
-				
-				*pixels = hue | (((*pixels & 0x0f) + temp_value) / 2);
-			}
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, RENDER_HV_BLEND, hue << 4, value, false);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, bool black)
+void blit_sprite_dark(SDL_Surface *surface, int x, int y, unsigned int table, unsigned int index, bool black)
 {
 	if (index >= sprite_table[table].count || !sprite_exists(table, index))
-	{
-		assert(false);
 		return;
-	}
-	
-	const Sprite * const cur_sprite = sprite(table, index);
-	
-	const Uint8 *data = cur_sprite->data;
-	const Uint8 * const data_ul = data + cur_sprite->size;
-	
-	const unsigned int width = cur_sprite->width;
-	unsigned int x_offset = 0;
-	
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-	for (; data < data_ul; ++data)
-	{
-		switch (*data)
-		{
-		case 255:  // transparent pixels
-			data++;  // next byte tells how many
-			pixels += *data;
-			x_offset += *data;
-			break;
-			
-		case 254:  // next pixel row
-			pixels += width - x_offset;
-			x_offset = width;
-			break;
-			
-		case 253:  // 1 transparent pixel
-			pixels++;
-			x_offset++;
-			break;
-			
-		default:  // set a pixel
-			if (pixels >= pixels_ul)
-				return;
-			if (pixels >= pixels_ll)
-				*pixels = black ? 0x00 : ((*pixels & 0xf0) | ((*pixels & 0x0f) / 2));
-			
-			pixels++;
-			x_offset++;
-			break;
-		}
-		if (x_offset >= width)
-		{
-			pixels += surface->pitch - x_offset;
-			x_offset = 0;
-		}
-	}
+	render_blit(surface, x, y, &sprite(table, index)->image, black ? RENDER_BLACK : RENDER_DARK, 0, 0, false);
 }
 
 #ifdef __CDROM__
@@ -510,256 +225,87 @@ void JE_loadCompShapesB(Sprite2_array *sprite2s, FILE *f)
 
 	sprite2s->data = malloc(sprite2s->size);
 	fread_u8_die(sprite2s->data, sprite2s->size, f);
+	sprite2s->count = SDL_Swap16LE(*(Uint16 *)sprite2s->data) / 2;
+	sprite2s->images = calloc(sprite2s->count, sizeof(*sprite2s->images));
+	if (!sprite2s->images)
+		abort();
+	for (unsigned int i = 0; i < sprite2s->count; ++i)
+	{
+		Uint8 pixels[12 * 14] = { 0 }, coverage[12 * 14] = { 0 };
+		const Uint8 *data = sprite2s->data + SDL_Swap16LE(((Uint16 *)sprite2s->data)[i]);
+		int offset = 0;
+		for (; *data != 15; ++data)
+		{
+			offset += *data & 15;
+			unsigned int count = *data >> 4;
+			while (count--)
+			{
+				++data;
+				if (offset < 12 * 14)
+				{
+					pixels[offset] = *data;
+					coverage[offset] = 1;
+				}
+				++offset;
+			}
+		}
+		render_image_init(&sprite2s->images[i], 12, 14, pixels, coverage);
+	}
 }
 
 void free_sprite2s(Sprite2_array *sprite2s)
 {
+	for (unsigned int i = 0; i < sprite2s->count; ++i)
+		render_image_free(&sprite2s->images[i]);
+	free(sprite2s->images);
+	sprite2s->images = NULL;
+	sprite2s->count = 0;
 	free(sprite2s->data);
 	sprite2s->data = NULL;
 
 	sprite2s->size = 0;
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
+void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
 {
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		pixels += *data & 0x0f;                   // second nibble: transparent pixel count
-		unsigned int count = (*data & 0xf0) >> 4; // first nibble: opaque pixel count
-		
-		if (count == 0) // move to next pixel row
-		{
-			pixels += VGAScreen->pitch - 12;
-		}
-		else
-		{
-			while (count--)
-			{
-				++data;
-				
-				if (pixels >= pixels_ul)
-					return;
-				if (pixels >= pixels_ll)
-					*pixels = *data;
-				
-				++pixels;
-			}
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_COPY, 0, 0, false);
 }
 
-void blit_sprite2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
+void blit_sprite2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
 {
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		if (y >= surface->h)
-			return;
-
-		Uint8 skip_count = *data & 0x0f;
-		Uint8 fill_count = (*data >> 4) & 0x0f;
-
-		x += skip_count;
-
-		if (fill_count == 0) // move to next pixel row
-		{
-			y += 1;
-			x -= 12;
-		}
-		else if (y >= 0)
-		{
-			Uint8 *const pixel_row = (Uint8 *)surface->pixels + (y * surface->pitch);
-			do
-			{
-				++data;
-
-				if (x >= 0 && x < surface->pitch)
-					pixel_row[x] = *data;
-				x += 1;
-			} while (--fill_count);
-		}
-		else
-		{
-			data += fill_count;
-			x += fill_count;
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_COPY, 0, 0, true);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite2_blend(SDL_Surface *surface,  int x, int y, Sprite2_array sprite2s, unsigned int index)
+void blit_sprite2_blend(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
 {
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		pixels += *data & 0x0f;                   // second nibble: transparent pixel count
-		unsigned int count = (*data & 0xf0) >> 4; // first nibble: opaque pixel count
-		
-		if (count == 0) // move to next pixel row
-		{
-			pixels += VGAScreen->pitch - 12;
-		}
-		else
-		{
-			while (count--)
-			{
-				++data;
-				
-				if (pixels >= pixels_ul)
-					return;
-				if (pixels >= pixels_ll)
-					*pixels = (((*data & 0x0f) + (*pixels & 0x0f)) / 2) | (*data & 0xf0);
-				
-				++pixels;
-			}
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_BLEND, 0, 0, false);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
+void blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
 {
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		pixels += *data & 0x0f;                   // second nibble: transparent pixel count
-		unsigned int count = (*data & 0xf0) >> 4; // first nibble: opaque pixel count
-		
-		if (count == 0) // move to next pixel row
-		{
-			pixels += VGAScreen->pitch - 12;
-		}
-		else
-		{
-			while (count--)
-			{
-				++data;
-				
-				if (pixels >= pixels_ul)
-					return;
-				if (pixels >= pixels_ll)
-					*pixels = ((*pixels & 0x0f) / 2) + (*pixels & 0xf0);
-				
-				++pixels;
-			}
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_DARK, 0, 0, false);
 }
 
-// does not clip on left or right edges of surface
-void IRATTR blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
+void blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index, Uint8 filter)
 {
-	Uint8 *             pixels =    (Uint8 *)surface->pixels + (y * surface->pitch) + x;
-	const Uint8 * const pixels_ll = (Uint8 *)surface->pixels,  // lower limit
-	            * const pixels_ul = (Uint8 *)surface->pixels + (surface->h * surface->pitch);  // upper limit
-	
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		pixels += *data & 0x0f;                   // second nibble: transparent pixel count
-		unsigned int count = (*data & 0xf0) >> 4; // first nibble: opaque pixel count
-		
-		if (count == 0) // move to next pixel row
-		{
-			pixels += VGAScreen->pitch - 12;
-		}
-		else
-		{
-			while (count--)
-			{
-				++data;
-				
-				if (pixels >= pixels_ul)
-					return;
-				if (pixels >= pixels_ll)
-					*pixels = filter | (*data & 0x0f);
-				
-				++pixels;
-			}
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_FILTER, filter, 0, false);
 }
 
-void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
+void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index, Uint8 filter)
 {
-#ifdef WITH_SDL3
-    const Uint8 *data = sprite2s.data + SDL_Swap16LE(((Uint16 *)sprite2s.data)[index - 1]);
-#else
-	const Uint8 *data = sprite2s.data + SDL_SwapLE16(((Uint16 *)sprite2s.data)[index - 1]);
-#endif
-
-	for (; *data != 0x0f; ++data)
-	{
-		if (y >= surface->h)
-			return;
-
-		Uint8 skip_count = *data & 0x0f;
-		Uint8 fill_count = (*data >> 4) & 0x0f;
-
-		x += skip_count;
-
-		if (fill_count == 0) // move to next pixel row
-		{
-			y += 1;
-			x -= 12;
-		}
-		else if (y >= 0)
-		{
-			Uint8 *const pixel_row = (Uint8 *)surface->pixels + (y * surface->pitch);
-			do
-			{
-				++data;
-
-				if (x >= 0 && x < surface->pitch)
-					pixel_row[x] = filter | (*data & 0x0f);;
-				x += 1;
-			} while (--fill_count);
-		}
-		else
-		{
-			data += fill_count;
-			x += fill_count;
-		}
-	}
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_FILTER, filter, 0, true);
 }
 
 // does not clip on left or right edges of surface
