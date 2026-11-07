@@ -21,6 +21,7 @@
 #include "dev_harness.h"
 #include "tyrian2.h"
 #include "display_list.h"
+#include "gameplay_clock.h"
 
 #include "animlib.h"
 #include "backgrnd.h"
@@ -131,13 +132,9 @@ static void replay_lighting(const RenderCommand *command)
 void JE_starShowVGA(void)
 {
 	bool show = !playerEndLevel && !skipStarShowVGA;
+	bool present = gameplay_clock_present(reallyEndLevel);
 	if (show)
 	{
-		if (smoothScroll)
-		{
-			wait_delay();
-			setDelay(frameCountMax);
-		}
 		SDL_Rect view = render_context.view, viewport = render_context.viewport;
 		display_list_present_scope(true);
 		if (starShowVGASpecialCode == 2 && processorType >= 2)
@@ -156,8 +153,17 @@ void JE_starShowVGA(void)
 		display_list_present_scope(false);
 	}
 	display_list_finish_tick();
-	display_list_replay();
-	if (show) JE_showVGA();
+	if (present)
+	{
+		display_list_replay();
+		if (show)
+		{
+#ifdef OPENTYRIAN_DEV_HARNESS
+			if (gameplay_clock_running()) dev_harness_render_stall();
+#endif
+			JE_showVGA();
+		}
+	}
 	quitRequested = false;
 	skipStarShowVGA = false;
 }
@@ -646,6 +652,7 @@ void JE_main(void)
 	   the loadmap function. */
 
 start_level:
+	gameplay_clock_stop();
 	display_list_reset();
 
 #ifdef WITH_SDL3
@@ -1108,7 +1115,9 @@ start_level_first:
 	BKwrap2 = BKwrap2to = &megaData2.mainmap[1][0];
 	BKwrap3 = BKwrap3to = &megaData3.mainmap[1][0];
 
+	gameplay_clock_start();
 level_loop:
+	gameplay_clock_tick_begin();
 	diagnostics_tick_begin();
 	display_list_begin_tick();
 #ifdef OPENTYRIAN_DEV_HARNESS
@@ -2255,6 +2264,7 @@ draw_player_shot_loop_end:
 #ifdef OPENTYRIAN_DEV_HARNESS
 				dev_harness_tick_end();
 #endif
+				gameplay_clock_tick_end(true);
 				goto level_loop;
 			}
 		}
@@ -2459,6 +2469,7 @@ draw_player_shot_loop_end:
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_tick_end();
 #endif
+	gameplay_clock_tick_end(false);
 
 	if (reallyEndLevel)
 	{

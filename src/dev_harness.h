@@ -23,6 +23,8 @@ void dev_harness_demo_end(void);
 bool dev_harness_fast(void);
 Uint32 dev_harness_ticks(void);
 void dev_harness_advance_to(Uint32 ticks);
+void dev_harness_advance_step(Uint64 period_ns);
+void dev_harness_render_stall(void);
 void dev_harness_tick_begin(void);
 void dev_harness_tick_end(void);
 void dev_harness_frame(const SDL_Surface *surface);

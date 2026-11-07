@@ -13,6 +13,7 @@
 #include "digest.h"
 #include "diagnostics.h"
 #include "display_list.h"
+#include "gameplay_clock.h"
 #include "destruct.h"
 #include "editship.h"
 #include "episodes.h"
@@ -59,6 +60,9 @@ static long frames_left = -1;
 static Uint32 virtual_ticks = 0;
 static Uint64 frame_number = 0;
 static const SDL_Surface *fixture_surface;
+static FILE *pacing_trace;
+static Uint64 virtual_remainder_ns;
+static unsigned int render_stall_ms;
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -159,6 +163,19 @@ void dev_harness_init(void)
 	}
 	if ((v = getenv("OPENTYRIAN_GOLDEN_CLASSIC")) != NULL)
 		golden_classic = atoi(v) != 0;
+	if ((v = getenv("OPENTYRIAN_PACING_TRACE")) != NULL)
+	{
+		pacing_trace = fopen(v, "wb");
+		if (!pacing_trace) exit(EXIT_FAILURE);
+		fprintf(pacing_trace, "OTYRPACE1\n");
+	}
+	if ((v = getenv("OPENTYRIAN_RENDER_STALL_MS")) != NULL)
+	{
+		char *end;
+		unsigned long value = strtoul(v, &end, 10);
+		if (*end || value > 60000) exit(EXIT_FAILURE);
+		render_stall_ms = value;
+	}
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -179,6 +196,7 @@ void dev_harness_demo_end(void)
 		return;
 	if (golden)
 		fprintf(golden, "E %llu %llu demo-end\n", (unsigned long long)frame_number, (unsigned long long)tick_number);
+	diagnostics_report();
 	printf("dev harness: demo-end frames=%llu ticks=%llu\n", (unsigned long long)frame_number, (unsigned long long)tick_number);
 	exit(EXIT_SUCCESS);
 }
@@ -197,6 +215,22 @@ void dev_harness_advance_to(Uint32 ticks)
 {
 	if ((Sint32)(ticks - virtual_ticks) > 0)
 		virtual_ticks = ticks;
+}
+
+void dev_harness_advance_step(Uint64 period_ns)
+{
+	virtual_remainder_ns += period_ns;
+	virtual_ticks += virtual_remainder_ns / 1000000;
+	virtual_remainder_ns %= 1000000;
+}
+
+void dev_harness_render_stall(void)
+{
+	if (render_stall_ms)
+	{
+		DIAGNOSTIC_SCOPE(DIAG_WAIT);
+		SDL_Delay(render_stall_ms);
+	}
 }
 
 static void digest_value(Digest *digest, Uint64 value)
@@ -273,6 +307,8 @@ void dev_harness_tick_end(void)
 		digest_hex(state, 20, a); digest_hex(rng, 20, b);
 		fprintf(golden, "T %llu %s %s\n", (unsigned long long)tick_number, a, b);
 	}
+	if (pacing_trace)
+		fprintf(pacing_trace, "T %llu %llu\n", (unsigned long long)tick_number, (unsigned long long)SDL_GetTicksNS());
 	++tick_number;
 	in_tick = false;
 	if (exit_pending)
@@ -282,6 +318,8 @@ void dev_harness_tick_end(void)
 void dev_harness_frame(const SDL_Surface *surface)
 {
 	DIAGNOSTIC_SCOPE(DIAG_WAIT);
+	if (pacing_trace)
+		fprintf(pacing_trace, "F %llu %lld\n", (unsigned long long)frame_number, in_tick ? (long long)tick_number : -1LL);
 	if (fixture_surface)
 		surface = fixture_surface;
 	if (dump != NULL)
@@ -625,6 +663,11 @@ static void fixture_companions(void)
 
 void dev_harness_raster(void)
 {
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
+	{
+		gameplay_clock_fixture();
+		exit(EXIT_SUCCESS);
+	}
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "display-list") == 0)
 	{
 		display_list_fixture();

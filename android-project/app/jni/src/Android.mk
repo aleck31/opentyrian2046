@@ -51,6 +51,6 @@ LOCAL_CFLAGS := -DWITH_SDL3=1 -O2
 ifeq ($(DEV_HARNESS),1)
 LOCAL_CFLAGS += -DOPENTYRIAN_DEV_HARNESS
 endif
-LOCAL_SRC_FILES := ../../../../src/display_list.c ../../../../src/render.c ../../../../src/backgrnd.c ../../../../src/tyrian2.c ../../../../src/video_scale.c ../../../../src/starlib.c ../../../../src/vga256d.c ../../../../src/varz.c ../../../../src/game_menu.c ../../../../src/mouse.c ../../../../src/animlib.c
+LOCAL_SRC_FILES := ../../../../src/gameplay_clock.c ../../../../src/display_list.c ../../../../src/render.c ../../../../src/backgrnd.c ../../../../src/tyrian2.c ../../../../src/video_scale.c ../../../../src/starlib.c ../../../../src/vga256d.c ../../../../src/varz.c ../../../../src/game_menu.c ../../../../src/mouse.c ../../../../src/animlib.c
 LOCAL_SHARED_LIBRARIES := SDL3 SDL3_net
 include $(BUILD_STATIC_LIBRARY)

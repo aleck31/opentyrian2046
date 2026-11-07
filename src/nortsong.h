@@ -53,6 +53,7 @@ void service_wait_delay(void);
 void wait_delayorinput(void);
 
 void setDelaySpeed(Uint16 speed);
+Uint64 nortsong_gameplay_period_ns(unsigned int frames);
 
 void JE_changeVolume(JE_word *music, int music_delta, JE_word *sample, int sample_delta);
 

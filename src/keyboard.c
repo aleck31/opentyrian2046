@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "keyboard.h"
+#include "gameplay_clock.h"
 
 #include "config.h"
 #include "joystick.h"
@@ -254,6 +255,7 @@ void service_SDL_events(JE_boolean clear_new)
 #ifdef WITH_SDL3
                 case SDL_EVENT_WINDOW_FOCUS_LOST:
                         windowHasFocus = false;
+                        gameplay_clock_reset();
 
                         mouseSetRelative(SDL_GetWindowFromID(ev.window.windowID), mouseRelativeEnabled);
 #else
@@ -267,6 +269,7 @@ void service_SDL_events(JE_boolean clear_new)
 #ifdef WITH_SDL3
                 case SDL_EVENT_WINDOW_FOCUS_GAINED:
                         windowHasFocus = true;
+                        gameplay_clock_reset();
 
                         mouseSetRelative(SDL_GetWindowFromID(ev.window.windowID), mouseRelativeEnabled);
 #else

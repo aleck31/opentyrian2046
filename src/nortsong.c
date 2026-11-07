@@ -29,6 +29,7 @@
 #include "params.h"
 #include "sndmast.h"
 #include "vga256d.h"
+#include <assert.h>
 
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
@@ -54,6 +55,12 @@ static const float pitPeriod = (12.0f / 14318180.0f) * 1000.0f;
 
 static Uint16 delaySpeed = 0x4300;
 static float delayPeriod = 0x4300 * ((12.0f / 14318180.0f) * 1000.0f);
+
+Uint64 nortsong_gameplay_period_ns(unsigned int frames)
+{
+	assert(frames && delaySpeed);
+	return ((Uint64)frames * delaySpeed * 12 * 1000000000ULL + 14318180 / 2) / 14318180;
+}
 
 static Uint32 target = 0;
 static Uint32 target2 = 0;

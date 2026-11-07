@@ -8,6 +8,8 @@ static unsigned int depth[DIAG_PHASES], samples, cursor;
 static Uint64 totals[DIAG_PHASES], tick_start, window_start;
 static double values[4][256], sums[4], maxima[4];
 static bool in_tick;
+static Uint64 cadence_start, cadence_ticks, bursts, catchups, dropped_debt_ns;
+static unsigned int max_burst;
 
 DiagnosticScope diagnostics_begin(int phase)
 {
@@ -46,6 +48,14 @@ void diagnostics_report(void)
 		SDL_Log("timing %s: mean %.3f ms p95 %.3f ms max %.3f ms (%u samples; p95 last %u)",
 		        names[phase], sums[phase] / samples, sorted[(95 * n + 99) / 100 - 1], maxima[phase], samples, n);
 	}
+	if (cadence_start && cadence_ticks)
+	{
+		double seconds = (double)(SDL_GetPerformanceCounter() - cadence_start) / SDL_GetPerformanceFrequency();
+		SDL_Log("timing cadence: %.3f ticks/s (%llu ticks, %llu bursts, %llu catch-up ticks, max %u, dropped %.3f ms)",
+		        cadence_ticks / seconds, (unsigned long long)cadence_ticks, (unsigned long long)bursts,
+		        (unsigned long long)catchups, max_burst, dropped_debt_ns / 1000000.0);
+	}
+	diagnostics_clock_reset();
 	samples = cursor = 0;
 	memset(sums, 0, sizeof(sums));
 	memset(maxima, 0, sizeof(maxima));
@@ -74,7 +84,7 @@ static void sample(Uint64 elapsed)
 	Uint64 now = SDL_GetPerformanceCounter();
 	if (!window_start)
 		window_start = now;
-	if (now - window_start >= 5 * SDL_GetPerformanceFrequency())
+	if (!in_tick && now - window_start >= 5 * SDL_GetPerformanceFrequency())
 		diagnostics_report();
 }
 
@@ -92,9 +102,29 @@ void diagnostics_tick_end(void)
 {
 	if (diagnostics_enabled && in_tick)
 	{
+		++cadence_ticks;
 		sample(SDL_GetPerformanceCounter() - tick_start);
 		in_tick = false;
 	}
+}
+
+void diagnostics_loop(unsigned int ticks, Uint64 dropped_ns)
+{
+	if (!diagnostics_enabled) return;
+	++bursts;
+	catchups += ticks > 0 ? ticks - 1 : 0;
+	max_burst = MAX(max_burst, ticks);
+	dropped_debt_ns += dropped_ns;
+	if (window_start && SDL_GetPerformanceCounter() - window_start >= 5 * SDL_GetPerformanceFrequency())
+		diagnostics_report();
+}
+
+void diagnostics_clock_reset(void)
+{
+	if (!diagnostics_enabled) return;
+	cadence_start = SDL_GetPerformanceCounter();
+	cadence_ticks = bursts = catchups = dropped_debt_ns = 0;
+	max_burst = 0;
 }
 
 void diagnostics_frame_end(void)

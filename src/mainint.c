@@ -18,6 +18,7 @@
  */
 #include "mainint.h"
 #include "display_list.h"
+#include "gameplay_clock.h"
 
 #include "backgrnd.h"
 #include "config.h"
@@ -1561,6 +1562,7 @@ void JE_doInGameSetup(void)
 	mouseSetRelative(true);
 #endif
 	display_list_resume();
+	gameplay_clock_reset();
 }
 
 JE_boolean JE_inGameSetup(void)
@@ -2071,6 +2073,7 @@ void JE_inGameHelp(void)
 
 	VGAScreen = temp_surface;
 	display_list_resume();
+	gameplay_clock_reset();
 }
 
 void JE_highScoreCheck(void)
@@ -3592,6 +3595,7 @@ void JE_pauseGame(void)
 	mouseSetRelative(true);
 #endif
 	display_list_resume();
+	gameplay_clock_reset();
 }
 
 #if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)

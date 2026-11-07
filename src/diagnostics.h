@@ -12,6 +12,8 @@ void diagnostics_tick_begin(void);
 void diagnostics_tick_end(void);
 void diagnostics_frame_end(void);
 void diagnostics_report(void);
+void diagnostics_loop(unsigned int ticks, Uint64 dropped_ns);
+void diagnostics_clock_reset(void);
 #define DIAGNOSTIC_SCOPE(phase) DiagnosticScope diagnostic_scope __attribute__((cleanup(diagnostics_end))) = diagnostics_begin(phase)
 
 #endif
