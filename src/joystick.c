@@ -296,29 +296,11 @@ void push_joysticks_as_keyboard(void)
 	}
 }
 
-// initializes SDL joystick system and loads assignments for joysticks found
-void init_joysticks(void)
+// opens all joysticks found and loads their assignments
+static void open_joysticks(void)
 {
 #ifdef WITH_SDL3
-    SDL_JoystickID *joyIDs = NULL;
-#endif
-
-	if (ignore_joystick)
-		return;
-	
-#ifdef WITH_SDL3
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == false)
-#else
-	if (SDL_InitSubSystem(SDL_INIT_JOYSTICK))
-#endif
-	{
-		_fprintf(stderr, "warning: failed to initialize joystick system: %s\n", SDL_GetError());
-		ignore_joystick = true;
-		return;
-	}
-	
-#ifdef WITH_SDL3
-    joyIDs = SDL_GetJoysticks(&joysticks);
+    SDL_JoystickID *joyIDs = SDL_GetJoysticks(&joysticks);
 #else
     SDL_JoystickEventState(SDL_IGNORE);
 
@@ -360,23 +342,28 @@ void init_joysticks(void)
 			       SDL_JoystickNumHats(joystick[j].handle));
 #endif
 
+#if defined(WITH_SDL3) && (defined(ANDROID) || defined(__ANDROID__))
+			SDL_Log("joystick %d: %s (%d axes)", j + 1, SDL_GetJoystickName(joystick[j].handle), SDL_GetNumJoystickAxes(joystick[j].handle));
+#endif
+
 			if (!load_joystick_assignments(&opentyrian_config, j))
 				reset_joystick_assignments(j);
 		}
 	}
-	
+
+#ifdef WITH_SDL3
+	SDL_free(joyIDs);
+#endif
+
 	if (joysticks == 0)
     {
         _fprintf(stdout, "no joysticks detected\n");
     }
 }
 
-// deinitializes SDL joystick system and saves joystick assignments
-void deinit_joysticks(void)
+// saves assignments of and closes all open joysticks
+static void close_joysticks(void)
 {
-	if (ignore_joystick)
-		return;
-	
 	for (int j = 0; j < joysticks; j++)
 	{
 		if (joystick[j].handle != NULL)
@@ -390,11 +377,59 @@ void deinit_joysticks(void)
 #endif
 		}
 	}
-	
+
 	free(joystick);
-	
+	joystick = NULL;
+	joysticks = 0;
+}
+
+// initializes SDL joystick system and loads assignments for joysticks found
+void init_joysticks(void)
+{
+	if (ignore_joystick)
+		return;
+
+#if defined(WITH_SDL3) && (defined(ANDROID) || defined(__ANDROID__))
+	// TV remotes and keypads without sticks stay keyboard input instead of taking joystick slots
+	SDL_SetHint(SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
+#endif
+
+#ifdef WITH_SDL3
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == false)
+#else
+	if (SDL_InitSubSystem(SDL_INIT_JOYSTICK))
+#endif
+	{
+		_fprintf(stderr, "warning: failed to initialize joystick system: %s\n", SDL_GetError());
+		ignore_joystick = true;
+		return;
+	}
+
+	open_joysticks();
+}
+
+// deinitializes SDL joystick system and saves joystick assignments
+void deinit_joysticks(void)
+{
+	if (ignore_joystick)
+		return;
+
+	close_joysticks();
+
 	SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
 }
+
+#ifdef WITH_SDL3
+// re-enumerates joysticks after one was connected or disconnected
+void refresh_joysticks(void)
+{
+	if (ignore_joystick)
+		return;
+
+	close_joysticks();
+	open_joysticks();
+}
+#endif
 
 void reset_joystick_assignments(int j)
 {

@@ -444,6 +444,9 @@ void JE_itemScreen(void)
 				menuInt[6][10]
 			};
 
+			if (joystick_config >= joysticks)  // a joystick was disconnected
+				joystick_config = 0;
+
 			for (uint i = 0; i < COUNTOF(menu_item); i++)
 			{
 				int temp = (i == curSel[curMenu] - 2u) ? 15 : 28;

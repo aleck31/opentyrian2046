@@ -540,6 +540,11 @@ void service_SDL_events(JE_boolean clear_new)
 				break;
 
 #ifdef WITH_SDL3
+            case SDL_EVENT_JOYSTICK_ADDED:
+            case SDL_EVENT_JOYSTICK_REMOVED:
+                refresh_joysticks();
+                break;
+
             case SDL_EVENT_QUIT:
 #else
 			case SDL_QUIT:
