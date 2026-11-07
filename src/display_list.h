@@ -67,6 +67,8 @@ void display_list_present_scope(bool present);
 void display_list_classic_visible(bool visible);
 bool display_list_recording(void);
 bool display_list_history_pending(void);
+// Whether a wave or darkening command replayed since the last call: their wide crop reads wide neighbours.
+bool display_list_take_neighbour_effects(void);
 Uint8 render_layer_of(SDL_Surface *surface);
 RenderTarget *render_layer_target(Uint8 layer);
 RenderCommand *display_list_record(RenderOp op, RenderReplay replay, SDL_Surface *target, SDL_Surface *source, const int *args, unsigned int count, bool history, RenderBox box);

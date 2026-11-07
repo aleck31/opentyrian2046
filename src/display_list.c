@@ -19,6 +19,7 @@ static unsigned int suspended;
 static Uint32 ordinal, previous_limit;
 static size_t high_water;
 static RenderReplay replays[RENDER_OP_COUNT];
+static unsigned int neighbour_effects;
 
 // Orders wrap; streams never hold commands 2^31 apart.
 static bool order_before(Uint32 a, Uint32 b)
@@ -104,6 +105,8 @@ static void replay_command(const RenderCommand *command)
 		source = target;
 	if (!box_misses(command->box, target))
 	{
+		if (command->op == RENDER_OP_WAVE || command->op == RENDER_OP_DARKEN)
+			++neighbour_effects;
 		render_hidden = !visible;
 		replays[command->op](command, target, source);
 		render_hidden = false;
@@ -143,6 +146,13 @@ bool display_list_recording(void)
 bool display_list_history_pending(void)
 {
 	return history_pending;
+}
+
+bool display_list_take_neighbour_effects(void)
+{
+	const bool any = neighbour_effects != 0;
+	neighbour_effects = 0;
+	return any;
 }
 
 static Sint16 clamp16(int value)

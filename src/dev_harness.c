@@ -502,6 +502,10 @@ void dev_harness_frame(const SDL_Surface *surface)
 		digest_update(&digest, rgb_palette, sizeof(rgb_palette));
 		unsigned char bytes[20]; char text[41];
 		digest_final(&digest, bytes); digest_hex(bytes, 20, text);
+		// Crop parity excludes frames composed with an effect that reads neighbours across the classic frame's edge
+		// (wave, darkening); their wide crop legitimately differs. The marker makes each exclusion explicit.
+		if (display_list_take_neighbour_effects())
+			memset(text, 'e', 40);
 		fprintf(golden, "F %llu %s %016llx\n", (unsigned long long)frame_number, text, (unsigned long long)frame_state());
 	}
 	else if (golden)
