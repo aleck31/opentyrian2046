@@ -1,0 +1,150 @@
+// Modal inputs follow local presentations so gameplay skip patterns cannot change their order.
+static const char *ui_modal;
+static bool ui_armed;
+static Uint64 ui_frame_base, ui_emitted_frame;
+static unsigned int ui_step, ui_pause_polls, ui_reader_frames;
+static int ui_menu, ui_selection, ui_scroll;
+static unsigned int ui_start_speed, ui_start_power;
+static unsigned long ui_start_cash;
+
+void dev_harness_modal_begin(const char *name)
+{
+	if (!dev_harness_session_active()) return;
+	if (ui_modal) abort();
+	ui_modal = name;
+	ui_armed = false;
+	ui_frame_base = ui_emitted_frame = dev_harness_frame_number();
+	ui_step = ui_pause_polls = ui_reader_frames = 0;
+	ui_menu = ui_selection = ui_scroll = 0;
+	ui_start_speed = gameSpeed;
+	ui_start_power = player[0].items.weapon[FRONT_WEAPON].power;
+	ui_start_cash = player[0].cash;
+	fprintf(stderr, "coverage: begin modal=%s frame=%llu\n", name, (unsigned long long)ui_frame_base);
+}
+
+void dev_harness_modal_end(void)
+{
+	if (!ui_modal) return;
+	Uint64 frames = dev_harness_frame_number() - ui_frame_base;
+	if (!strcmp(ui_modal, "help") && frames < 3) abort();
+	if (!strcmp(ui_modal, "setup") && (ui_step != 7 || gameSpeed != ui_start_speed)) abort();
+	if (!strcmp(ui_modal, "pause") && frames < 1) abort();
+	if (!strcmp(ui_modal, "shop"))
+	{
+		const char *recipe = dev_harness_session_menu();
+		if (!strcmp(recipe, "shop") &&
+		    (ui_step != 14 || player[0].items.weapon[FRONT_WEAPON].power <= ui_start_power || player[0].cash >= ui_start_cash)) abort();
+		if (!strcmp(recipe, "datacube") && (ui_reader_frames < 60 || ui_scroll <= 0)) abort();
+	}
+	fprintf(stderr, "coverage: end modal=%s frames=%llu inputs=%u cash=%lu power=%u speed=%u reader_frames=%u scroll=%d\n",
+	        ui_modal, (unsigned long long)frames, ui_step, player[0].cash,
+	        player[0].items.weapon[FRONT_WEAPON].power, gameSpeed, ui_reader_frames, ui_scroll);
+	ui_modal = NULL;
+	memset(keysactive, 0, sizeof(keysactive));
+	newkey = keydown = false;
+}
+
+void dev_harness_menu_poll(const char *name, int menu, int selection)
+{
+	if (!ui_modal) return;
+	if (!ui_armed)
+	{
+		ui_armed = true;
+		ui_emitted_frame = dev_harness_frame_number();
+	}
+	ui_menu = menu;
+	if (!strcmp(name, "datacube"))
+		ui_scroll = selection;
+	else
+		ui_selection = selection;
+}
+
+static SDL_Scancode ui_shop_key(void)
+{
+	const char *recipe = dev_harness_session_menu();
+	if (!strcmp(recipe, "shop"))
+	{
+		static const SDL_Scancode keys[] = {
+			SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN,
+			SDL_SCANCODE_DOWN, SDL_SCANCODE_RETURN,
+			SDL_SCANCODE_RIGHT, SDL_SCANCODE_RIGHT,
+			SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN,
+			SDL_SCANCODE_ESCAPE, SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN,
+			SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN
+		};
+		static const int menus[] = { 0, 0, 0, 1, 1, 4, 4, 4, 4, 1, 0, 0, 0, 3 };
+		if (ui_step >= COUNTOF(keys) || ui_menu != menus[ui_step]) abort();
+		return keys[ui_step];
+	}
+	if (!strcmp(recipe, "datacube"))
+	{
+		if (ui_step < 2)
+		{
+			if (ui_menu != (ui_step ? 7 : 0)) abort();
+			return SDL_SCANCODE_RETURN;
+		}
+		if (ui_step < 62)
+		{
+			if (ui_menu != 8) abort();
+			++ui_reader_frames;
+			return SDL_SCANCODE_DOWN;
+		}
+		if (ui_step == 62 || ui_step == 63)
+		{
+			if (ui_menu != (ui_step == 62 ? 8 : 7)) abort();
+			return SDL_SCANCODE_ESCAPE;
+		}
+	}
+	if (ui_menu == 0)
+		return ui_selection < 6 ? SDL_SCANCODE_DOWN : SDL_SCANCODE_RETURN;
+	if (ui_menu == 3) return SDL_SCANCODE_RETURN;
+	abort();
+}
+
+bool dev_harness_service_events(bool clear_new)
+{
+	if (!ui_modal) return false;
+	if (clear_new)
+	{
+		newkey = newmouse = new_text = keydown = mousedown = false;
+		memset(keysactive, 0, sizeof(keysactive));
+		memset(mouse_pressed, 0, sizeof(mouse_pressed));
+	}
+	Uint64 frame = dev_harness_frame_number();
+	SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
+	if (!strcmp(ui_modal, "pause"))
+	{
+		if (clear_new && ++ui_pause_polls == 3) key = SDL_SCANCODE_SPACE;
+	}
+	else if (!clear_new && ui_armed && frame > ui_emitted_frame)
+	{
+		if (!strcmp(ui_modal, "help"))
+		{
+			if (frame - ui_frame_base >= 3) key = SDL_SCANCODE_SPACE;
+		}
+		else if (!strcmp(ui_modal, "setup"))
+		{
+			static const SDL_Scancode keys[] = {
+				SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN, SDL_SCANCODE_DOWN,
+				SDL_SCANCODE_RIGHT, SDL_SCANCODE_LEFT, SDL_SCANCODE_DOWN,
+				SDL_SCANCODE_RETURN
+			};
+			if (ui_step >= COUNTOF(keys)) abort();
+			key = keys[ui_step];
+		}
+		else if (!strcmp(ui_modal, "shop"))
+			key = ui_shop_key();
+		ui_emitted_frame = frame;
+	}
+	if (key != SDL_SCANCODE_UNKNOWN)
+	{
+		memset(keysactive, 0, sizeof(keysactive));
+		keysactive[key] = true;
+		lastkey_scan = key;
+		lastkey_mod = 0;
+		newkey = keydown = true;
+		fprintf(stderr, "coverage: input modal=%s step=%u key=%d menu=%d selection=%d\n", ui_modal, ui_step, key, ui_menu, ui_selection);
+		++ui_step;
+	}
+	return true;
+}

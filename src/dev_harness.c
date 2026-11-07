@@ -25,6 +25,8 @@
 #include "keyboard.h"
 #include "config.h"
 #include "mouse.h"
+#include "nortsong.h"
+#include "xmas.h"
 #include "picload.h"
 #include "starlib.h"
 #include "tyrian2.h"
@@ -40,6 +42,8 @@
 #include "video.h"
 
 #include <stdio.h>
+#include <errno.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,7 +68,7 @@ static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms, replay_stall_ms;
-static bool force_history, golden_crop, hide_hud;
+static bool force_history, golden_crop, hide_hud, view_trace;
 static int dump_width, dump_height;
 static Uint64 *dump_frames, *view_switches;
 static size_t dump_frame_count, view_switch_count;
@@ -109,6 +113,12 @@ static bool listed(const Uint64 *list, size_t count, Uint64 value)
 			return true;
 	return false;
 }
+static bool skip_enabled;
+static Uint32 skip_state;
+static unsigned int skip_remaining;
+
+#include "dev_input.inc"
+#include "dev_ui.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -239,6 +249,17 @@ void dev_harness_init(void)
 		golden_crop = atoi(v) != 0;
 	if ((v = getenv("OPENTYRIAN_NO_OVERLAYS")) != NULL)
 		hide_hud = atoi(v) != 0;
+	if ((v = getenv("OPENTYRIAN_SKIP_SEED")) != NULL)
+	{
+		char *end;
+		errno = 0;
+		unsigned long long seed = strtoull(v, &end, 10);
+		if (!isdigit((unsigned char)*v) || errno || *end || seed > UINT32_MAX || !fast) input_fail("skip seed requires FAST and a 32-bit seed");
+		skip_enabled = true;
+		skip_state = seed;
+	}
+	input_session_init();
+	view_trace = getenv("OPENTYRIAN_VIEW_TRACE") && atoi(getenv("OPENTYRIAN_VIEW_TRACE"));
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -269,6 +290,28 @@ bool dev_harness_fast(void)
 	return fast;
 }
 
+bool dev_harness_present(bool normal, bool capped)
+{
+	if (!skip_enabled || !in_tick) return normal;
+	if (capped)
+	{
+		skip_remaining = 0;
+		return true;
+	}
+	if (session.active && (tick_number + 1 == session.count ||
+	    (tick_number + 1 < session.count && session.ticks[tick_number + 1].action)))
+	{
+		skip_remaining = 0;
+		return true;
+	}
+	if (!skip_remaining)
+	{
+		skip_state = skip_state * 1664525u + 1013904223u;
+		skip_remaining = 1 + (skip_state >> 30);
+	}
+	return --skip_remaining == 0;
+}
+
 Uint32 dev_harness_ticks(void)
 {
 	return fast ? virtual_ticks : (Uint32)SDL_GetTicks();
@@ -282,6 +325,7 @@ void dev_harness_advance_to(Uint32 ticks)
 
 void dev_harness_advance_step(Uint64 period_ns)
 {
+	if (session.active) session.elapsed_ns += period_ns;
 	virtual_remainder_ns += period_ns;
 	virtual_ticks += virtual_remainder_ns / 1000000;
 	virtual_remainder_ns %= 1000000;
@@ -371,6 +415,7 @@ static void tick_state(unsigned char *state, unsigned char *rng)
 void dev_harness_tick_begin(void)
 {
 	in_tick = true;
+	input_tick_begin();
 }
 
 void dev_harness_tick_end(void)
@@ -395,6 +440,7 @@ void dev_harness_tick_end(void)
 		fprintf(pacing_trace, "T %llu %llu\n", (unsigned long long)tick_number, (unsigned long long)SDL_GetTicksNS());
 	++tick_number;
 	in_tick = false;
+	input_tick_end();
 	if (exit_pending)
 		exit(EXIT_SUCCESS);
 }
@@ -402,10 +448,14 @@ void dev_harness_tick_end(void)
 void dev_harness_frame(const SDL_Surface *surface)
 {
 	DIAGNOSTIC_SCOPE(DIAG_WAIT);
-	if (pacing_trace)
-		fprintf(pacing_trace, "F %llu %lld\n", (unsigned long long)frame_number, in_tick ? (long long)tick_number : -1LL);
 	if (fixture_surface)
 		surface = fixture_surface;
+	if (pacing_trace)
+	{
+		if (view_trace)
+			fprintf(pacing_trace, "V %llu %d %d\n", (unsigned long long)frame_number, surface->w, surface->h);
+		fprintf(pacing_trace, "F %llu %lld\n", (unsigned long long)frame_number, in_tick ? (long long)tick_number : -1LL);
+	}
 	if (dump != NULL && !dump_width)
 	{
 		// The first presentation precedes every tick record, so the header always leads the file.

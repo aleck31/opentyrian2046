@@ -30,18 +30,20 @@ public class OpentyrianActivity extends SDLActivity
         if (getIntent().getBooleanExtra("profile", false)) {
             nativeSetenv("OPENTYRIAN_PROFILE", "1");
         }
-        if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene"))) {
-            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "view", "view_switch"};
+        if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene") || getIntent().hasExtra("input"))) {
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "view", "view_switch", "input", "record_input", "skip_seed", "view_trace"};
             for (String key : keys) {
                 String value = getIntent().getStringExtra(key);
                 if (value != null) {
                     nativeSetenv("OPENTYRIAN_" + key.toUpperCase(java.util.Locale.ROOT), value);
                 }
             }
-            File replay = new File(getFilesDir(), "replay-config");
+            File replay = getIntent().hasExtra("config_dir") ? new File(getIntent().getStringExtra("config_dir")) : new File(getFilesDir(), "replay-config");
             replay.mkdirs();
             nativeSetenv("OPENTYRIAN_CONFIG_DIR", replay.getAbsolutePath());
-            return new String[] {"--no-xmas", "--no-sound", "--no-joystick"};
+            String view = getIntent().getStringExtra("view_arg");
+            return view == null ? new String[] {"--no-xmas", "--no-sound", "--no-joystick"} :
+                new String[] {"--no-xmas", "--no-sound", "--no-joystick", view};
         }
         return new String[0];
     }
