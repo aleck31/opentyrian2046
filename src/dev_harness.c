@@ -20,6 +20,7 @@
 #include "episodes.h"
 #include "game_menu.h"
 #include "hd_assets.h"
+#include "hd_integrity.h"
 #include "file.h"
 #include "mainint.h"
 #include "keyboard.h"
@@ -824,6 +825,73 @@ static void fixture_companions(void)
 	exit(EXIT_SUCCESS);
 }
 
+static void fixture_integrity(void)
+{
+	char vector_directory[1024];
+	snprintf(vector_directory, sizeof(vector_directory), "%s/vectors", get_user_directory());
+	const unsigned int offsets[] = {0, 1, 7}, lengths[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 63, 64, 65, 257, 4096};
+	Uint8 storage[4103];
+	for (unsigned int i = 0; i < COUNTOF(offsets); ++i)
+	{
+		for (unsigned int j = 0; j < COUNTOF(lengths); ++j)
+		{
+			char name[64];
+			snprintf(name, sizeof(name), "%u-%u.hd2", offsets[i], lengths[j]);
+			for (unsigned int k = 0; k < lengths[j]; ++k)
+				storage[offsets[i] + k] = k * 37 + 11;
+			if (hd_integrity_check(vector_directory, name, storage + offsets[i], lengths[j]))
+				abort();
+		}
+		char name[64];
+		snprintf(name, sizeof(name), "%u-standard.hd2", offsets[i]);
+		memcpy(storage + offsets[i], "123456789", 9);
+		if (hd_integrity_check(vector_directory, name, storage + offsets[i], 9))
+			abort();
+	}
+	printf("CRC-32: 72 zlib vectors, aligned/unaligned blocks and tails pass\n");
+	const struct { const char *name; bool accepted; } cases[] = {
+		{ "fresh", true }, { "tampered", false }, { "unindexed", false },
+		{ "wrong-size", false }, { "missing-index", false }, { "bad-index", false }, { "foreign-index", false }
+	};
+	const Uint8 original[] = {0x21, 0x21}, mask[] = {1, 1};
+	const HDUiPiece piece = {0, 1, 2, 1};
+	const char *saved_overlay = hd_overlay_dir;
+	Digest digest;
+	Uint8 identity[32];
+	digest_init(&digest, 256);
+	digest_update(&digest, "original-source", strlen("original-source"));
+	digest_final(&digest, identity);
+	for (unsigned int i = 0; i < COUNTOF(cases); ++i)
+	{
+		char directory[1024];
+		snprintf(directory, sizeof(directory), "%s/%s", get_user_directory(), cases[i].name);
+		hd_overlay_dir = NULL;
+		RenderImage image = {0};
+		render_image_init(&image, 2, 1, original, mask);
+		HDBank *bank = hd_bank_open(directory, "case.dat", 2);
+		if ((bank != NULL) != cases[i].accepted || hd_bank_apply(bank, 0, 1, &image) != cases[i].accepted)
+			abort();
+		if ((image.hd_pixels != NULL) != cases[i].accepted || (image.hd_pixels && image.hd_pixels[0] != 0x91))
+			abort();
+		hd_bank_close(bank);
+		render_image_free(&image);
+		hd_overlay_dir = directory;
+		const char *names[] = {"hud2046.hd2", "menu2046.hd2"};
+		for (unsigned int j = 0; j < COUNTOF(names); ++j)
+		{
+			RenderImage art = {0};
+			if (hd_ui_load(names[j], identity, &piece, 1, &art) != cases[i].accepted)
+				abort();
+			if ((art.hd_pixels != NULL) != cases[i].accepted || (art.hd_pixels && (!art.content_override || art.hd_pixels[0] != 0x91)))
+				abort();
+			render_image_free(&art);
+		}
+	}
+	hd_overlay_dir = saved_overlay;
+	printf("THD2 integrity: 7 packs / 21 files, ordinary and both kind-8 companions pass\n");
+	exit(EXIT_SUCCESS);
+}
+
 void dev_harness_raster(void)
 {
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
@@ -836,6 +904,8 @@ void dev_harness_raster(void)
 		display_list_fixture();
 		exit(EXIT_SUCCESS);
 	}
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "integrity") == 0)
+		fixture_integrity();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "companions") == 0)
 		fixture_companions();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)

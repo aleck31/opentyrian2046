@@ -1,6 +1,7 @@
 #include "hd_assets.h"
 
 #include "digest.h"
+#include "hd_integrity.h"
 #include "file.h"
 
 #include <assert.h>
@@ -48,7 +49,7 @@ static bool source_digest(const char *dir, const char *name, Uint8 result[32])
 	return ok;
 }
 
-static HDBank *read_bank(FILE *file, const Uint8 source[32], unsigned int kind)
+static HDBank *read_bank(FILE *file, const Uint8 source[32], unsigned int kind, const char *directory, const char *name, const char **reason)
 {
 	if (fseek(file, 0, SEEK_END))
 		return NULL;
@@ -62,6 +63,12 @@ static HDBank *read_bank(FILE *file, const Uint8 source[32], unsigned int kind)
 	bank->data = malloc(bank->size);
 	if (!bank->data || fread(bank->data, 1, bank->size, file) != bank->size)
 		goto invalid;
+	const char *failure = hd_integrity_check(directory, name, bank->data, bank->size);
+	if (failure)
+	{
+		*reason = failure;
+		goto invalid;
+	}
 	const Uint8 *header = bank->data;
 	bank->count = u32(header + 12);
 	bank->source_matches = memcmp(header + 16, source, 32) == 0;
@@ -99,7 +106,7 @@ invalid:
 	return NULL;
 }
 
-FILE *hd_companion_open(const char *name)
+static FILE *companion_open(const char *name, char *directory)
 {
 	char subdir[1024];
 	if (snprintf(subdir, sizeof(subdir), "%s/hd", data_dir()) >= (int)sizeof(subdir))
@@ -110,9 +117,17 @@ FILE *hd_companion_open(const char *name)
 		{
 			FILE *file = dir_fopen(directories[i], name, "rb");
 			if (file)
+			{
+				if (directory) snprintf(directory, 1024, "%s", directories[i]);
 				return file;
+			}
 		}
 	return NULL;
+}
+
+FILE *hd_companion_open(const char *name)
+{
+	return companion_open(name, NULL);
 }
 
 HDBank *hd_bank_open(const char *source_dir, const char *name, unsigned int kind)
@@ -140,7 +155,8 @@ HDBank *hd_bank_open(const char *source_dir, const char *name, unsigned int kind
 			}
 			hashed = true;
 		}
-		HDBank *bank = read_bank(file, source, kind);
+		const char *reason = "invalid file";
+		HDBank *bank = read_bank(file, source, kind, directories[i], companion, &reason);
 		fclose(file);
 		if (bank)
 		{
@@ -148,7 +164,7 @@ HDBank *hd_bank_open(const char *source_dir, const char *name, unsigned int kind
 			SDL_Log("HD companion %s: %u records", companion, bank->count);
 			return bank;
 		}
-		SDL_Log("HD companion %s: invalid file, using fallback", companion);
+		SDL_Log("HD companion %s: %s, using fallback", companion, reason);
 	}
 	return NULL;
 }
@@ -222,15 +238,16 @@ invalid:
 
 bool hd_ui_load(const char *name, const Uint8 identity[32], const HDUiPiece *pieces, unsigned int count, RenderImage *images)
 {
-	FILE *file = hd_companion_open(name);
+	char directory[1024];
+	FILE *file = companion_open(name, directory);
 	if (!file)
 	{
 		SDL_Log("HD UI art %s not found", name);
 		return false;
 	}
-	HDBank *bank = read_bank(file, identity, 8);
-	fclose(file);
 	const char *reason = "invalid file";
+	HDBank *bank = read_bank(file, identity, 8, directory, name, &reason);
+	fclose(file);
 	if (!bank)
 		goto invalid;
 	reason = "manifest identity";

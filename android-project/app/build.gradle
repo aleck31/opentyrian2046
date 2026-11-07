@@ -65,7 +65,7 @@ android {
         assets.srcDirs += file("${buildDir}/generated/tyrianAssets").absolutePath
     }
     androidResources {
-        noCompress 'hd2', 'bin', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
+        noCompress 'index', 'hd2', 'bin', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
     }
     lint {
         abortOnError false
@@ -96,6 +96,7 @@ def mapEdges = inHdSet('mapedges.bin') ? null : remasterFile('mapEdges', '../../
 
 tasks.register('stageTyrianData', Sync) {
     description = "Stage original data, the selected HD companions and the wide-camera companions into APK assets."
+    inputs.file(rootProject.file('../tools/hdassets/integrity.py'))
     from rootProject.file('../data')
     if (hdDirectory != null) {
         from(hdDirectory) { include '*.hd2', 'mapedges.bin' }
@@ -103,6 +104,11 @@ tasks.register('stageTyrianData', Sync) {
     if (hudArt != null) from(hudArt)
     if (mapEdges != null) from(mapEdges)
     into "${buildDir}/generated/tyrianAssets/data"
+    doLast {
+        exec {
+            commandLine 'python3', rootProject.file('../tools/hdassets/integrity.py'), "${buildDir}/generated/tyrianAssets/data"
+        }
+    }
 }
 
 afterEvaluate {
