@@ -402,10 +402,10 @@ bool save_opentyrian_config(void)
 #if defined(VITA) || defined(PSP)
     sceIoMkdir(get_user_directory(), 0777);
 #else
-#if defined(TARGET_WIN32) || defined(__DJGPP__)
-	mkdir(get_user_directory(), 0700);
-#else
+#if defined(TARGET_WIN32) && !defined(__DJGPP__)
 	mkdir(get_user_directory());
+#else
+	mkdir(get_user_directory(), 0700);
 #endif
 #endif
 
@@ -1265,10 +1265,10 @@ void JE_saveConfiguration(void)
 	JE_encryptSaveTemp();
 
 #ifndef WITH_SDL1
-#if defined(TARGET_WIN32) || defined(__DJGPP__)
-	mkdir(get_user_directory(), 0700);
-#else
+#if defined(TARGET_WIN32) && !defined(__DJGPP__)
 	mkdir(get_user_directory());
+#else
+	mkdir(get_user_directory(), 0700);
 #endif
 #endif
 
