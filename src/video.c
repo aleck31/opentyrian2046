@@ -19,6 +19,7 @@
  */
 #include "dev_harness.h"
 #include "video.h"
+#include "display_list.h"
 
 #include "keyboard.h"
 #include "opentyr.h"
@@ -331,7 +332,8 @@ void init_video(void)
 	VGAScreen = VGAScreenSeg = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
 	VGAScreen2 = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
 	game_screen = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
-	render_context.display = render_target_ref(VGAScreenSeg);
+	render_context.display = render_context.present = render_target_ref(VGAScreenSeg);
+	render_context.display->retained = true;
 	render_context.game = render_target_ref(game_screen);
 	render_context.scratch = render_target_ref(VGAScreen2);
 	SDL_Log("Indexed canvas %dx%d; logical UI %dx%d", VGAScreen->w, VGAScreen->h, render_context.ui_width, render_context.ui_height);
@@ -676,6 +678,8 @@ void JE_clr256(SDL_Surface *screen)
 
 void JE_showVGA(void)
 {
+	// Presenting while recording means a loop drew outside display_list_suspend().
+	assert(!display_list_recording());
 	scale_and_flip(VGAScreen);
 }
 

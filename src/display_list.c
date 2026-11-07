@@ -10,19 +10,37 @@ typedef struct
 	size_t count, capacity;
 } CommandStream;
 
+enum { STREAM_LIMIT = 1 << 18 };
+
 static CommandStream playfield, previous, hud;
 static bool recording, history_pending, present_scope, classic_visible = true;
 static unsigned int suspended;
-static Uint64 ordinal, previous_limit;
+static Uint32 ordinal, previous_limit;
+static size_t high_water;
+static RenderReplay replays[RENDER_OP_COUNT];
+
+// Orders wrap; streams never hold commands 2^31 apart.
+static bool order_before(Uint32 a, Uint32 b)
+{
+	return (Sint32)(a - b) < 0;
+}
+
+static void unpin(Uint8 layer)
+{
+	if (layer >= RENDER_LAYER_SLOT)
+		SDL_DestroySurface(render_slot_target(layer - RENDER_LAYER_SLOT)->surface);
+}
 
 static void consume_stream(CommandStream *stream, size_t count)
 {
 	for (size_t i = 0; i < count; ++i)
 	{
-		render_image_release(&stream->commands[i].image);
-		SDL_DestroySurface(stream->commands[i].target.surface);
-		if (stream->commands[i].source.surface)
-			SDL_DestroySurface(stream->commands[i].source.surface);
+		RenderCommand *command = &stream->commands[i];
+		if (command->op == RENDER_OP_BLIT || command->op == RENDER_OP_HUD_BLIT)
+			render_planes_release(&command->blit.planes);
+		unpin(command->layer);
+		if (command->source != command->layer)
+			unpin(command->source);
 	}
 	stream->count -= count;
 	if (stream->count)
@@ -34,35 +52,79 @@ static void clear_stream(CommandStream *stream)
 	consume_stream(stream, stream->count);
 }
 
-static void replay_command(const RenderCommand *command)
+Uint8 render_layer_of(SDL_Surface *surface)
 {
-	RenderTarget *target = render_target_ref(command->target.surface), *source = NULL;
-	if (target->generation != command->target.generation) abort();
-	SDL_Point target_origin = target->origin, source_origin = {0};
-	if (command->source.surface)
-	{
-		source = render_target_ref(command->source.surface);
-		if (source->generation != command->source.generation) abort();
-		source_origin = source->origin;
-		source->origin = command->source.origin;
-	}
-	target->origin = command->target.origin;
-	if (command->classic_visible)
-		command->replay(command);
-	target->origin = target_origin;
-	if (source) source->origin = source_origin;
+	RenderTarget *target = render_target_ref(surface);
+	if (target == render_context.game) return RENDER_LAYER_GAME;
+	if (target == render_context.scratch) return RENDER_LAYER_SCRATCH;
+	if (target == render_context.display) return RENDER_LAYER_DISPLAY;
+	if (target == render_context.wide) return RENDER_LAYER_WIDE;
+	return RENDER_LAYER_SLOT + render_target_slot(surface);
 }
 
-static void replay_streams(CommandStream *field, Uint64 limit)
+RenderTarget *render_layer_target(Uint8 layer)
+{
+	RenderTarget *target;
+	switch (layer)
+	{
+	case RENDER_LAYER_GAME: target = render_context.game; break;
+	case RENDER_LAYER_SCRATCH: target = render_context.scratch; break;
+	case RENDER_LAYER_DISPLAY: target = render_context.display; break;
+	case RENDER_LAYER_WIDE: target = render_context.wide; break;
+	case RENDER_LAYER_PRESENT: target = render_context.present; break;
+	default: target = render_slot_target(layer - RENDER_LAYER_SLOT); break;
+	}
+	if (!target) abort();
+	return target;
+}
+
+static bool box_misses(RenderBox box, const RenderTarget *target)
+{
+	return box.x1 <= target->origin.x || box.y1 <= target->origin.y ||
+	       box.x0 >= target->origin.x + target->width || box.y0 >= target->origin.y + target->height;
+}
+
+static void replay_command(const RenderCommand *command)
+{
+	RenderTarget *target = render_layer_target(command->layer), *source = NULL;
+	const bool visible = command->flags & RENDER_COMMAND_CLASSIC_VISIBLE;
+	// Wide cameras show what the classic camera skips; classic targets drop those commands.
+	if (!(visible || target->camera))
+		return;
+	SDL_Point target_origin = target->origin, source_origin = {0};
+	target->origin = (SDL_Point){ command->origin[0], command->origin[1] };
+	if (command->source != command->layer)
+	{
+		source = render_layer_target(command->source);
+		source_origin = source->origin;
+		source->origin = (SDL_Point){ command->source_origin[0], command->source_origin[1] };
+	}
+	else
+		source = target;
+	if (!box_misses(command->box, target))
+	{
+		render_hidden = !visible;
+		replays[command->op](command, target, source);
+		render_hidden = false;
+	}
+	target->origin = target_origin;
+	if (source != target) source->origin = source_origin;
+}
+
+// Replays `field` merged with HUD patches up to `limit`; history-only replays skip the frame's present-scope commands.
+static void replay_streams(CommandStream *field, bool bounded, Uint32 limit, bool presented)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	bool was_recording = recording;
 	recording = false;
 	size_t p = 0, h = 0;
-	while (p < field->count || (h < hud.count && hud.commands[h].order <= limit))
+	while (p < field->count || (h < hud.count && (!bounded || !order_before(limit, hud.commands[h].order))))
 	{
-		const RenderCommand *command = h == hud.count || hud.commands[h].order > limit || (p < field->count && field->commands[p].order < hud.commands[h].order) ? &field->commands[p++] : &hud.commands[h++];
-		replay_command(command);
+		const bool take_hud = !(h == hud.count || (bounded && order_before(limit, hud.commands[h].order)) ||
+		                        (p < field->count && order_before(field->commands[p].order, hud.commands[h].order)));
+		const RenderCommand *command = take_hud ? &hud.commands[h++] : &field->commands[p++];
+		if (presented || !(command->flags & RENDER_COMMAND_PRESENT))
+			replay_command(command);
 	}
 	clear_stream(field);
 	consume_stream(&hud, h);
@@ -74,15 +136,29 @@ bool display_list_recording(void)
 	return recording && suspended == 0;
 }
 
-RenderCommand *display_list_record(RenderReplay replay, SDL_Surface *target, SDL_Surface *source, const int *args, unsigned int count, bool history)
+bool display_list_history_pending(void)
+{
+	return history_pending;
+}
+
+static Sint16 clamp16(int value)
+{
+	return value < INT16_MIN ? INT16_MIN : value > INT16_MAX ? INT16_MAX : value;
+}
+
+RenderCommand *display_list_record_layers(RenderOp op, RenderReplay replay, Uint8 target, Uint8 source, const int *args, unsigned int count, bool history, RenderBox box)
 {
 	if (!display_list_recording())
 		return NULL;
+	assert(op < RENDER_OP_COUNT && (!replays[op] || replays[op] == replay));
+	replays[op] = replay;
 	// A newly enabled temporal effect needs the last skipped scene as its history.
 	if (history && previous.count)
-		replay_streams(&previous, previous_limit);
+		replay_streams(&previous, true, previous_limit, false);
 	assert(count <= COUNTOF(((RenderCommand *)0)->args));
-	CommandStream *stream = !present_scope && render_context.display && target == render_context.display->surface ? &hud : &playfield;
+	const RenderTarget *destination = render_layer_target(target), *origin_source = render_layer_target(source);
+	const bool retained = target == RENDER_LAYER_DISPLAY || target == RENDER_LAYER_WIDE || destination->retained;
+	CommandStream *stream = !present_scope && retained ? &hud : &playfield;
 	if (stream->count == stream->capacity)
 	{
 		stream->capacity = stream->capacity ? stream->capacity * 2 : 256;
@@ -90,21 +166,45 @@ RenderCommand *display_list_record(RenderReplay replay, SDL_Surface *target, SDL
 		if (!stream->commands) abort();
 	}
 	RenderCommand *command = &stream->commands[stream->count++];
-	*command = (RenderCommand){ .replay = replay, .target = render_target(target), .order = ++ordinal, .classic_visible = classic_visible };
-	++target->refcount;
-	if (source)
-	{
-		command->source = render_target(source);
-		++source->refcount;
-	}
-	memcpy(command->args, args, count * sizeof(*args));
+	*command = (RenderCommand){ .order = ++ordinal, .op = op, .layer = target, .source = source,
+		.flags = (classic_visible ? RENDER_COMMAND_CLASSIC_VISIBLE : 0) | (present_scope ? RENDER_COMMAND_PRESENT : 0),
+		.origin = { clamp16(destination->origin.x), clamp16(destination->origin.y) },
+		.source_origin = { clamp16(origin_source->origin.x), clamp16(origin_source->origin.y) },
+		.box = box };
+	if (target >= RENDER_LAYER_SLOT) ++destination->surface->refcount;
+	if (source >= RENDER_LAYER_SLOT && source != target) ++origin_source->surface->refcount;
+	for (unsigned int i = 0; i < count; ++i)
+		command->args[i] = clamp16(args[i]);
 	history_pending |= history;
+	const size_t total = playfield.count + previous.count + hud.count;
+	if (total > high_water)
+	{
+		high_water = total;
+		if ((high_water & (high_water - 1)) == 0 && high_water >= 4096)
+			SDL_Log("Display list high-water: %zu commands (%zu bytes each)", high_water, sizeof(RenderCommand));
+	}
+	if (stream->count >= STREAM_LIMIT)
+	{
+		// A loop presenting without suspending recording would otherwise grow without bound.
+		SDL_Log("Display list exceeded %d commands; flushing", STREAM_LIMIT);
+		assert(false);
+		display_list_replay();
+		return NULL;
+	}
 	return command;
+}
+
+RenderCommand *display_list_record(RenderOp op, RenderReplay replay, SDL_Surface *target, SDL_Surface *source, const int *args, unsigned int count, bool history, RenderBox box)
+{
+	if (!display_list_recording())
+		return NULL;
+	const Uint8 layer = render_layer_of(target);
+	return display_list_record_layers(op, replay, layer, source ? render_layer_of(source) : layer, args, count, history, box);
 }
 
 void display_list_replay(void)
 {
-	replay_streams(&playfield, UINT64_MAX);
+	replay_streams(&playfield, false, 0, true);
 	clear_stream(&previous);
 	history_pending = false;
 }
@@ -113,7 +213,12 @@ void display_list_begin_tick(void)
 {
 	assert(!suspended);
 	if (history_pending)
-		display_list_replay();
+	{
+		// The last tick was not presented; its scene is history for this one, not a frame.
+		replay_streams(&playfield, false, 0, false);
+		clear_stream(&previous);
+		history_pending = false;
+	}
 	else
 	{
 		clear_stream(&previous);
@@ -125,6 +230,7 @@ void display_list_begin_tick(void)
 	recording = true;
 	present_scope = false;
 	classic_visible = true;
+	render_hidden = false;
 }
 
 void display_list_finish_tick(void)
@@ -138,6 +244,7 @@ void display_list_reset(void)
 	recording = false;
 	present_scope = false;
 	classic_visible = true;
+	render_hidden = false;
 }
 
 void display_list_suspend(void)
@@ -160,6 +267,7 @@ void display_list_present_scope(bool present)
 void display_list_classic_visible(bool visible)
 {
 	classic_visible = visible;
+	render_hidden = !visible;
 }
 
 #ifdef OPENTYRIAN_DEV_HARNESS
@@ -209,7 +317,7 @@ static void fixture_hidden_enemies(SDL_Surface *surface)
 		JE_drawEnemy(25);
 		if (memcmp(&enemy[0], &before, sizeof(before)) || enemyAvail[0] != 0 || player[0].x != 100 || mt_state_hash() != rng) abort();
 		if (playfield.count != (test == 3 ? 1 : 0)) abort();
-		if (test == 3 && (playfield.commands[0].classic_visible || playfield.commands[0].args[0] != -40)) abort();
+		if (test == 3 && ((playfield.commands[0].flags & RENDER_COMMAND_CLASSIC_VISIBLE) || playfield.commands[0].blit.x != -40)) abort();
 		display_list_finish_tick();
 		display_list_replay();
 		if (memcmp(&enemy[0], &before, sizeof(before)) || mt_state_hash() != rng) abort();
@@ -238,9 +346,13 @@ void display_list_fixture(void)
 		RenderImage image = {0};
 		render_image_init(&image, 1, 1, &pixel, &coverage);
 		Uint64 old_generation = image.generation;
+		// Layer commands resolve the camera's surface at replay; slot commands pin theirs; origins are captured.
+		SDL_Surface *pinned = render_create_target(320, 200, scale);
 		render_target_ref(field)->origin = (SDL_Point){4, 3};
+		render_target_ref(pinned)->origin = (SDL_Point){4, 3};
 		display_list_begin_tick();
 		render_blit(field, 14, 13, &image, RENDER_COPY, 0, 0, true);
+		render_blit(pinned, 14, 13, &image, RENDER_COPY, 0, 0, true);
 		display_list_classic_visible(false);
 		render_blit(field, 15, 13, &image, RENDER_COPY, 0, 0, true);
 		display_list_classic_visible(true);
@@ -249,16 +361,26 @@ void display_list_fixture(void)
 		render_image_init(&image, 1, 1, &pixel, &coverage);
 		if (image.generation == old_generation) abort();
 		render_target_ref(field)->origin = (SDL_Point){80, 90};
-		render_context.game = render_target_ref(scratch);
-		++field->refcount;
-		SDL_DestroySurface(field);
+		render_target_ref(pinned)->origin = (SDL_Point){80, 90};
+		++pinned->refcount;
+		SDL_DestroySurface(pinned);
 		display_list_finish_tick();
 		display_list_replay();
 		require_pixel(field, 10, 10, 7);
 		require_pixel(field, 11, 10, 0);
-		if (render_target_ref(field)->origin.x != 80) abort();
+		require_pixel(pinned, 10, 10, 7);
+		if (render_target_ref(field)->origin.x != 80 || render_target_ref(pinned)->origin.x != 80) abort();
+		SDL_DestroySurface(pinned);
 		render_target_ref(field)->origin = (SDL_Point){0, 0};
+		display_list_begin_tick();
+		render_blit(field, 20, 20, &image, RENDER_COPY, 0, 0, true);
+		render_context.game = render_target_ref(scratch);
+		display_list_finish_tick();
+		display_list_replay();
+		require_pixel(scratch, 20, 20, 9);
+		require_pixel(field, 20, 20, 0);
 		render_context.game = render_target_ref(field);
+		render_fill(scratch, 0, 0, 320, 200, 0);
 		render_image_free(&image);
 
 		display_list_begin_tick();
@@ -314,6 +436,6 @@ void display_list_fixture(void)
 		SDL_DestroySurface(scratch);
 	}
 	render_context = saved;
-	puts("Display list: retained HUD, latest scene, history transitions, immutable aliases/origins, bank/surface lifetimes and hidden enemy cycles pass at both densities");
+	printf("Display list: replay-time layers, pinned slots, captured origins, retained HUD, latest scene, history transitions, bank/surface lifetimes and hidden enemy cycles pass at both densities; %zu-byte commands\n", sizeof(RenderCommand));
 }
 #endif

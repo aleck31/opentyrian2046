@@ -60,15 +60,16 @@ static void darken_background(RenderTarget target, JE_word neat)
 		}
 }
 
-static void replay_darken(const RenderCommand *command)
+static void replay_darken(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	darken_background(command->target, command->args[0]);
+	darken_background(*target, (JE_word)command->args[0]);
 }
 
 void JE_darkenBackground(JE_word neat)
 {
-	const int args[] = { neat };
-	if (!display_list_record(replay_darken, VGAScreen, NULL, args, COUNTOF(args), true))
+	const int args[] = { (Sint16)neat };
+	// Darkening reads only pixels composed this tick, so it needs no history.
+	if (!display_list_record(RENDER_OP_DARKEN, replay_darken, VGAScreen, NULL, args, COUNTOF(args), false, RENDER_BOX_ALL))
 		darken_background(render_target(VGAScreen), neat);
 }
 
@@ -121,13 +122,11 @@ static void draw_tile_row(SDL_Surface *surface, int x, int y, Uint8 **map, bool 
 			render_blit(surface, x + tile * 24, y, images[tile], blend ? RENDER_BLEND : RENDER_COPY, 0, 0, false);
 		else if (map[tile] && display_list_recording())
 		{
-			Uint8 coverage[24 * 28];
-			for (unsigned int i = 0; i < COUNTOF(coverage); ++i)
-				coverage[i] = map[tile][i] != 0;
-			RenderImage image = {0};
-			render_image_init(&image, 24, 28, map[tile], coverage);
-			render_blit(surface, x + tile * 24, y, &image, blend ? RENDER_BLEND : RENDER_COPY, 0, 0, false);
-			render_image_free(&image);
+			// Gameplay maps hold bank tiles or NULL; anything else is an undefined reference into unrelated memory.
+			static bool reported;
+			if (!reported)
+				SDL_Log("Background tile %p is not a loaded bank tile; not drawn", (void *)map[tile]);
+			reported = true;
 		}
 	}
 	if (display_list_recording()) return;
@@ -293,9 +292,9 @@ static void filter_screen(RenderTarget target, JE_shortint col, JE_shortint int_
 	}
 }
 
-static void replay_filter(const RenderCommand *command)
+static void replay_filter(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	filter_screen(command->target, command->args[0], command->args[1], command->args[2], command->args[3]);
+	filter_screen(*target, command->args[0], command->args[1], command->args[2], command->args[3]);
 }
 
 void JE_filterScreen(JE_shortint col, JE_shortint int_)
@@ -317,7 +316,7 @@ void JE_filterScreen(JE_shortint col, JE_shortint int_)
 	}
 	
 	const int args[] = { col, int_, filtrationAvail, explosionTransparent };
-	if (!display_list_record(replay_filter, VGAScreen, NULL, args, COUNTOF(args), false))
+	if (!display_list_record(RENDER_OP_FILTER, replay_filter, VGAScreen, NULL, args, COUNTOF(args), false, RENDER_BOX_ALL))
 		filter_screen(render_target(VGAScreen), col, int_, filtrationAvail, explosionTransparent);
 }
 
@@ -376,16 +375,16 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 	}
 }
 
-static void replay_wave(const RenderCommand *command)
+static void replay_wave(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	wave_filter(command->target, command->source, command->args[0], command->args[1]);
+	wave_filter(*target, *source, command->args[0], command->args[1]);
 }
 
 void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const int args[] = { true, smoothie_data[1] };
-	if (!display_list_record(replay_wave, dst, src, args, COUNTOF(args), true))
+	if (!display_list_record(RENDER_OP_WAVE, replay_wave, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
 		wave_filter(render_target(dst), render_target(src), true, smoothie_data[1]);
 }
 
@@ -393,7 +392,7 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const int args[] = { false, smoothie_data[1] };
-	if (!display_list_record(replay_wave, dst, src, args, COUNTOF(args), true))
+	if (!display_list_record(RENDER_OP_WAVE, replay_wave, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
 		wave_filter(render_target(dst), render_target(src), false, smoothie_data[1]);
 }
 
@@ -411,16 +410,16 @@ static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice)
 	}
 }
 
-static void replay_blur(const RenderCommand *command)
+static void replay_blur(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	temporal_blur(command->target, command->source, command->args[0]);
+	temporal_blur(*target, *source, command->args[0]);
 }
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const int args[] = { true };
-	if (!display_list_record(replay_blur, dst, src, args, COUNTOF(args), true))
+	if (!display_list_record(RENDER_OP_BLUR, replay_blur, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
 		temporal_blur(render_target(dst), render_target(src), true);
 }
 
@@ -428,7 +427,7 @@ void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const int args[] = { false };
-	if (!display_list_record(replay_blur, dst, src, args, COUNTOF(args), true))
+	if (!display_list_record(RENDER_OP_BLUR, replay_blur, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
 		temporal_blur(render_target(dst), render_target(src), false);
 }
 
@@ -458,6 +457,8 @@ void initialize_starfield(void)
 
 static void draw_star_pixel(RenderTarget target, int x, int y, Uint8 color)
 {
+	if (!render_point_visible(target, x, y))
+		return;
 	Uint8 *base = render_xy(target, x, y);
 	for (int dy = 0; dy < target.scale; ++dy)
 		for (int dx = 0; dx < target.scale; ++dx)
@@ -467,9 +468,9 @@ static void draw_star_pixel(RenderTarget target, int x, int y, Uint8 color)
 		}
 }
 
-static void replay_star_pixel(const RenderCommand *command)
+static void replay_star_pixel(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	draw_star_pixel(command->target, command->args[0], command->args[1], command->args[2]);
+	draw_star_pixel(*target, command->args[0], command->args[1], command->args[2]);
 }
 
 void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
@@ -494,7 +495,7 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 				int offset = star->position + offsets[n];
 				const int args[] = { offset % CLASSIC_UI_WIDTH, offset / CLASSIC_UI_WIDTH, star->color - (n ? 4 : 0) };
 				display_list_classic_visible(visible);
-				if (!display_list_record(replay_star_pixel, surface, NULL, args, COUNTOF(args), false) && visible)
+				if (!display_list_record(RENDER_OP_STAR, replay_star_pixel, surface, NULL, args, COUNTOF(args), false, (RenderBox){ args[0], args[1], args[0] + 1, args[1] + 1 }) && visible)
 					draw_star_pixel(target, args[0], args[1], args[2]);
 				display_list_classic_visible(true);
 			}

@@ -13,19 +13,29 @@ typedef struct
 	int physical_pitch, scale, pitch, width, height;
 	SDL_Point origin;
 	Uint64 generation;
+	// World surfaces of a wide camera: blits clip, keep hidden draws out of the classic crop and reproduce classic row carry inside it.
+	bool camera;
+	// Display surfaces whose HUD patches the display list retains.
+	bool retained;
 } RenderTarget;
 
 typedef struct RenderImageLifetime RenderImageLifetime;
 
+// World units are the classic 320x200 playfield frame; the camera maps world to display as viewport + (world - view).
 typedef struct
 {
 	int ui_width, ui_height;
 	SDL_Rect view;
 	SDL_Rect viewport;
 	int scale;
-	RenderTarget *display, *game, *scratch;
+	// game/scratch are the camera's world surfaces; present is the display the camera copies into.
+	RenderTarget *display, *game, *scratch, *wide, *present;
 } RenderContext;
 
+// The classic camera, which every wide frame contains unchanged.
+static const SDL_Rect RENDER_CLASSIC_VIEW = { 24, 0, 264, 184 };
+
+// Planes are physical 2x images; each coverage plane directly follows its indices in one allocation and never changes.
 typedef struct
 {
 	int width, height;
@@ -36,6 +46,15 @@ typedef struct
 	Uint64 generation;
 } RenderImage;
 
+// The planes one draw selected, pinned by a lifetime reference while queued.
+typedef struct
+{
+	const Uint8 *pixels;
+	RenderImageLifetime *lifetime;
+	Uint16 width, height;
+	bool hd;
+} RenderPlanes;
+
 typedef enum
 {
 	RENDER_COPY, RENDER_BLEND, RENDER_HV_UNSAFE, RENDER_HV,
@@ -43,20 +62,30 @@ typedef enum
 } RenderEffect;
 
 extern RenderContext render_context;
+// Set while drawing commands the classic camera skips.
+extern bool render_hidden;
 
 SDL_Surface *render_create_surface(int width, int height);
 SDL_Surface *render_create_target(int width, int height, int scale);
 RenderTarget render_target(SDL_Surface *surface);
 RenderTarget *render_target_ref(SDL_Surface *surface);
+int render_target_slot(SDL_Surface *surface);
+RenderTarget *render_slot_target(int slot);
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color);
 void render_copy_all(SDL_Surface *destination, SDL_Surface *source);
 void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount);
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
 void render_image_free(RenderImage *image);
-void render_image_retain(RenderImage *destination, const RenderImage *source);
-void render_image_release(RenderImage *image);
+// Whether queued draws still reference the image's planes.
+bool render_image_shared(const RenderImage *image);
+// Selects the planes a draw at `scale` uses and pins them.
+RenderPlanes render_planes_retain(const RenderImage *image, int scale);
+void render_planes_release(RenderPlanes *planes);
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
+void render_blit_planes(RenderTarget target, int x, int y, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
+// Whether a pixel draw at world (x, y) lands on the target under the camera rules.
+bool render_point_visible(RenderTarget target, int x, int y);
 
 static inline __attribute__((always_inline)) Uint8 *render_row(RenderTarget target, int y, int subrow)
 {

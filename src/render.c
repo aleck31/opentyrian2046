@@ -15,6 +15,8 @@ RenderContext render_context = {
 	.scale = 2,
 };
 
+bool render_hidden;
+
 static RenderTarget targets[32], *last_target;
 static Uint64 target_generation, image_generation;
 
@@ -32,6 +34,8 @@ static void SDLCALL release_target(void *userdata, void *value)
 	if (render_context.display == target) render_context.display = NULL;
 	if (render_context.game == target) render_context.game = NULL;
 	if (render_context.scratch == target) render_context.scratch = NULL;
+	if (render_context.wide == target) render_context.wide = NULL;
+	if (render_context.present == target) render_context.present = NULL;
 	*target = (RenderTarget){0};
 }
 
@@ -87,6 +91,17 @@ RenderTarget render_target(SDL_Surface *surface)
 	return *render_target_ref(surface);
 }
 
+int render_target_slot(SDL_Surface *surface)
+{
+	return (int)(render_target_ref(surface) - targets);
+}
+
+RenderTarget *render_slot_target(int slot)
+{
+	assert(slot >= 0 && slot < (int)COUNTOF(targets) && targets[slot].surface);
+	return &targets[slot];
+}
+
 static int span_length(RenderTarget target, int offset, int count)
 {
 	assert(offset >= 0 && offset < target.pitch * target.height);
@@ -123,30 +138,39 @@ static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int sour
 	}
 }
 
-static void replay_fill(const RenderCommand *command)
+RenderBox render_span_box(SDL_Surface *surface, int x, int y, int width, int height, bool clip)
 {
-	render_fill(command->target.surface, command->args[0], command->args[1], command->args[2], command->args[3], command->args[4]);
+	const RenderTarget *target = render_target_ref(surface);
+	// Unclipped spans past a row end continue on the neighbouring row.
+	if (!clip && !target->camera && (x < target->origin.x || x + width > target->origin.x + target->width))
+		return (RenderBox){ INT16_MIN, MAX(INT16_MIN, y - 1), INT16_MAX, MIN(INT16_MAX, y + height + 1) };
+	return (RenderBox){ x, y, x + width, y + height };
+}
+
+static void replay_fill(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
+{
+	render_fill(target->surface, command->args[0], command->args[1], command->args[2], command->args[3], (Uint8)command->args[4]);
 }
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
 	const int args[] = { x, y, width, height, color };
-	if (display_list_record(replay_fill, surface, NULL, args, COUNTOF(args), false)) return;
+	if (display_list_record(RENDER_OP_FILL, replay_fill, surface, NULL, args, COUNTOF(args), false, (RenderBox){ x, y, x + width, y + height })) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const RenderTarget target = render_target(surface);
 	SDL_Rect rect = { (x - target.origin.x) * target.scale, (y - target.origin.y) * target.scale, width * target.scale, height * target.scale };
 	SDL_FillSurfaceRect(surface, &rect, color);
 }
 
-static void replay_copy(const RenderCommand *command)
+static void replay_copy(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	render_copy(command->target.surface, command->args[0], command->args[1], command->source.surface, command->args[2], command->args[3], command->args[4], command->args[5]);
+	render_copy(target->surface, command->args[0], command->args[1], source->surface, command->args[2], command->args[3], command->args[4], command->args[5]);
 }
 
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height)
 {
 	const int args[] = { x, y, sx, sy, width, height };
-	if (display_list_record(replay_copy, destination, source, args, COUNTOF(args), false)) return;
+	if (display_list_record(RENDER_OP_COPY, replay_copy, destination, source, args, COUNTOF(args), false, render_span_box(destination, x, y, width, height, false))) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget dst = render_target(destination), src = render_target(source);
 	x -= dst.origin.x; y -= dst.origin.y;
@@ -186,10 +210,11 @@ void render_image_init(RenderImage *image, int width, int height, const Uint8 *p
 	image->content_override = false;
 	image->width = width * 2;
 	image->height = height * 2;
-	image->pixels = malloc(image->width * image->height);
-	image->coverage = malloc(image->width * image->height);
-	if (!image->pixels || !image->coverage)
+	const size_t count = (size_t)image->width * image->height;
+	image->pixels = malloc(2 * count);
+	if (!image->pixels)
 		abort();
+	image->coverage = image->pixels + count;
 	for (int y = 0; y < image->height; ++y)
 		for (int x = 0; x < image->width; ++x)
 		{
@@ -199,40 +224,48 @@ void render_image_init(RenderImage *image, int width, int height, const Uint8 *p
 		}
 }
 
+static void release_lifetime(RenderImageLifetime *lifetime)
+{
+	assert(lifetime->references);
+	if (--lifetime->references == 0)
+	{
+		free(lifetime->released.pixels);
+		free(lifetime->released.hd_pixels);
+		free(lifetime);
+	}
+}
+
 void render_image_free(RenderImage *image)
 {
 	if (image->lifetime)
 	{
 		// Queued draws retain their planes until the bank owner and all commands release them.
+		if (image->generation != image->lifetime->generation) abort();
 		image->lifetime->released = *image;
-		render_image_release(image);
+		release_lifetime(image->lifetime);
 	}
 	*image = (RenderImage){ 0 };
 }
 
-void render_image_retain(RenderImage *destination, const RenderImage *source)
+bool render_image_shared(const RenderImage *image)
 {
-	assert(source->lifetime && source->lifetime->references);
-	assert(source->generation == source->lifetime->generation);
-	*destination = *source;
-	++destination->lifetime->references;
+	return image->lifetime && image->lifetime->references > 1;
 }
 
-void render_image_release(RenderImage *image)
+RenderPlanes render_planes_retain(const RenderImage *image, int scale)
 {
-	if (!image->lifetime) return;
-	RenderImageLifetime *lifetime = image->lifetime;
-	assert(lifetime->references);
-	if (image->generation != lifetime->generation) abort();
-	if (--lifetime->references == 0)
-	{
-		free(lifetime->released.pixels);
-		free(lifetime->released.coverage);
-		free(lifetime->released.hd_pixels);
-		free(lifetime->released.hd_coverage);
-		free(lifetime);
-	}
-	*image = (RenderImage){0};
+	assert(image->lifetime && image->lifetime->references);
+	assert(image->generation == image->lifetime->generation);
+	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && scale == 2));
+	++image->lifetime->references;
+	return (RenderPlanes){ hd ? image->hd_pixels : image->pixels, image->lifetime, image->width, image->height, hd };
+}
+
+void render_planes_release(RenderPlanes *planes)
+{
+	if (planes->lifetime)
+		release_lifetime(planes->lifetime);
+	*planes = (RenderPlanes){ 0 };
 }
 
 static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, Uint8 hue, Sint8 value)
@@ -254,35 +287,109 @@ static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Ui
 	abort();
 }
 
-static void replay_blit(const RenderCommand *command)
+static void replay_blit(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	render_blit(command->target.surface, command->args[0], command->args[1], &command->image, command->args[2], command->args[3], command->args[4], command->args[5]);
+	render_blit_planes(*target, command->blit.x, command->blit.y, &command->blit.planes, command->blit.effect, command->blit.hue, command->blit.value, command->blit.clip);
 }
 
-void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+static inline __attribute__((always_inline)) void blit_span(RenderTarget target, Uint8 *d, const Uint8 *s, const Uint8 *coverage, int length, bool doubled, RenderEffect effect, Uint8 hue, Sint8 value)
 {
-	const int args[] = { x, y, effect, hue, value, clip };
-	RenderCommand *command = display_list_record(replay_blit, surface, NULL, args, COUNTOF(args), false);
-	if (command)
+	for (int col = 0; col < length; ++col, d += target.scale, s += 2, coverage += 2)
+		if (doubled)
+		{
+			if (*coverage) render_store(target, d, apply_effect(*s, 0, effect, hue, value));
+		}
+		else
+			for (int subpixel = 0; subpixel < target.scale; ++subpixel)
+				if (coverage[subpixel])
+					d[subpixel] = apply_effect(s[subpixel], d[subpixel], effect, hue, value);
+}
+
+typedef struct
+{
+	const Uint8 *pixels, *mask;
+	int plane_width, height, width, source_step;
+	bool doubled;
+} BlitSource;
+
+static BlitSource blit_source(RenderTarget target, const RenderPlanes *planes, RenderEffect effect)
+{
+	assert(target.scale == 1 || target.scale == 2);
+	assert(planes->width % 2 == 0 && planes->height % 2 == 0);
+	BlitSource source = { planes->pixels, planes->pixels + (size_t)planes->width * planes->height, planes->width, planes->height, planes->width / 2, 2, false };
+	source.doubled = !planes->hd && target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
+		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER);
+	source.source_step = target.scale == 2 && !source.doubled ? 1 : 2;
+	return source;
+}
+
+// Draws columns [c0, c1) of source row iy at world (x + c0, wy), clipped to the target and to `limit` when given.
+static void camera_span(RenderTarget target, BlitSource source, int iy, int x, int wy, int c0, int c1, const SDL_Rect *limit, bool exclude_crop, RenderEffect effect, Uint8 hue, Sint8 value)
+{
+	int x0 = target.origin.x, x1 = target.origin.x + target.width;
+	if (wy < target.origin.y || wy >= target.origin.y + target.height)
+		return;
+	if (limit)
 	{
-		render_image_retain(&command->image, image);
-		if (!(image->content_override || (hd_art_enabled && command->target.scale == 2)))
-			command->image.hd_pixels = command->image.hd_coverage = NULL;
-		command->image.content_override = true;
+		if (wy < limit->y || wy >= limit->y + limit->h)
+			return;
+		x0 = MAX(x0, limit->x);
+		x1 = MIN(x1, limit->x + limit->w);
+	}
+	c0 = MAX(c0, x0 - x);
+	c1 = MIN(c1, x1 - x);
+	if (c0 >= c1)
+		return;
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	if (exclude_crop && wy >= crop.y && wy < crop.y + crop.h && x + c0 < crop.x + crop.w && x + c1 > crop.x)
+	{
+		camera_span(target, source, iy, x, wy, c0, crop.x - x, limit, false, effect, hue, value);
+		camera_span(target, source, iy, x, wy, crop.x + crop.w - x, c1, limit, false, effect, hue, value);
 		return;
 	}
+	Uint8 *d = render_row(target, wy - target.origin.y, target.scale == 2 ? iy & 1 : 0) + (x + c0 - target.origin.x) * target.scale;
+	const size_t offset = (size_t)iy * source.plane_width + c0 * 2;
+	blit_span(target, d, source.pixels + offset, source.mask + offset, c1 - c0, source.doubled, effect, hue, value);
+}
+
+// Camera targets keep world positions instead of the classic 320-unit row carry. Classic-visible unclipped draws also
+// write the pixels that row carry moved into the classic crop, so that crop matches the classic frame byte for byte.
+static void blit_camera(RenderTarget target, int x, int y, BlitSource source, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+{
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	for (int iy = 0; iy < source.height; iy += source.source_step)
+	{
+		const int wy = y + iy / 2;
+		camera_span(target, source, iy, x, wy, 0, source.width, NULL, render_hidden, effect, hue, value);
+		if (render_hidden || clip)
+			continue;
+		if (x < 0)
+			camera_span(target, source, iy, x + CLASSIC_UI_WIDTH, wy - 1, 0, MIN(source.width, -x), &crop, false, effect, hue, value);
+		if (x + source.width > CLASSIC_UI_WIDTH)
+			camera_span(target, source, iy, x - CLASSIC_UI_WIDTH, wy + 1, MAX(0, CLASSIC_UI_WIDTH - x), source.width, &crop, false, effect, hue, value);
+	}
+}
+
+bool render_point_visible(RenderTarget target, int x, int y)
+{
+	if (x < target.origin.x || y < target.origin.y || x >= target.origin.x + target.width || y >= target.origin.y + target.height)
+		return false;
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	return !(render_hidden && target.camera && x >= crop.x && x < crop.x + crop.w && y >= crop.y && y < crop.y + crop.h);
+}
+
+void render_blit_planes(RenderTarget target, int x, int y, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+{
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	RenderTarget target = render_target(surface);
-	assert(target.scale == 1 || target.scale == 2);
-	assert(image->width % 2 == 0 && image->height % 2 == 0);
+	const BlitSource source = blit_source(target, planes, effect);
+	if (target.camera)
+	{
+		blit_camera(target, x, y, source, effect, hue, value, clip);
+		return;
+	}
 	x -= target.origin.x; y -= target.origin.y;
-	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && target.scale == 2));
-	const Uint8 *pixels = hd ? image->hd_pixels : image->pixels;
-	const Uint8 *mask = hd ? image->hd_coverage : image->coverage;
-	const bool doubled = !hd && target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
-		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER);
-	const int source_step = target.scale == 2 && !doubled ? 1 : 2, width = image->width / 2;
-	for (int iy = 0; iy < image->height; iy += source_step)
+	const int width = source.width;
+	for (int iy = 0; iy < source.height; iy += source.source_step)
 	{
 		int dy = y + iy / 2, start = 0, end = width;
 		if (clip)
@@ -299,21 +406,32 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 		{
 			int length = span_length(target, offset, end - start);
 			Uint8 *d = render_pixel(target, offset, target.scale == 2 ? (iy & 1) * 2 : 0);
-			const Uint8 *s = pixels + iy * image->width + start * 2;
-			const Uint8 *coverage = mask + iy * image->width + start * 2;
-			for (int col = 0; col < length; ++col, d += target.scale, s += 2, coverage += 2)
-				if (doubled)
-				{
-					if (*coverage) render_store(target, d, apply_effect(*s, 0, effect, hue, value));
-				}
-				else
-					for (int subpixel = 0; subpixel < target.scale; ++subpixel)
-						if (coverage[subpixel])
-							d[subpixel] = apply_effect(s[subpixel], d[subpixel], effect, hue, value);
+			const size_t source_offset = (size_t)iy * source.plane_width + start * 2;
+			blit_span(target, d, source.pixels + source_offset, source.mask + source_offset, length, source.doubled, effect, hue, value);
 			start += length;
 			offset += length;
 		}
 	}
+}
+
+void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+{
+	RenderCommand *command = display_list_record(RENDER_OP_BLIT, replay_blit, surface, NULL, NULL, 0, false, render_span_box(surface, x, y, image->width / 2, image->height / 2, clip));
+	if (command)
+	{
+		command->blit.x = x;
+		command->blit.y = y;
+		command->blit.effect = effect;
+		command->blit.hue = hue;
+		command->blit.value = value;
+		command->blit.clip = clip;
+		command->blit.planes = render_planes_retain(image, render_layer_target(command->layer)->scale);
+		return;
+	}
+	RenderTarget target = render_target(surface);
+	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && target.scale == 2));
+	const RenderPlanes planes = { hd ? image->hd_pixels : image->pixels, NULL, image->width, image->height, hd };
+	render_blit_planes(target, x, y, &planes, effect, hue, value, clip);
 }
 
 void render_copy_all(SDL_Surface *destination, SDL_Surface *source)

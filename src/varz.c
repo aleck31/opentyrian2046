@@ -1172,6 +1172,8 @@ void JE_doSP(JE_word x, JE_word y, JE_word num, JE_byte explowidth, JE_byte colo
 
 static void draw_superpixel(RenderTarget target, int x, int y, Uint8 z, Uint8 color)
 {
+	if (!render_point_visible(target, x, y))
+		return;
 	Uint8 *base = render_xy(target, x, y);
 	for (int dy = 0; dy < target.scale; ++dy)
 		for (int dx = 0; dx < target.scale; ++dx)
@@ -1181,9 +1183,9 @@ static void draw_superpixel(RenderTarget target, int x, int y, Uint8 z, Uint8 co
 		}
 }
 
-static void replay_superpixel(const RenderCommand *command)
+static void replay_superpixel(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	draw_superpixel(command->target, command->args[0], command->args[1], command->args[2], command->args[3]);
+	draw_superpixel(*target, command->args[0], command->args[1], command->args[2], command->args[3]);
 }
 
 void JE_drawSP(void)
@@ -1205,7 +1207,7 @@ void JE_drawSP(void)
 				bool visible = on_screen && !((n == 1 && x == 0) || (n == 2 && x == CLASSIC_UI_WIDTH - 1) || (n == 3 && y == 0) || (n == 4 && y == CLASSIC_UI_HEIGHT - 1));
 				const int args[] = { x + dx[n], y + dy[n], n ? superpixels[i].z >> 1 : superpixels[i].z, superpixels[i].color };
 				display_list_classic_visible(visible);
-				if (!display_list_record(replay_superpixel, VGAScreen, NULL, args, COUNTOF(args), false) && visible)
+				if (!display_list_record(RENDER_OP_SUPERPIXEL, replay_superpixel, VGAScreen, NULL, args, COUNTOF(args), false, (RenderBox){ args[0], args[1], args[0] + 1, args[1] + 1 }) && visible)
 					draw_superpixel(target, args[0], args[1], args[2], args[3]);
 				display_list_classic_visible(true);
 			}

@@ -96,37 +96,54 @@ char tempStr[31];
 JE_byte itemAvail[9][10]; /* [1..9, 1..10] */
 JE_byte itemAvailMax[9]; /* [1..9] */
 
-static void replay_lighting(const RenderCommand *command)
+// Lighting distances use classic-view coordinates: x counts down from the crop's right edge, y from its bottom.
+static void replay_lighting(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	RenderTarget dst = command->target, src = command->source;
+	RenderTarget dst = *target, src = *source;
 	SDL_Rect view = { command->args[0], command->args[1], command->args[2], command->args[3] };
-	SDL_Rect viewport = { command->args[4], command->args[5], command->args[6], command->args[7] };
-	int lightx = command->args[8], lighty = command->args[9];
+	SDL_Point viewport = { command->args[4], command->args[5] };
+	int lightx = command->args[6], lighty = command->args[7];
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
 	assert(dst.scale == src.scale);
-	for (int y = view.h; y; --y)
+	for (int row = 0; row < view.h; ++row)
 		for (int subrow = 0; subrow < dst.scale; ++subrow)
 		{
-			int row = view.h - y;
-			Uint8 *d = render_row(dst, viewport.y + row, subrow) + viewport.x * dst.scale;
-			const Uint8 *s = render_row(src, view.y + row, subrow) + view.x * src.scale;
-			for (int x = view.w; x; --x)
-				for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
+			const int y = crop.y + crop.h - (view.y + row);
+			Uint8 *d = render_row(dst, viewport.y + row - dst.origin.y, subrow) + (viewport.x - dst.origin.x) * dst.scale;
+			const Uint8 *s = render_row(src, view.y + row - src.origin.y, subrow) + (view.x - src.origin.x) * src.scale;
+			for (int col = 0; col < view.w; ++col)
 			{
-				Uint8 original = *s;
-				int distance = abs(lightx - x) + lighty;
-				Uint8 value;
-				if (lighty > y)
-					value = (original & 240) | ((original >> 2) & 3);
-				else if (distance < y)
-					value = original;
-				else if (distance - y <= 5)
-					value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
-				else
-					value = (original & 240) | ((original & 15) >> 2);
-				*d = value;
+				const int x = crop.x + crop.w - (view.x + col);
+				for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
+				{
+					Uint8 original = *s;
+					int distance = abs(lightx - x) + lighty;
+					Uint8 value;
+					if (lighty > y)
+						value = (original & 240) | ((original >> 2) & 3);
+					else if (distance < y)
+						value = original;
+					else if (distance - y <= 5)
+						value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
+					else
+						value = (original & 240) | ((original & 15) >> 2);
+					*d = value;
+				}
 			}
 		}
+}
+
+// One command copies the camera's view into the display; the flip smoothie mirrors it about the classic crop's centre.
+static void replay_present(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
+{
+	const SDL_Rect view = { command->args[0], command->args[1], command->args[2], command->args[3] };
+	const SDL_Point viewport = { command->args[4], command->args[5] };
+	const bool flip = command->args[6];
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	for (int row = 0; row < view.h; ++row)
+		render_copy(target->surface, viewport.x, viewport.y + row, source->surface, view.x,
+		            flip ? 2 * crop.y + crop.h - 1 - (view.y + row) : view.y + row, view.w, 1);
 }
 
 void JE_starShowVGA(void)
@@ -137,19 +154,30 @@ void JE_starShowVGA(void)
 	{
 		SDL_Rect view = render_context.view, viewport = render_context.viewport;
 		display_list_present_scope(true);
+		RenderReplay replay;
+		RenderOp op;
+		int args[8] = { view.x, view.y, view.w, view.h, viewport.x, viewport.y };
 		if (starShowVGASpecialCode == 2 && processorType >= 2)
 		{
-			const int args[] = { view.x, view.y, view.w, view.h, viewport.x, viewport.y, viewport.w, viewport.h, 281 - player[0].x, 172 - player[0].y };
-			if (!display_list_record(replay_lighting, VGAScreenSeg, game_screen, args, COUNTOF(args), false))
-			{
-				RenderCommand command = { .target = render_target(VGAScreenSeg), .source = render_target(game_screen) };
-				memcpy(command.args, args, sizeof(args));
-				replay_lighting(&command);
-			}
+			args[6] = 281 - player[0].x;
+			args[7] = 172 - player[0].y;
+			replay = replay_lighting;
+			op = RENDER_OP_LIGHTING;
 		}
 		else
-			for (int row = 0; row < view.h; ++row)
-				render_copy(VGAScreenSeg, viewport.x, viewport.y + row, game_screen, view.x, view.y + (starShowVGASpecialCode == 1 ? view.h - 1 - row : row), view.w, 1);
+		{
+			args[6] = starShowVGASpecialCode == 1;
+			replay = replay_present;
+			op = RENDER_OP_PRESENT;
+		}
+		const RenderBox box = { viewport.x, viewport.y, viewport.x + viewport.w, viewport.y + viewport.h };
+		if (!display_list_record_layers(op, replay, RENDER_LAYER_PRESENT, RENDER_LAYER_GAME, args, COUNTOF(args), false, box))
+		{
+			RenderCommand command = {0};
+			for (unsigned int i = 0; i < COUNTOF(args); ++i)
+				command.args[i] = args[i];
+			replay(&command, render_target_ref(VGAScreenSeg), render_target_ref(game_screen));
+		}
 		display_list_present_scope(false);
 	}
 	display_list_finish_tick();

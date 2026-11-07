@@ -3,6 +3,7 @@
 #include "digest.h"
 #include "file.h"
 
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -181,16 +182,15 @@ bool hd_bank_apply(HDBank *bank, unsigned int block, unsigned int slot, RenderIm
 		++bank->applied;
 		return true;
 	}
-	Uint8 *pixels = malloc(count), *mask = malloc(count);
+	// Planes are immutable while queued draws reference them.
+	assert(!render_image_shared(image));
+	Uint8 *pixels = malloc(2 * count);
 	reason = "allocation";
-	if (!pixels || !mask)
-	{
-		free(pixels); free(mask);
+	if (!pixels)
 		goto invalid;
-	}
-	memcpy(pixels, indices, count); memcpy(mask, coverage, count);
-	free(image->hd_pixels); free(image->hd_coverage);
-	image->hd_pixels = pixels; image->hd_coverage = mask;
+	memcpy(pixels, indices, count); memcpy(pixels + count, coverage, count);
+	free(image->hd_pixels);
+	image->hd_pixels = pixels; image->hd_coverage = pixels + count;
 	++bank->applied;
 	return true;
 invalid:
