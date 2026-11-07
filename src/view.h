@@ -18,6 +18,8 @@ extern SDL_Surface *wide_display;
 
 void view_init(void);
 bool view_wide(void);
+// Whether a level is running; its presentations show the camera, never a framed classic screen.
+bool view_in_gameplay(void);
 void view_gameplay_begin(void);
 void view_gameplay_end(void);
 // Applies a changed setting at the start of the next gameplay tick.

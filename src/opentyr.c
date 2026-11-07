@@ -41,6 +41,7 @@
 #include "keyboard.h"
 #include "loudness.h"
 #include "mainint.h"
+#include "menu_frames.h"
 #include "mouse.h"
 #include "mtrand.h"
 #include "network.h"
@@ -48,6 +49,7 @@
 #include "nortvars.h"
 #include "opentyrian_version.h"
 #include "palette.h"
+#include "pcxmast.h"
 #include "params.h"
 #include "picload.h"
 #include "sprite.h"
@@ -1337,6 +1339,31 @@ int main(int argc, char *argv[])
 	if (getenv("OPENTYRIAN_SCENE") && !strcmp(getenv("OPENTYRIAN_SCENE"), "setup"))
 	{
 		setupMenu();
+		return 0;
+	}
+	if (getenv("OPENTYRIAN_SCENE") && !strcmp(getenv("OPENTYRIAN_SCENE"), "pictures"))
+	{
+		// Every full-screen picture faded in and held, then a cutscene on black in picture 7's palette (episode 3's
+		// ]P 907), for frame screenshots.
+		for (unsigned int n = 1; n <= PCX_NUM + 1; ++n)
+		{
+			if (n <= PCX_NUM)
+			{
+				JE_loadPic(VGAScreen, n, false);
+			}
+			else
+			{
+				memcpy(colors, palettes[pcxpal[7 - 1]], sizeof(colors));
+				menu_frames_cutscene(pcxpal[7 - 1]);
+				JE_clr256(VGAScreen);
+				JE_dString(VGAScreen, JE_fontCenter("A cutscene on black", SMALL_FONT_SHAPES), 90, "A cutscene on black", SMALL_FONT_SHAPES);
+			}
+			JE_showVGA();
+			fade_palette(colors, 10, 0, 255);
+			for (int hold = 0; hold < 4; ++hold)
+				JE_showVGA();
+			fade_black(10);
+		}
 		return 0;
 	}
 #endif

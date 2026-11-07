@@ -73,6 +73,11 @@ static void apply(ViewMode mode)
 	active = mode;
 }
 
+bool view_in_gameplay(void)
+{
+	return gameplay;
+}
+
 void view_gameplay_begin(void)
 {
 	view_overlay_end();

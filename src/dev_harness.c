@@ -8,6 +8,7 @@
 #include "dev_harness.h"
 #include "view.h"
 #include "network.h"
+#include "menu_frames.h"
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 
@@ -38,6 +39,8 @@
 #include "vga256d.h"
 #include "mtrand.h"
 #include "palette.h"
+#include "pcxmast.h"
+#include "hud.h"
 #include "player.h"
 #include "shots.h"
 #include "varz.h"
@@ -70,7 +73,9 @@ static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms, replay_stall_ms;
-static bool force_history, golden_crop, hide_hud, view_trace;
+static bool force_history, hide_hud, view_trace;
+// 1: the classic playfield of every frame; 2: whole classic screens outside gameplay, the playfield in it.
+static int golden_crop;
 static int dump_width, dump_height;
 static Uint64 *dump_frames, *view_switches, *screenshot_frames;
 static size_t dump_frame_count, view_switch_count, screenshot_frame_count;
@@ -134,6 +139,7 @@ static int extra_service_events(bool clear_new);
 #include "dev_ui.inc"
 #include "dev_extra.inc"
 #include "dev_perf.inc"
+#include "dev_frames.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -264,7 +270,7 @@ void dev_harness_init(void)
 	if (screenshot_dir && (v = getenv("OPENTYRIAN_SCREENSHOT_FRAMES")) != NULL)
 		screenshot_frames = parse_ordinals(v, &screenshot_frame_count);
 	if ((v = getenv("OPENTYRIAN_GOLDEN_CROP")) != NULL)
-		golden_crop = atoi(v) != 0;
+		golden_crop = atoi(v);
 	if ((v = getenv("OPENTYRIAN_NO_OVERLAYS")) != NULL)
 		hide_hud = atoi(v) != 0;
 	if ((v = getenv("OPENTYRIAN_SKIP_SEED")) != NULL)
@@ -518,10 +524,14 @@ void dev_harness_frame(const SDL_Surface *surface)
 	}
 	if (golden && golden_crop)
 	{
-		// The classic camera's playfield: the display's top-left 264x184, or its place inside the wide playfield.
+		// The classic camera's playfield is the classic screen's top-left 264x184; the wide camera shows it inside its
+		// playfield, and a framed canvas shows the classic screen at (32, 8).
 		const RenderTarget target = render_target((SDL_Surface *)surface);
-		const SDL_Point at = surface == wide_display ? (SDL_Point){ VIEW_WIDE_VIEWPORT.x + RENDER_CLASSIC_VIEW.x - VIEW_WIDE_CAMERA.x, VIEW_WIDE_VIEWPORT.y + RENDER_CLASSIC_VIEW.y - VIEW_WIDE_CAMERA.y } : (SDL_Point){ 0, 0 };
-		const int width = RENDER_CLASSIC_VIEW.w * target.scale, height = RENDER_CLASSIC_VIEW.h * target.scale;
+		const SDL_Point at = surface == wide_display ? (SDL_Point){ VIEW_WIDE_VIEWPORT.x + RENDER_CLASSIC_VIEW.x - VIEW_WIDE_CAMERA.x, VIEW_WIDE_VIEWPORT.y + RENDER_CLASSIC_VIEW.y - VIEW_WIDE_CAMERA.y }
+		                   : menu_frames_canvas(surface) ? (SDL_Point){ FRAMED_SCREEN_X, FRAMED_SCREEN_Y } : (SDL_Point){ 0, 0 };
+		const bool screen = golden_crop == 2 && !view_in_gameplay();
+		const int width = (screen ? CLASSIC_UI_WIDTH : RENDER_CLASSIC_VIEW.w) * target.scale;
+		const int height = (screen ? CLASSIC_UI_HEIGHT : RENDER_CLASSIC_VIEW.h) * target.scale;
 		if (!frame_number)
 			fprintf(golden, "OTYRGLD2 %d %d %u\n", width, height, main_window_tex_format->format);
 		Digest digest;
@@ -944,6 +954,8 @@ void dev_harness_raster(void)
 		fixture_companions();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)
 		fixture_spans();
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "frames") == 0)
+		fixture_frames();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
 	const int scale = density ? atoi(density) : 1;
 	if (scale != 1 && scale != 2)
