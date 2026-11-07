@@ -227,6 +227,13 @@ bool gameplaySelect(void)
 				onePlayerAction = selectedIndex == MENU_ITEM_1_PLAYER_ARCADE;
 				timedBattleMode = selectedIndex == MENU_ITEM_1_PLAYER_TIMED_BATTLE;
 				twoPlayerMode = selectedIndex == MENU_ITEM_2_PLAYER_ARCADE;
+
+				// With two joysticks connected, give each player one unless they already picked one
+				if (twoPlayerMode && joysticks >= 2 && inputDevice[0] <= 2 && inputDevice[1] <= 2)
+				{
+					inputDevice[0] = 3;
+					inputDevice[1] = 4;
+				}
 				return true;
 			}
 			case MENU_ITEM_NETWORK:
