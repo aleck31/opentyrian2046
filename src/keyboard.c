@@ -561,6 +561,14 @@ void service_SDL_events(JE_boolean clear_new)
                 refresh_joysticks();
                 break;
 
+            case SDL_EVENT_RENDER_DEVICE_RESET:
+                video_render_device_reset();
+                break;
+
+            // Render targets need no work: the streaming texture is uploaded in full at every presentation.
+            case SDL_EVENT_RENDER_TARGETS_RESET:
+                break;
+
             case SDL_EVENT_QUIT:
 #else
 			case SDL_QUIT:

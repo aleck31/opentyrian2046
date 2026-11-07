@@ -106,6 +106,8 @@ void JE_clr256(SDL_Surface *);
 void JE_showVGA(void);
 #endif
 
+// SDL_EVENT_RENDER_DEVICE_RESET: the texture is recreated at the next presentation.
+void video_render_device_reset(void);
 void mapScreenPointToWindow(Sint32 *inout_x, Sint32 *inout_y);
 void mapWindowPointToScreen(Sint32 *inout_x, Sint32 *inout_y);
 void scaleWindowDistanceToScreen(Sint32 *inout_x, Sint32 *inout_y);

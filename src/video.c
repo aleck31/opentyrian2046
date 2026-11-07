@@ -539,6 +539,8 @@ static SDL_Point minimum_window_size(unsigned int index)
 		MAX(scalers[index].height, render_context.ui_height * render_context.scale) };
 }
 
+static void apply_display_mode(int new_display, bool fallback);
+
 void reinit_fullscreen(int new_display)
 {
 #if defined(__ANDROID__) || defined(ANDROID)
@@ -546,6 +548,12 @@ void reinit_fullscreen(int new_display)
 	if (new_display < 0)
 		new_display = 0;
 #endif
+	apply_display_mode(new_display, true);
+}
+
+// A failed fullscreen request falls back to a window once.
+static void apply_display_mode(int new_display, bool fallback)
+{
 	fullscreen_display = new_display;
 
 #ifdef WITH_SDL3
@@ -579,7 +587,9 @@ void reinit_fullscreen(int new_display)
 		if (SDL_SetWindowFullscreen(main_window, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
 #endif
 		{
-			reinit_fullscreen(-1);
+			SDL_Log("Fullscreen on display %d failed: %s", fullscreen_display, SDL_GetError());
+			if (fallback)
+				apply_display_mode(-1, false);
 			return;
         }
 	}
@@ -767,14 +777,23 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 	fit_rect(render_context.ui_width, render_context.ui_height, (int)tex_w, (int)tex_h, presentation_mode(), dst_rect);
 }
 
+static bool texture_lost;
+
+void video_render_device_reset(void)
+{
+	// A reset device loses every texture; the next presentation creates it again.
+	texture_lost = true;
+}
+
 // The texture follows the presented canvas: 320x200 classic UI or the 384x216 wide canvas, both at render density.
 static void match_texture(SDL_Surface *src_surface)
 {
 	const RenderTarget target = render_target(src_surface);
-	if (target.width == render_context.ui_width && target.height == render_context.ui_height)
+	if (target.width == render_context.ui_width && target.height == render_context.ui_height && !texture_lost)
 		return;
 	render_context.ui_width = target.width;
 	render_context.ui_height = target.height;
+	texture_lost = false;
 	SDL_DestroyTexture(main_window_texture);
 	main_window_texture = SDL_CreateTexture(main_window_renderer, texture_format, SDL_TEXTUREACCESS_STREAMING, src_surface->w, src_surface->h);
 	if (main_window_texture == NULL)
@@ -929,6 +948,14 @@ static void test_video_transforms(void)
 			if (mode == SCALE_CENTER && (rect.w != VGAScreen->w || rect.h != VGAScreen->h)) abort();
 		}
 	}
+	// A render device reset recreates the texture at the next presentation.
+	SDL_Event reset = { .type = SDL_EVENT_RENDER_DEVICE_RESET };
+	if (!SDL_PushEvent(&reset)) abort();
+	service_SDL_events(false);
+	if (!texture_lost) abort();
+	scale_and_flip(VGAScreen);
+	if (texture_lost || !main_window_texture) abort();
+
 	// The wide canvas fills 1920x1080 at 2.5 physical pixels per pixel under every policy.
 	const int saved_w = render_context.ui_width, saved_h = render_context.ui_height;
 	render_context.ui_width = WIDE_UI_WIDTH;
