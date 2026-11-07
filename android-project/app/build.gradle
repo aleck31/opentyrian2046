@@ -7,15 +7,17 @@ def buildWithCMake = project.hasProperty('BUILD_WITH_CMAKE');
 android {
     namespace "org.libsdl.opentyrian"
     compileSdkVersion 35
+    ndkVersion "27.0.12077973"
     defaultConfig {
-        minSdkVersion 21
+        // Android 9 (32-bit TV/projector boxes) and newer
+        minSdkVersion 28
         targetSdkVersion 35
         versionCode 1
         versionName "1.0"
         externalNativeBuild {
             ndkBuild {
-                arguments "APP_PLATFORM=android-31"
-                abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64', 'riscv64'
+                arguments "APP_PLATFORM=android-28"
+                abiFilters 'armeabi-v7a', 'arm64-v8a'
             }
             // cmake {
                 // arguments "-DANDROID_PLATFORM=android-19", "-DANDROID_STL=c++_static"
@@ -28,6 +30,8 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Sideload build: optimized native code, signed with the local debug key
+            signingConfig signingConfigs.debug
         }
     }
     applicationVariants.all { variant ->

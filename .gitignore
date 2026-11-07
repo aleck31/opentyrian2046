@@ -43,3 +43,9 @@ tyrian.sav
 
 # Doxygen output
 /doc/doxygen/
+
+# Android build outputs
+/android-project/.gradle/
+/android-project/build/
+/android-project/app/build/
+/android-project/local.properties
