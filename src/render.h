@@ -27,6 +27,8 @@ typedef struct
 {
 	int width, height;
 	Uint8 *pixels, *coverage;
+	Uint8 *hd_pixels, *hd_coverage;
+	bool content_override;
 } RenderImage;
 
 typedef enum

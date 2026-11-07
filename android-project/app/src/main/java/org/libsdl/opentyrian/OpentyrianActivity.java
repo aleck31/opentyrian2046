@@ -13,14 +13,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 public class OpentyrianActivity extends SDLActivity
 {
     private static final String TAG = "OpentyrianActivity";
 
-    // Bumped automatically by the build: changes whenever assets are re-staged.
-    // Stored in SharedPreferences so we only re-copy when the APK's data
-    // differs from what's already in the per-app data directory.
+    // The package update time invalidates extracted assets on reinstall.
     private static final String PREFS_NAME = "tyrian_assets";
     private static final String KEY_INSTALLED_VERSION = "installed_version";
 
@@ -29,8 +30,8 @@ public class OpentyrianActivity extends SDLActivity
         if (getIntent().getBooleanExtra("profile", false)) {
             nativeSetenv("OPENTYRIAN_PROFILE", "1");
         }
-        if (BuildConfig.DEV_HARNESS && getIntent().hasExtra("demo")) {
-            String[] keys = {"seed", "demo", "fast", "frames", "dump", "golden", "golden_classic"};
+        if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene"))) {
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "golden", "golden_classic", "scene"};
             for (String key : keys) {
                 String value = getIntent().getStringExtra(key);
                 if (value != null) {
@@ -55,10 +56,7 @@ public class OpentyrianActivity extends SDLActivity
         super.onCreate(savedInstanceState);
     }
 
-    // Copy bundled assets/data/* into <filesDir>/data/ and ensure the save
-    // directory exists. Files are skipped when already present and the
-    // installed-version marker matches the current APK build, so this is
-    // effectively a no-op after the first launch.
+    // Extract bundled data on package updates and retain user saves.
     private void installDataFiles() throws IOException {
         File filesDir = getFilesDir();
         File dataDir = new File(filesDir, "data");
@@ -93,6 +91,17 @@ public class OpentyrianActivity extends SDLActivity
         if (names == null || names.length == 0) {
             Log.w(TAG, "No assets under '" + assetPath + "'");
             return;
+        }
+        if (force) {
+            Set<String> bundled = new HashSet<>(Arrays.asList(names));
+            File[] installed = outDir.listFiles();
+            if (installed != null) {
+                for (File old : installed) {
+                    if (old.isFile() && old.getName().endsWith(".hd2") && !bundled.contains(old.getName()) && !old.delete()) {
+                        throw new IOException("Cannot remove obsolete companion " + old);
+                    }
+                }
+            }
         }
         for (String name : names) {
             String childAsset = assetPath + "/" + name;

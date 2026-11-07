@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "sprite.h"
+#include "hd_assets.h"
 
 #include "file.h"
 #include "opentyr.h"
@@ -95,6 +96,10 @@ void load_sprites_file(unsigned int table, const char *filename)
 	FILE *f = dir_fopen_die(data_dir(), filename, "rb");
 
 	load_sprites(table, f);
+	HDBank *bank = hd_bank_open(data_dir(), filename, 5);
+	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
+		hd_bank_apply(bank, table, i, &sprite(table, i)->image);
+	hd_bank_close(bank);
 
 	efclose(f);
 }
@@ -215,6 +220,7 @@ void JE_loadCompShapes(Sprite2_array *sprite2s, char s)
 	sprite2s->size = ftell_eof(f);
 	
 	JE_loadCompShapesB(sprite2s, f);
+	hd_sprite2_load(sprite2s, data_dir(), buffer);
 	
 	efclose(f);
 }
@@ -251,6 +257,14 @@ void JE_loadCompShapesB(Sprite2_array *sprite2s, FILE *f)
 		}
 		render_image_init(&sprite2s->images[i], 12, 14, pixels, coverage);
 	}
+}
+
+void hd_sprite2_load(Sprite2_array *sprites, const char *dir, const char *name)
+{
+	HDBank *bank = hd_bank_open(dir, name, 2);
+	for (unsigned int i = 0; i < sprites->count; ++i)
+		hd_bank_apply(bank, 0, i + 1, &sprites->images[i]);
+	hd_bank_close(bank);
 }
 
 void free_sprite2s(Sprite2_array *sprite2s)
@@ -416,6 +430,16 @@ void JE_loadMainShapeTables(const char *shpfile)
 	spriteSheetT2000.size = shpPos[i + 1] - shpPos[i];
 	JE_loadCompShapesB(&spriteSheetT2000, f);
 	
+	HDBank *bank = hd_bank_open(data_dir(), shpfile, 1);
+	for (unsigned int table = 0; table < 7; ++table)
+		for (unsigned int slot = 0; slot < sprite_table[table].count; ++slot)
+			hd_bank_apply(bank, table, slot, &sprite(table, slot)->image);
+	Sprite2_array *sheets[] = { &spriteSheet8, &spriteSheet9, &spriteSheet10, &spriteSheet11, &spriteSheet12, &spriteSheetT2000 };
+	for (unsigned int block = 0; block < COUNTOF(sheets); ++block)
+		for (unsigned int slot = 0; slot < sheets[block]->count; ++slot)
+			hd_bank_apply(bank, block + 7, slot + 1, &sheets[block]->images[slot]);
+	hd_bank_close(bank);
+
 	efclose(f);
 }
 
@@ -429,4 +453,5 @@ void free_main_shape_tables(void)
 	free_sprite2s(&spriteSheet10);
 	free_sprite2s(&spriteSheet11);
 	free_sprite2s(&spriteSheet12);
+	free_sprite2s(&spriteSheetT2000);
 }

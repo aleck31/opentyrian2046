@@ -28,7 +28,7 @@ const JE_byte extraCryptKey[10] = { 58, 23, 16, 192, 254, 82, 113, 147, 62, 99 }
 
 JE_boolean extraAvail;
 JE_ShipsType extraShips;
-void *extraShapes;
+Sprite2_array extraShapes;
 JE_word extraShapeSize;
 
 void JE_decryptShips(void)
@@ -86,8 +86,10 @@ void JE_loadExtraShapes(void)
 	{
 		extraAvail = true;
 		extraShapeSize = ftell_eof(f) - sizeof(extraShips);
-		extraShapes = malloc(extraShapeSize);
-		fread_die(extraShapes, extraShapeSize, 1, f);
+		free_sprite2s(&extraShapes);
+		extraShapes.size = extraShapeSize;
+		JE_loadCompShapesB(&extraShapes, f);
+		hd_sprite2_load(&extraShapes, get_user_directory(), "newsh$.shp");
 		fread_die(extraShips, sizeof(extraShips), 1, f);
 		JE_decryptShips();
 		efclose(f);

@@ -1,3 +1,4 @@
+#include "hd_assets.h"
 #include "diagnostics.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -59,14 +60,58 @@ void JE_darkenBackground(JE_word neat)
 		}
 }
 
+static RenderImage background_images[3][72];
+
+void background_images_clear(void)
+{
+	for (unsigned int layer = 0; layer < 3; ++layer)
+		for (unsigned int slot = 0; slot < 72; ++slot)
+			render_image_free(&background_images[layer][slot]);
+}
+
+void background_image_load(unsigned int layer, unsigned int slot, unsigned int tile, const Uint8 *pixels, HDBank *bank)
+{
+	Uint8 coverage[24 * 28];
+	for (unsigned int i = 0; i < sizeof(coverage); ++i)
+		coverage[i] = pixels[i] != 0;
+	RenderImage *image = &background_images[layer][slot];
+	render_image_free(image);
+	render_image_init(image, 24, 28, pixels, coverage);
+	hd_bank_apply(bank, 0, tile, image);
+}
+
+static const RenderImage *background_image(const Uint8 *pixels)
+{
+	const Uint8 *base[] = { megaData1.shapes[0].sh, megaData2.shapes[0].sh, megaData3.shapes[0].sh };
+	const size_t stride[] = { sizeof(megaData1.shapes[0]), sizeof(megaData2.shapes[0]), sizeof(megaData3.shapes[0]) };
+	const unsigned int counts[] = { COUNTOF(megaData1.shapes), COUNTOF(megaData2.shapes), COUNTOF(megaData3.shapes) };
+	for (unsigned int layer = 0; layer < 3; ++layer)
+	{
+		uintptr_t offset = (uintptr_t)pixels - (uintptr_t)base[layer];
+		if (offset < counts[layer] * stride[layer] && offset % stride[layer] == 0)
+		{
+			const RenderImage *image = &background_images[layer][offset / stride[layer]];
+			return image->pixels ? image : NULL;
+		}
+	}
+	return NULL;
+}
+
 static void draw_tile_row(SDL_Surface *surface, int x, int y, Uint8 **map, bool blend)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
+	const RenderImage *images[12];
+	for (int tile = 0; tile < 12; ++tile)
+	{
+		images[tile] = map[tile] ? background_image(map[tile]) : NULL;
+		if (images[tile])
+			render_blit(surface, x + tile * 24, y, images[tile], blend ? RENDER_BLEND : RENDER_COPY, 0, 0, false);
+	}
 	for (int row = 0; row < 28; ++row)
 		for (int tile = 0; tile < 12; ++tile)
 		{
-			if (!map[tile])
+			if (!map[tile] || images[tile])
 				continue;
 			const Uint8 *source = map[tile] + row * 24;
 			int offset = (y + row) * target.pitch + x + tile * 24, col = 0;

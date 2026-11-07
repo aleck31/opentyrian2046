@@ -47,6 +47,10 @@ extern int starfield_speed;
 
 void JE_darkenBackground(JE_word neat);
 
+struct HDBank;
+void background_images_clear(void);
+void background_image_load(unsigned int layer, unsigned int slot, unsigned int tile, const Uint8 *pixels, struct HDBank *bank);
+
 void blit_background_row(SDL_Surface *surface, int x, int y, Uint8 **map);
 void blit_background_row_blend(SDL_Surface *surface, int x, int y, Uint8 **map);
 

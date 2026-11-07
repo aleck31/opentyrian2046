@@ -65,19 +65,30 @@ android {
         assets.srcDirs += file("${buildDir}/generated/tyrianAssets").absolutePath
     }
     androidResources {
-        noCompress 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
+        noCompress 'hd2', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
     }
     lint {
         abortOnError false
     }
 }
 
-// Stage the repo's top-level data/ directory into an APK assets subdir
-// (assets/data/...). Done via a Copy task so the build remains portable
-// (no filesystem symlinks required).
-tasks.register('stageTyrianData', Copy) {
-    description = "Stage Tyrian data files into assets/data/ for the APK."
+def hdChoice = project.findProperty('hdAssets')?.toString()
+if (hdChoice in ['nearest', 'classic', 'none']) {
+    throw new GradleException("Only AI companions are packaged; use Art: Classic for nearest art.")
+}
+def hdDirectory = hdChoice == null || hdChoice == 'ai' ?
+    rootProject.file("../../opentyrian2000-assets/build/hdassets/ai") : file(hdChoice)
+if (!hdDirectory.isDirectory()) {
+    if (hdChoice != null) throw new GradleException("Missing AI set: ${hdDirectory}")
+    hdDirectory = null
+}
+
+tasks.register('stageTyrianData', Sync) {
+    description = "Stage original data and the selected HD companions into APK assets."
     from rootProject.file('../data')
+    if (hdDirectory != null) {
+        from(hdDirectory) { include '*.hd2' }
+    }
     into "${buildDir}/generated/tyrianAssets/data"
 }
 

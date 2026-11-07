@@ -1,3 +1,4 @@
+#include "hd_assets.h"
 #include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -2990,6 +2991,8 @@ new_game:
 	/* Read Shapes.DAT */
 	snprintf(tempStr, sizeof(tempStr), "shapes%c.dat", tolower((unsigned char)char_shapeFile));
 	FILE *shpFile = dir_fopen_die(data_dir(), tempStr, "rb");
+	HDBank *tileBank = hd_bank_open(data_dir(), tempStr, 3);
+	background_images_clear();
 
 	for (int z = 0; z < 600; z++)
 	{
@@ -3007,6 +3010,7 @@ new_game:
 			if (mapSh[0][x] == z+1)
 			{
 				memcpy(megaData1.shapes[x].sh, shape, sizeof(JE_DanCShape));
+				background_image_load(0, x, z, shape, tileBank);
 
 				ref[0][x] = megaData1.shapes[x].sh;
 			}
@@ -3020,6 +3024,7 @@ new_game:
 				if (x != 71 && !shapeBlank)
 				{
 					memcpy(megaData2.shapes[x].sh, shape, sizeof(JE_DanCShape));
+					background_image_load(1, x, z, shape, tileBank);
 
 					y = 1;
 					for (yy = 0; yy < (24 * 28) >> 1; yy++)
@@ -3044,6 +3049,7 @@ new_game:
 				if (x < 70 && !shapeBlank)
 				{
 					memcpy(megaData3.shapes[x].sh, shape, sizeof(JE_DanCShape));
+					background_image_load(2, x, z, shape, tileBank);
 
 					y = 1;
 					for (yy = 0; yy < (24 * 28) >> 1; yy++)
@@ -3061,6 +3067,7 @@ new_game:
 		}
 	}
 
+	hd_bank_close(tileBank);
 	efclose(shpFile);
 
 	fread_u8_die(mapBuf, 14 * 300, level_f);

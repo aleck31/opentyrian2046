@@ -1,5 +1,6 @@
 #include "diagnostics.h"
 #include "render.h"
+#include "hd_assets.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,6 +154,8 @@ void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, in
 
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
 {
+	image->hd_pixels = image->hd_coverage = NULL;
+	image->content_override = false;
 	image->width = width * 2;
 	image->height = height * 2;
 	image->pixels = malloc(image->width * image->height);
@@ -172,6 +175,8 @@ void render_image_free(RenderImage *image)
 {
 	free(image->pixels);
 	free(image->coverage);
+	free(image->hd_pixels);
+	free(image->hd_coverage);
 	*image = (RenderImage){ 0 };
 }
 
@@ -201,7 +206,10 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 	assert(target.scale == 1 || target.scale == 2);
 	assert(image->width % 2 == 0 && image->height % 2 == 0);
 	x -= target.origin.x; y -= target.origin.y;
-	const bool doubled = target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
+	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && target.scale == 2));
+	const Uint8 *pixels = hd ? image->hd_pixels : image->pixels;
+	const Uint8 *mask = hd ? image->hd_coverage : image->coverage;
+	const bool doubled = !hd && target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
 		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER);
 	const int source_step = target.scale == 2 && !doubled ? 1 : 2, width = image->width / 2;
 	for (int iy = 0; iy < image->height; iy += source_step)
@@ -221,8 +229,8 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 		{
 			int length = span_length(target, offset, end - start);
 			Uint8 *d = render_pixel(target, offset, target.scale == 2 ? (iy & 1) * 2 : 0);
-			const Uint8 *s = image->pixels + iy * image->width + start * 2;
-			const Uint8 *coverage = image->coverage + iy * image->width + start * 2;
+			const Uint8 *s = pixels + iy * image->width + start * 2;
+			const Uint8 *coverage = mask + iy * image->width + start * 2;
 			for (int col = 0; col < length; ++col, d += target.scale, s += 2, coverage += 2)
 				if (doubled)
 				{

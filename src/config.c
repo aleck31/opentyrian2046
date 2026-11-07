@@ -1,3 +1,4 @@
+#include "hd_assets.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -303,6 +304,9 @@ bool load_opentyrian_config(void)
 		if (config_get_string_option(section, "scaler", &scaler))
 			set_scaler_by_name(scaler);
 		
+		const char *art;
+		if (config_get_string_option(section, "art", &art))
+			hd_art_enabled = strcmp(art, "classic") != 0;
 		const char *scaling_mode;
 		if (config_get_string_option(section, "scaling_mode", &scaling_mode))
 			set_scaling_mode_by_name(scaling_mode);
@@ -386,6 +390,7 @@ bool save_opentyrian_config(void)
 	config_set_string_option(section, "scaler", scalers[scaler].name);
 	
 	config_set_string_option(section, "scaling_mode", scaling_mode_names[scaling_mode]);
+	config_set_string_option(section, "art", hd_art_enabled ? "hd" : "classic");
 
 	section = config_find_or_add_section(config, "keyboard", NULL);
 	if (section == NULL)

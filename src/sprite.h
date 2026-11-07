@@ -135,6 +135,7 @@ void JE_loadCompShapes(Sprite2_array *, char s);
 void JE_loadCompShapesB(Sprite2_array *, FILE *f);
 
 void free_sprite2s(Sprite2_array *);
+void hd_sprite2_load(Sprite2_array *, const char *dir, const char *name);
 
 void blit_sprite2(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);
 void blit_sprite2_clip(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);

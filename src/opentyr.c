@@ -1,3 +1,4 @@
+#include "hd_assets.h"
 #include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -157,6 +158,16 @@ static const char * getScalerPickerItem(size_t i, char *buffer, size_t bufferSiz
 }
 #endif
 
+static size_t getArtPickerItemsCount(void)
+{
+	return 2;
+}
+
+static const char *getArtPickerItem(size_t i, char *buffer, size_t bufferSize)
+{
+	return i ? "Classic" : "HD";
+}
+
 static size_t getScalingModePickerItemsCount(void)
 {
 	return (size_t)ScalingMode_MAX;
@@ -209,6 +220,7 @@ void setupMenu(void)
 		MENU_ITEM_SCALER,
 #endif
 		MENU_ITEM_SCALING_MODE,
+		MENU_ITEM_ART,
 		MENU_ITEM_MUSIC_VOLUME,
 		MENU_ITEM_SOUND_VOLUME,
 		MENU_ITEM_MUSIC_DEVICE,
@@ -257,6 +269,7 @@ void setupMenu(void)
 				{ MENU_ITEM_SCALER, "Scaler:", "Change the pixel art scaling algorithm.", getScalerPickerItemsCount, getScalerPickerItem },
 #endif
 				{ MENU_ITEM_SCALING_MODE, "Scaling Mode:", "Change the scaling mode.", getScalingModePickerItemsCount, getScalingModePickerItem },
+				{ MENU_ITEM_ART, "Art:", "Choose HD or classic artwork.", getArtPickerItemsCount, getArtPickerItem },
 				{ MENU_ITEM_DONE, "Done", "Return to the previous menu.", NULL, NULL },
 				{ -1, NULL, NULL, NULL, NULL }
 			},
@@ -365,6 +378,10 @@ void setupMenu(void)
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, scalers[scaler].name, normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
 				break;
 #endif
+
+			case MENU_ITEM_ART:
+				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, hd_art_enabled ? "HD" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
+				break;
 
 			case MENU_ITEM_SCALING_MODE:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, scaling_mode_names[scaling_mode], normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
@@ -694,6 +711,11 @@ void setupMenu(void)
 					break;
 				}
 #endif
+				case MENU_ITEM_ART:
+					JE_playSampleNum(S_CLICK);
+					currentPicker = selectedMenuItemId;
+					pickerSelectedIndex = hd_art_enabled ? 0 : 1;
+					break;
 				case MENU_ITEM_SCALING_MODE:
 				{
 					JE_playSampleNum(S_CLICK);
@@ -860,6 +882,11 @@ void setupMenu(void)
 					break;
 				}
 #endif
+				case MENU_ITEM_ART:
+					hd_art_enabled = pickerSelectedIndex == 0;
+					save_opentyrian_config();
+					restart = true;
+					break;
 				case MENU_ITEM_SCALING_MODE:
 				{
 					scaling_mode = (ScalingMode)pickerSelectedIndex;
@@ -1265,6 +1292,13 @@ int main(int argc, char *argv[])
 		_printf("demo recording enabled (input limited to keyboard)\n");
 
 	JE_loadExtraShapes();  /*Editship*/
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (getenv("OPENTYRIAN_SCENE") && !strcmp(getenv("OPENTYRIAN_SCENE"), "setup"))
+	{
+		setupMenu();
+		return 0;
+	}
+#endif
 
 	if (isNetworkGame)
 	{

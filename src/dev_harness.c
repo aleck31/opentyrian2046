@@ -13,8 +13,11 @@
 #include "digest.h"
 #include "diagnostics.h"
 #include "destruct.h"
+#include "editship.h"
 #include "episodes.h"
 #include "game_menu.h"
+#include "hd_assets.h"
+#include "file.h"
 #include "mainint.h"
 #include "keyboard.h"
 #include "config.h"
@@ -552,8 +555,77 @@ static void fixture_wipes(SDL_Surface *surface, int scale)
 	}
 }
 
+static void fixture_companions(void)
+{
+	const struct { const char *name; bool accepted, override; Uint8 hd[8]; } cases[] = {
+		{ "nearest", true, false, { 0x21, 0x21, 0, 0, 0x21, 0x21, 0, 0 } },
+		{ "trim-hue", true, false, { 0x91, 0, 0, 0, 0x91, 0x91, 0, 0 } },
+		{ "mask-only", true, false, { 0x21, 0, 0, 0, 0x21, 0x21, 0, 0 } },
+		{ "override", true, true, { 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8 } },
+		{ "override-mismatch", true, true, { 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8 } },
+		{ "extra-mask", false, false, {0} }, { "bad-mask", false, false, {0} },
+		{ "mismatch", false, false, {0} }, { "dimensions", false, false, {0} },
+		{ "reserved-flags", false, false, {0} }, { "v1", false, false, {0} },
+		{ "offset", false, false, {0} }, { "truncated", false, false, {0} },
+		{ "missing", false, false, {0} }
+	};
+	const Uint8 original[] = {0x21, 0}, mask[] = {1, 0};
+	bool saved_art = hd_art_enabled;
+	for (unsigned int i = 0; i < COUNTOF(cases); ++i)
+	{
+		char name[64];
+		snprintf(name, sizeof(name), "%s.dat", cases[i].name);
+		RenderImage image = {0};
+		render_image_init(&image, 2, 1, original, mask);
+		HDBank *bank = hd_bank_open(get_user_directory(), name, 2);
+		if (hd_bank_apply(bank, 0, 1, &image) != cases[i].accepted ||
+		    image.content_override != cases[i].override)
+			abort();
+		if (!cases[i].accepted && hd_bank_apply(bank, 0, 1, &image))
+			abort();
+		for (int scale = 1; scale <= 2; ++scale)
+		{
+			SDL_Surface *surface = render_create_target(2, 1, scale);
+			RenderTarget target = render_target(surface);
+			for (int art = 0; art <= 1; ++art)
+				for (int effect = RENDER_COPY; effect <= RENDER_FILTER; ++effect)
+				{
+					hd_art_enabled = art;
+					render_fill(surface, 0, 0, 2, 1, 0x65);
+					render_blit(surface, 0, 0, &image, effect, 0x30, 0, true);
+					bool use_hd = cases[i].accepted && (cases[i].override || (art && scale == 2));
+					for (int y = 0; y < scale; ++y)
+						for (int x = 0; x < 2 * scale; ++x)
+						{
+							Uint8 source = use_hd ? cases[i].hd[(y * 2 / scale) * 4 + x * 2 / scale] : original[x / scale];
+							Uint8 expected = 0x65;
+							if (source)
+								switch (effect)
+								{
+								case RENDER_COPY: expected = source; break;
+								case RENDER_BLEND: expected = (source & 240) | (((source & 15) + 5) / 2); break;
+								case RENDER_HV: case RENDER_HV_UNSAFE: case RENDER_FILTER: expected = 0x30 | (source & 15); break;
+								case RENDER_HV_BLEND: expected = 0x30 | (((source & 15) + 5) / 2); break;
+								case RENDER_DARK: expected = 0x62; break;
+								case RENDER_BLACK: expected = 0; break;
+								}
+							if (render_row(target, 0, y)[x] != expected) abort();
+						}
+				}
+			SDL_DestroySurface(surface);
+		}
+		hd_bank_close(bank);
+		render_image_free(&image);
+	}
+	hd_art_enabled = saved_art;
+	printf("THD2 v2: 14 file/record cases, both densities, both art settings and all effects pass\n");
+	exit(EXIT_SUCCESS);
+}
+
 void dev_harness_raster(void)
 {
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "companions") == 0)
+		fixture_companions();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)
 		fixture_spans();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
@@ -589,6 +661,45 @@ void dev_harness_raster(void)
 		game_screen = render_create_target(320, 200, scale);
 		VGAScreen2 = render_create_target(320, 200, scale);
 		dev_harness_destruct();
+		goto finished;
+	}
+	if (strcmp(group, "custom") == 0)
+	{
+		JE_loadExtraShapes();
+		if (!extraAvail || !extraShapes.count)
+			abort();
+		Sprite2_array reference = {0};
+		JE_loadCompShapes(&reference, '$');
+		if (reference.count != extraShapes.count)
+			abort();
+		bool selected = false;
+		for (unsigned int ship = 1; ship <= 10; ++ship)
+			if (extraShips[(ship - 1) * 15] > 7 && extraShips[(ship - 1) * 15] <= 15)
+			{
+				Sprite2_array *sheet = NULL;
+				JE_SGr(ship, &sheet);
+				if (sheet != &extraShapes)
+					abort();
+				selected = true;
+			}
+		if (!selected)
+			abort();
+		for (unsigned int i = 0; i < reference.count; ++i)
+			if (memcmp(reference.images[i].pixels, extraShapes.images[i].pixels, 24 * 28) ||
+			    memcmp(reference.images[i].coverage, extraShapes.images[i].coverage, 24 * 28))
+				abort();
+		for (unsigned int mode = 0; mode < 2; ++mode)
+		{
+			fixture_background(surface, scale);
+			for (unsigned int i = 1; i <= extraShapes.count; ++i)
+				if (mode)
+					blit_sprite2_blend(surface, (i * 23) % 340 - 10, (i * 31) % 220 - 10, extraShapes, i);
+				else
+					blit_sprite2(surface, (i * 23) % 340 - 10, (i * 31) % 220 - 10, extraShapes, i);
+			dev_harness_frame(surface);
+		}
+		free_sprite2s(&reference);
+		free_sprite2s(&extraShapes);
 		goto finished;
 	}
 	static const int values[] = { -31, -16, -1, 0, 14, 31 };

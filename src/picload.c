@@ -18,6 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "picload.h"
+#include "hd_assets.h"
 
 #include "file.h"
 #include "keyboard.h"
@@ -30,53 +31,56 @@
 #include <string.h>
 #include <stdlib.h>
 
+static RenderImage pictures[PCX_NUM];
+
+static void load_pictures(void)
+{
+	FILE *file = dir_fopen_die(data_dir(), "tyrian.pic", "rb");
+	Uint16 count;
+	fread_u16_die(&count, 1, file);
+	fread_s32_die(pcxpos, PCX_NUM, file);
+	pcxpos[PCX_NUM] = (JE_longint)ftell_eof(file);
+	HDBank *bank = hd_bank_open(data_dir(), "tyrian.pic", 4);
+	Uint8 pixels[320 * 200], coverage[320 * 200];
+	memset(coverage, 1, sizeof(coverage));
+	for (unsigned int picture = 0; picture < PCX_NUM; ++picture)
+	{
+		unsigned int size = pcxpos[picture + 1] - pcxpos[picture];
+		Uint8 *buffer = malloc(size), *p = buffer;
+		if (!buffer)
+			abort();
+		efseek(file, pcxpos[picture], SEEK_SET);
+		fread_u8_die(buffer, size, file);
+		for (int i = 0; i < 320 * 200; )
+		{
+			int run = 1;
+			Uint8 color = *p++;
+			if ((color & 192) == 192)
+			{
+				run = color & 63;
+				color = *p++;
+			}
+			while (run-- && i < 320 * 200)
+				pixels[i++] = color;
+		}
+		render_image_init(&pictures[picture], 320, 200, pixels, coverage);
+		hd_bank_apply(bank, 0, picture + 1, &pictures[picture]);
+		free(buffer);
+	}
+	hd_bank_close(bank);
+	efclose(file);
+}
+
 void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	PCXnumber--;
-	FILE *f = dir_fopen_die(data_dir(), "tyrian.pic", "rb");
-
-	static bool first = true;
-	if (first)
-	{
-		first = false;
-
-		Uint16 temp;
-		fread_u16_die(&temp, 1, f);
-
-		fread_s32_die(pcxpos, PCX_NUM, f);
-		pcxpos[PCX_NUM] = (JE_longint)ftell_eof(f);
-	}
-
-	unsigned int size = pcxpos[PCXnumber + 1] - pcxpos[PCXnumber];
-	Uint8 *buffer = malloc(size);
-
-	efseek(f, pcxpos[PCXnumber], SEEK_SET);
-	fread_u8_die(buffer, size, f);
-    efclose(f);
-
-	Uint8 *p = buffer;
-	RenderTarget target = render_target(screen);
-	for (int i = 0; i < 320 * 200; )
-	{
-		int count = 1;
-		Uint8 color = *p++;
-		if ((color & 192) == 192)
-		{
-			count = color & 63;
-			color = *p++;
-		}
-		while (count--)
-		{
-			render_put(target, (i / 320) * target.pitch + i % 320, color);
-			++i;
-		}
-	}
-
-	free(buffer);
-
+	if (!pictures[0].pixels)
+		load_pictures();
+	if (PCXnumber < 1 || PCXnumber > PCX_NUM)
+		return;
+	--PCXnumber;
+	render_blit(screen, 0, 0, &pictures[PCXnumber], RENDER_COPY, 0, 0, true);
 	memcpy(colors, palettes[pcxpal[PCXnumber]], sizeof(colors));
-
 	if (storepal)
 		set_palette(colors, 0, 255);
 }

@@ -490,6 +490,7 @@ static SDL_Scancode defaultKeyConfig[MAX_PLAYERS][MAX_KEY][MAX_KEY_OPTIONS] =
 };
 
 /*** Globals ***/
+static bool terrain_backdrop_ready;
 static SDL_Surface *destructTempScreen; // Logical terrain and explosion indices are collision state.
 static JE_boolean destructFirstTime;
 
@@ -734,6 +735,8 @@ static void JE_destructMain(void)
 
 			destructFirstTime = true;
 			JE_loadPic(VGAScreen, 11, false);
+			JE_loadPic(destructTempScreen, 11, false);
+			terrain_backdrop_ready = true;
 
 			DE_ResetUnits();
 			DE_ResetLevel();
@@ -862,7 +865,9 @@ static enum de_mode_t JE_modeSelect(void)
 static void JE_generateTerrain(void)
 {
 	SDL_Surface *display = VGAScreen;
-	render_copy_all(destructTempScreen, display);
+	if (!terrain_backdrop_ready)
+		render_copy_all(destructTempScreen, display);
+	terrain_backdrop_ready = false;
 	VGAScreen = destructTempScreen;
 
 	world.mapFlags = MAP_NORMAL;

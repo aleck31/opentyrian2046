@@ -1,3 +1,4 @@
+#include "hd_assets.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -27,7 +28,8 @@
 
 void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 {
-	RenderTarget target = render_target(VGAScreen);
+	Uint8 pixels[320 * 200], coverage[320 * 200];
+	memset(coverage, 1, sizeof(coverage));
     FILE *f = dir_fopen_die(data_dir(), file, "rb");
 	efseek(f, -769, SEEK_END);
 
@@ -59,10 +61,17 @@ void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 		}
 		while (count--)
 		{
-			render_put(target, (i / 320) * target.pitch + i % 320, color);
+			pixels[i] = color;
 			++i;
 		}
 	}
 
 	efclose(f);
+	RenderImage image = { 0 };
+	render_image_init(&image, 320, 200, pixels, coverage);
+	HDBank *bank = hd_bank_open(data_dir(), file, 7);
+	hd_bank_apply(bank, 0, 0, &image);
+	hd_bank_close(bank);
+	render_blit(VGAScreen, 0, 0, &image, RENDER_COPY, 0, 0, true);
+	render_image_free(&image);
 }
