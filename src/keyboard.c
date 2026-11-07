@@ -321,7 +321,7 @@ void service_SDL_events(JE_boolean clear_new)
 				lastkey_mod = ev.key.keysym.mod;
 #endif
 				keydown = true;
-                mouseInactive = false;
+				mouseInactive = true;  // keyboard, remote and gamepad input hides the mouse pointer until the mouse moves
 				return;
 
 #ifdef WITH_SDL3
