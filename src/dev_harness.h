@@ -31,6 +31,7 @@ void dev_harness_menu_poll(const char *name, int menu, int selection);
 bool dev_harness_service_events(bool clear_new);
 void dev_harness_demo_end(void);
 bool dev_harness_fast(void);
+bool dev_harness_present(bool normal);
 Uint32 dev_harness_ticks(void);
 void dev_harness_advance_to(Uint32 ticks);
 void dev_harness_advance_step(Uint64 period_ns);

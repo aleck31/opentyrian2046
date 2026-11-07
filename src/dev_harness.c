@@ -67,6 +67,9 @@ static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms;
+static bool skip_enabled;
+static Uint32 skip_state;
+static unsigned int skip_remaining;
 
 #include "dev_input.inc"
 #include "dev_ui.inc"
@@ -183,6 +186,15 @@ void dev_harness_init(void)
 		if (*end || value > 60000) exit(EXIT_FAILURE);
 		render_stall_ms = value;
 	}
+	if ((v = getenv("OPENTYRIAN_SKIP_SEED")) != NULL)
+	{
+		char *end;
+		errno = 0;
+		unsigned long long seed = strtoull(v, &end, 10);
+		if (!isdigit((unsigned char)*v) || errno || *end || seed > UINT32_MAX || !fast) input_fail("skip seed requires FAST and a 32-bit seed");
+		skip_enabled = true;
+		skip_state = seed;
+	}
 	input_session_init();
 	virtual_ticks = SDL_GetTicks();
 }
@@ -212,6 +224,23 @@ void dev_harness_demo_end(void)
 bool dev_harness_fast(void)
 {
 	return fast;
+}
+
+bool dev_harness_present(bool normal)
+{
+	if (!skip_enabled || !in_tick) return normal;
+	if (session.active && (tick_number + 1 == session.count ||
+	    (tick_number + 1 < session.count && session.ticks[tick_number + 1].action)))
+	{
+		skip_remaining = 0;
+		return true;
+	}
+	if (!skip_remaining)
+	{
+		skip_state = skip_state * 1664525u + 1013904223u;
+		skip_remaining = 1 + (skip_state >> 30);
+	}
+	return --skip_remaining == 0;
 }
 
 Uint32 dev_harness_ticks(void)

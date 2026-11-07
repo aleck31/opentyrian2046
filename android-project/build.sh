@@ -16,6 +16,12 @@ if [ ! -f ../data/tyrian.hdt ]; then
   exit 1
 fi
 
+for arg in "${TASKS[@]}"; do
+  if [[ "$arg" == -PdevHarness* ]]; then
+    python3 ../tools/desktop/clock_overlay.py ../src/gameplay_clock.c ../build/harness/gameplay_clock.c
+  fi
+done
+
 # shellcheck source=/dev/null
 [ -f "$TOOLCHAIN_ENV" ] && . "$TOOLCHAIN_ENV"
 
