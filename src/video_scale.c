@@ -523,7 +523,7 @@ void scale3x_16( SDL_Surface *src_surface, SDL_Surface *dst_surface )
     }
 }
 #else
-static void nn_32(SDL_Surface *src_surface, SDL_Texture *dst_texture);
+void nn_32(SDL_Surface *src_surface, SDL_Texture *dst_texture);
 static void nn_16(SDL_Surface *src_surface, SDL_Texture *dst_texture);
 
 #ifndef VITA
@@ -596,7 +596,15 @@ void nn_32(SDL_Surface *src_surface, SDL_Texture *dst_texture)
               scale = dst_width / width;
 
 	void* tmp_ptr;
+#ifdef WITH_SDL3
+	if (!SDL_LockTexture(dst_texture, NULL, &tmp_ptr, &dst_pitch))
+	{
+		SDL_Log("Texture upload skipped: %s", SDL_GetError());
+		return;
+	}
+#else
 	SDL_LockTexture(dst_texture, NULL, &tmp_ptr, &dst_pitch);
+#endif
 	dst = tmp_ptr;
 	
 	for (int y = height; y > 0; y--)

@@ -49,5 +49,6 @@ extern const struct Scalers scalers[];
 extern const uint scalers_count;
 
 void set_scaler_by_name(const char *name);
+void nn_32(SDL_Surface *src, SDL_Texture *dst);
 
 #endif /* VIDEO_SCALE_H */

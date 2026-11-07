@@ -340,6 +340,7 @@ void init_video(void)
 	render_context.display = VGAScreenSeg;
 	render_context.game = game_screen;
 	render_context.scratch = VGAScreen2;
+	render_context.presentation = render_create_surface(render_context.ui_width * render_context.scale, render_context.ui_height * render_context.scale);
 
 	// The game code writes to surface->pixels directly without locking, so make sure that we
 	// indeed created software surfaces that support this.
@@ -407,6 +408,7 @@ void deinit_video(void)
 	deinit_renderer();
 
 	SDL_DestroyWindow(main_window);
+	SDL_DestroySurface(render_context.presentation);
 
 #ifdef WITH_SDL3
     SDL_DestroySurface(VGAScreenSeg);
@@ -473,8 +475,8 @@ static void init_texture(void)
 #endif
 #endif
 
-	int scaler_w = scalers[scaler].width;
-	int scaler_h = scalers[scaler].height;
+	int scaler_w = render_context.ui_width * render_context.scale;
+	int scaler_h = render_context.ui_height * render_context.scale;
 
 #ifdef WITH_SDL3
 #if defined(ANDROID) || defined(__ANDROID__)
@@ -533,6 +535,12 @@ static void window_center_in_display(int display_index)
 	SDL_SetWindowPosition(main_window, bounds.x + (bounds.w - win_w) / 2, bounds.y + (bounds.h - win_h) / 2);
 }
 
+static SDL_Point minimum_window_size(unsigned int index)
+{
+	return (SDL_Point){ MAX(scalers[index].width, render_context.ui_width * render_context.scale),
+		MAX(scalers[index].height, render_context.ui_height * render_context.scale) };
+}
+
 void reinit_fullscreen(int new_display)
 {
 	fullscreen_display = new_display;
@@ -551,7 +559,8 @@ void reinit_fullscreen(int new_display)
 	}
 
 	SDL_SetWindowFullscreen(main_window, false);
-	SDL_SetWindowSize(main_window, scalers[scaler].width, scalers[scaler].height);
+	SDL_Point minimum = minimum_window_size(scaler);
+	SDL_SetWindowSize(main_window, minimum.x, minimum.y);
 
 	if (fullscreen_display == -1)
 	{
@@ -582,8 +591,9 @@ void video_on_win_resize(void)
 	// Also enforce a minimum size on the window.
 
 	SDL_GetWindowSize(main_window, &w, &h);
-	scaler_w = scalers[scaler].width;
-	scaler_h = scalers[scaler].height;
+	SDL_Point minimum = minimum_window_size(scaler);
+	scaler_w = minimum.x;
+	scaler_h = minimum.y;
 
 	if (w < scaler_w || h < scaler_h)
 	{
@@ -608,8 +618,9 @@ void toggle_fullscreen(void)
 
 bool init_scaler(unsigned int new_scaler)
 {
-	int w = scalers[new_scaler].width,
-	    h = scalers[new_scaler].height;
+	SDL_Point minimum = minimum_window_size(new_scaler);
+	int w = minimum.x, h = minimum.y;
+	SDL_SetWindowMinimumSize(main_window, w, h);
 #ifdef WITH_SDL3
     int bpp = main_window_tex_format->bits_per_pixel; // TODOSDL2
 #else
@@ -705,12 +716,12 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 
 		break;
 	case SCALE_INTEGER:
-		dst_rect->w = src_surface->w;
-		dst_rect->h = src_surface->h;
-		while (dst_rect->w + src_surface->w <= win_w && dst_rect->h + src_surface->h <= win_h)
+		dst_rect->w = render_context.ui_width;
+		dst_rect->h = render_context.ui_height;
+		while (dst_rect->w + render_context.ui_width <= win_w && dst_rect->h + render_context.ui_height <= win_h)
 		{
-			dst_rect->w += src_surface->w;
-			dst_rect->h += src_surface->h;
+			dst_rect->w += render_context.ui_width;
+			dst_rect->h += render_context.ui_height;
 		}
 		break;
 	case SCALE_ASPECT_8_5:
@@ -754,12 +765,16 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 
 static void scale_and_flip(SDL_Surface *src_surface)
 {
+	if (src_surface->w != render_context.presentation->w || src_surface->h != render_context.presentation->h)
+	{
+		render_expand(render_context.presentation, src_surface);
+		src_surface = render_context.presentation;
+	}
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_frame(src_surface);
 #endif
 
-	// Do software scaling
-    scaler_function(src_surface, main_window_texture);
+	nn_32(src_surface, main_window_texture);
 
 #ifdef WITH_SDL3
 	SDL_FRect dst_frect;
@@ -841,7 +856,8 @@ static void test_video_transforms(void)
 	{
 		if (!init_scaler(i))
 			abort();
-		scaler_function(VGAScreen, main_window_texture);
+		render_expand(render_context.presentation, VGAScreen);
+		nn_32(render_context.presentation, main_window_texture);
 		SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, NULL);
 		SDL_Surface *readback = SDL_RenderReadPixels(main_window_renderer, NULL);
 		Uint8 r, g, b, a;
@@ -850,7 +866,7 @@ static void test_video_transforms(void)
 			abort();
 		SDL_DestroySurface(readback);
 	}
-	printf("video gate: 64000 mouse targets and %u scaler uploads pass\n", scalers_count);
+	printf("video gate: 64000 mouse targets and %u window presets pass at %dx%d\n", scalers_count, render_context.presentation->w, render_context.presentation->h);
 	exit(EXIT_SUCCESS);
 }
 #endif

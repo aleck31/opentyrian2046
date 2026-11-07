@@ -16,4 +16,7 @@ typedef struct
 
 extern RenderContext render_context;
 
+SDL_Surface *render_create_surface(int width, int height);
+void render_expand(SDL_Surface *destination, const SDL_Surface *source);
+
 #endif
