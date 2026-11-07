@@ -271,7 +271,7 @@ bool load_opentyrian_config(void)
 {
 	// defaults
 	fullscreen_display = -1;
-#if defined(VITA) || defined(WITH_SDL3_ESP)
+#if defined(VITA) || defined(WITH_SDL3_ESP) || defined(ANDROID) || defined(__ANDROID__)
     set_scaler_by_name("None");
 #else
 	set_scaler_by_name("Scale2x");

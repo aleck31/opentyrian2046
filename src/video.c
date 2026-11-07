@@ -39,7 +39,7 @@ const char *const scaling_mode_names[ScalingMode_MAX] = {
 int fullscreen_display;
 #if defined(WITH_SDL3_ESP)
 ScalingMode scaling_mode = SCALE_CENTER;
-#elif defined(IOS) || defined(ANDROID) || defined(__ANDROID__) || defined(__3DS__) || defined(PSP)
+#elif defined(IOS) || defined(__3DS__) || defined(PSP)
 ScalingMode scaling_mode = SCALE_ASPECT_4_3;
 #else
 ScalingMode scaling_mode = SCALE_INTEGER;
@@ -765,6 +765,8 @@ static void scale_and_flip(SDL_Surface *src_surface)
     SDL_RenderClear(main_window_renderer);
 
 #ifdef WITH_SDL3
+    // Whole-number scaling stays pixel-sharp; fractional scaling is smoothed to hide uneven pixels
+    SDL_SetTextureScaleMode(main_window_texture, scaling_mode == SCALE_INTEGER ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #else
 	SDL_RenderCopy(main_window_renderer, main_window_texture, NULL, &dst_rect);
