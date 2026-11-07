@@ -1,8 +1,9 @@
-// OTYRINPUT1 stores startup options and normalized keyboard input for every simulation tick.
-typedef struct { Uint8 keys[2], action; } InputTick;
+// OTYRINPUT1 stores startup options and normalized keyboard input for every simulation tick. With `pointer 1`, each tick
+// also carries a pointer position in classic display coordinates and its buttons, replayed through the window mapping.
+typedef struct { Uint8 keys[2], action; Uint16 pointer_x, pointer_y; Uint8 buttons; } InputTick;
 static struct
 {
-	bool loaded, active, live;
+	bool loaded, active, live, pointer;
 	Uint32 seed;
 	unsigned int episode, level, difficulty, speed, christmas, detail, gamma;
 	char art[24];
@@ -60,6 +61,7 @@ static void input_session_init(void)
 	{
 		unsigned int a;
 		if (strncmp(line, "mode ", 5) && strncmp(line, "menu ", 5) && strncmp(line, "speed ", 6) && strncmp(line, "data ", 5) && strncmp(line, "art ", 4)) input_numbers(line);
+
 		used = 0;
 		if (sscanf(line, "seed %u%n", &a, &used) == 1 && input_tail(line, used))
 		{ if (fields & 1) input_fail("duplicate seed"); session.seed = a; fields |= 1; }
@@ -83,6 +85,8 @@ static void input_session_init(void)
 		{ if (fields & 1024) input_fail("duplicate gamma"); session.gamma = a; fields |= 1024; }
 		else if (sscanf(line, "art %23s%n", session.art, &used) == 1 && input_tail(line, used))
 		{ if (fields & 2048) input_fail("duplicate art"); fields |= 2048; }
+		else if (sscanf(line, "pointer %u%n", &a, &used) == 1 && input_tail(line, used))
+		{ if (fields & 4096 || a > 1) input_fail("bad pointer"); session.pointer = a; fields |= 4096; }
 		else if (!strncmp(line, "speed ", 6))
 		{
 			char name[24];
@@ -126,7 +130,7 @@ static void input_session_init(void)
 		}
 		else input_fail("unknown header field");
 	}
-	if (strcmp(line, "begin\n") || fields != 4095 || players != 3 || !session.files || !session.count || session.count > 1000000 ||
+	if (strcmp(line, "begin\n") || (fields & 4095) != 4095 || players != 3 || !session.files || !session.count || session.count > 1000000 ||
 	    session.episode < 1 || session.episode > EPISODE_AVAILABLE || !session.level || session.level > 1000 ||
 	    session.difficulty < DIFFICULTY_EASY || session.difficulty > DIFFICULTY_NORTANEOUS || session.christmas > 1 || session.detail < 1 || session.detail > 6 || session.gamma > 3)
 		input_fail("incomplete or invalid header");
@@ -142,12 +146,15 @@ static void input_session_init(void)
 	session.header[header_size] = 0;
 	for (Uint64 i = 0; i < session.count; ++i)
 	{
-		unsigned long long ordinal; unsigned int p1, p2, action;
+		unsigned long long ordinal; unsigned int p1, p2, action, x = 0, y = 0, buttons = 0;
 		if (!fgets(line, sizeof(line), file)) input_fail("missing input tick");
 		input_numbers(line);
-		if (sscanf(line, "I %llu %u %u %u%n", &ordinal, &p1, &p2, &action, &used) != 4 ||
-		    !input_tail(line, used) || ordinal != i || p1 > 255 || p2 > 255 || action > 7) input_fail("invalid or missing input tick");
-		session.ticks[i] = (InputTick){ {p1, p2}, action };
+		const int expected = session.pointer ? 7 : 4;
+		const int read = session.pointer ? sscanf(line, "I %llu %u %u %u %u %u %u%n", &ordinal, &p1, &p2, &action, &x, &y, &buttons, &used)
+		                                 : sscanf(line, "I %llu %u %u %u%n", &ordinal, &p1, &p2, &action, &used);
+		if (read != expected || !input_tail(line, used) || ordinal != i || p1 > 255 || p2 > 255 || action > 7 ||
+		    x >= CLASSIC_UI_WIDTH || y >= CLASSIC_UI_HEIGHT || buttons > 1) input_fail("invalid or missing input tick");
+		session.ticks[i] = (InputTick){ {p1, p2}, action, x, y, buttons };
 	}
 	if (fgetc(file) != EOF) input_fail("extra input records");
 	fclose(file);
@@ -212,6 +219,13 @@ bool dev_harness_start_session(void)
 		player[i].armor = ships[player[i].items.ship].dmg;
 		inputDevice[i] = 1;
 	}
+	if (session.pointer)
+	{
+		// Player 1 steers with the pointer and keeps the keyboard: inputDevice 0 reads both.
+		inputDevice[0] = 0;
+		has_mouse = true;
+		keyboard_pointer_absolute(true);
+	}
 	dev_harness_session_configure();
 	gameLoaded = true;
 	session.active = true;
@@ -253,11 +267,24 @@ void dev_harness_player_keys(unsigned int player_number)
 		service_SDL_events(false);
 		for (unsigned int i = 0; i < 8; ++i)
 			if (keysactive[keySettings[i]]) session.current.keys[player_number - 1] |= 1 << i;
-
+		if (session.pointer && player_number == 1)
+			session.current = (InputTick){ { session.current.keys[0], session.current.keys[1] }, session.current.action,
+			                               MIN(MAX(mouse_x, 0), CLASSIC_UI_WIDTH - 1), MIN(MAX(mouse_y, 0), CLASSIC_UI_HEIGHT - 1), mouse_pressed[0] };
 	}
 	else
+	{
 		for (unsigned int i = 0; i < 8; ++i)
 			keysactive[keySettings[i]] = (session.current.keys[player_number - 1] >> i) & 1;
+		if (session.pointer && player_number == 1)
+		{
+			// The recorded classic position goes onto the presented canvas and into the window, then back through the input path.
+			Sint32 x = session.current.pointer_x, y = session.current.pointer_y;
+			view_classic_to_canvas(&x, &y);
+			mapScreenPointToWindow(&x, &y);
+			keyboard_pointer_motion(x, y, 0, 0, true);
+			mouse_pressed[0] = session.current.buttons;
+		}
+	}
 }
 
 void dev_harness_record_action(void)
@@ -271,7 +298,11 @@ void dev_harness_record_action(void)
 static void input_tick_end(void)
 {
 	if (!session.active) return;
-	if (session.record)
+	if (session.record && session.pointer)
+		fprintf(session.record, "I %llu %u %u %u %u %u %u\n", (unsigned long long)(tick_number - 1),
+		        session.current.keys[0], session.current.keys[1], session.current.action,
+		        session.current.pointer_x, session.current.pointer_y, session.current.buttons);
+	else if (session.record)
 		fprintf(session.record, "I %llu %u %u %u\n", (unsigned long long)(tick_number - 1),
 		        session.current.keys[0], session.current.keys[1], session.current.action);
 	if (all_players_dead() && ((!onePlayerAction && !twoPlayerMode) ||

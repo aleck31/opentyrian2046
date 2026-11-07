@@ -698,39 +698,27 @@ static ScalingMode presentation_mode(void)
 	return render_context.ui_width == WIDE_UI_WIDTH && render_context.ui_height == WIDE_UI_HEIGHT ? SCALE_INTEGER : scaling_mode;
 }
 
-static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)
+// Fits a canvas of logical size ui_w x ui_h (texture tex_w x tex_h) into the window under `mode`.
+static void fit_rect(int ui_w, int ui_h, int tex_w, int tex_h, ScalingMode mode, SDL_Rect *const dst_rect)
 {
-	// Decides how the logical output texture (after software scaling applied) will fit
-	// in the window.
-
 	int win_w, win_h;
-#ifdef WITH_SDL3
-    float dstwidth;
-    float dstheight;
-#endif
 	SDL_GetWindowSize(main_window, &win_w, &win_h);
 
 	int maxh_width, maxw_height;
 
-	switch (presentation_mode())
+	switch (mode)
 	{
 	case SCALE_CENTER:
-#ifdef WITH_SDL3
-        SDL_GetTextureSize(main_window_texture, &dstwidth, &dstheight);
-        dst_rect->w = (int)dstwidth;
-        dst_rect->h = (int)dstheight;
-#else
-        SDL_QueryTexture(main_window_texture, NULL, NULL, &dst_rect->w, &dst_rect->h);
-#endif
-
+		dst_rect->w = tex_w;
+		dst_rect->h = tex_h;
 		break;
 	case SCALE_INTEGER:
-		dst_rect->w = render_context.ui_width;
-		dst_rect->h = render_context.ui_height;
-		while (dst_rect->w + render_context.ui_width <= win_w && dst_rect->h + render_context.ui_height <= win_h)
+		dst_rect->w = ui_w;
+		dst_rect->h = ui_h;
+		while (dst_rect->w + ui_w <= win_w && dst_rect->h + ui_h <= win_h)
 		{
-			dst_rect->w += render_context.ui_width;
-			dst_rect->h += render_context.ui_height;
+			dst_rect->w += ui_w;
+			dst_rect->h += ui_h;
 		}
 		break;
 	case SCALE_ASPECT_8_5:
@@ -772,6 +760,13 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 	dst_rect->y = (win_h - dst_rect->h) / 2;
 }
 
+static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)
+{
+	float tex_w, tex_h;
+	SDL_GetTextureSize(main_window_texture, &tex_w, &tex_h);
+	fit_rect(render_context.ui_width, render_context.ui_height, (int)tex_w, (int)tex_h, presentation_mode(), dst_rect);
+}
+
 // The texture follows the presented canvas: 320x200 classic UI or the 384x216 wide canvas, both at render density.
 static void match_texture(SDL_Surface *src_surface)
 {
@@ -796,6 +791,7 @@ static void scale_and_flip(SDL_Surface *src_surface)
 	dev_harness_frame(src_surface);
 #endif
 	match_texture(src_surface);
+	view_presented_canvas(src_surface);
 
 	{
 	DIAGNOSTIC_SCOPE(DIAG_UPLOAD);
@@ -864,6 +860,15 @@ void scaleWindowDistanceToScreen(Sint32 *const inout_x, Sint32 *const inout_y)
 {
 	*inout_x = (2 * *inout_x + 1) * render_context.ui_width / (2 * last_output_rect.w);
 	*inout_y = (2 * *inout_y + 1) * render_context.ui_height / (2 * last_output_rect.h);
+}
+
+/** Scales a window distance to classic display units with the gain the classic canvas has in this window, whichever canvas is presented. */
+void scaleWindowDistanceToClassic(Sint32 *const inout_x, Sint32 *const inout_y)
+{
+	SDL_Rect classic;
+	fit_rect(CLASSIC_UI_WIDTH, CLASSIC_UI_HEIGHT, CLASSIC_UI_WIDTH * render_context.scale, CLASSIC_UI_HEIGHT * render_context.scale, scaling_mode, &classic);
+	*inout_x = (2 * *inout_x + 1) * CLASSIC_UI_WIDTH / (2 * classic.w);
+	*inout_y = (2 * *inout_y + 1) * CLASSIC_UI_HEIGHT / (2 * classic.h);
 }
 
 #ifdef OPENTYRIAN_DEV_HARNESS

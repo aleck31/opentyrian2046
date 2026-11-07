@@ -3654,9 +3654,7 @@ void JE_pauseGame(void)
 	gameplay_clock_reset();
 }
 
-#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
 JE_byte mousePlayerNumber = 0;
-#endif
 
 void JE_playerMovement(Player *this_player,
                        JE_byte inputDevice,
@@ -3886,9 +3884,7 @@ redo:
 				/* mouse input */
 				if ((inputDevice == 0 || inputDevice == 2) && has_mouse)
 				{
-#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
                     mousePlayerNumber = playerNum_;
-#endif
 
 					button[0] |= mouse_pressed[0];
 					button[1] |= mouse_pressed[1];

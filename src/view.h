@@ -27,6 +27,17 @@ void view_tick(void);
 // Modal and end-of-level drawing in classic playfield coordinates lands on the wide playfield's classic crop.
 void view_overlay_begin(void);
 void view_overlay_end(void);
+/* Classic display coordinates are the 320x200 frame that hit-tests, the mouse cursor and pointer steering use; the
+ * classic camera's playfield starts at its origin. The presented canvas shows that frame at view_classic_origin():
+ * (0,0) on the classic canvas, (60,28) on the wide display during gameplay and its modal overlays, or the origin a
+ * pillarboxed screen sets with view_set_classic_origin. Pointer input goes through view_canvas_to_classic. */
+SDL_Point view_classic_origin(void);
+// Overrides the origin while the presented canvas shows a pillarboxed classic screen; NULL clears it.
+void view_set_classic_origin(const SDL_Point *origin);
+void view_canvas_to_classic(Sint32 *x, Sint32 *y);
+void view_classic_to_canvas(Sint32 *x, Sint32 *y);
+// Records the canvas each presentation shows.
+void view_presented_canvas(SDL_Surface *surface);
 // The display the camera copies into and the surface a presentation of `surface` shows.
 SDL_Surface *view_display(void);
 SDL_Surface *view_presented(SDL_Surface *surface);

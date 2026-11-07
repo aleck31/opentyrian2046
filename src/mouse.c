@@ -38,6 +38,7 @@ JE_word mouseXB, mouseYB;
 static JE_word mouseGrabX, mouseGrabY;
 static JE_byte mouseGrabShape[24 * 28 * 4];
 
+// (x, y) are classic display coordinates; the target's origin places them on the presented surface.
 static void cursor_backup(JE_word x, JE_word y, JE_byte *shape, bool restore)
 {
 	RenderTarget target = render_target(VGAScreen);
@@ -45,7 +46,9 @@ static void cursor_backup(JE_word x, JE_word y, JE_byte *shape, bool restore)
 	for (int row = 0; row < 28; ++row)
 		for (int col = 0; col < 24; ++col)
 		{
-			int offset = (y + row) * target.pitch + x + col;
+			int offset = (y + row - target.origin.y) * target.pitch + x + col - target.origin.x;
+			if (offset < 0)
+				continue;
 			if (offset >= target.pitch * target.height)
 				return;
 			for (int plane = 0; plane < target.scale * target.scale; ++plane)
@@ -100,8 +103,8 @@ void JE_mouseStart(void)
 
 		const MousePointerSpriteInfo *spriteInfo = &mousePointerSprites[mouseCursor];
 
-		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), render_context.ui_width - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
-		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), render_context.ui_height - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
+		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), CLASSIC_UI_WIDTH - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
+		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), CLASSIC_UI_HEIGHT - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
 
 		JE_grabShapeTypeOne(mouseGrabX, mouseGrabY, mouseGrabShape);
 
@@ -123,8 +126,8 @@ void JE_mouseStartFilter(Uint8 filter)
 
 		const MousePointerSpriteInfo *spriteInfo = &mousePointerSprites[mouseCursor];
 
-		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), render_context.ui_width - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
-		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), render_context.ui_height - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
+		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), CLASSIC_UI_WIDTH - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
+		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), CLASSIC_UI_HEIGHT - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
 
 		JE_grabShapeTypeOne(mouseGrabX, mouseGrabY, mouseGrabShape);
 

@@ -26,13 +26,11 @@
 #include "network.h"
 #include "opentyr.h"
 #include "video.h"
+#include "view.h"
 #include "video_scale.h"
 #include "font.h"
 
-#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
 #include "player.h"
-#include "network.h"
-#endif
 
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
@@ -210,12 +208,67 @@ void mouseGetRelativePosition(Sint32 *const out_x, Sint32 *const out_y)
 {
 	service_SDL_events(false);
 
-    scaleWindowDistanceToScreen(&mouseWindowXRelative, &mouseWindowYRelative);
+    scaleWindowDistanceToClassic(&mouseWindowXRelative, &mouseWindowYRelative);
 	*out_x = mouseWindowXRelative;
 	*out_y = mouseWindowYRelative;
 
     mouseWindowXRelative = 0;
 	mouseWindowYRelative = 0;
+}
+
+static bool pointer_absolute_forced;
+
+void keyboard_pointer_absolute(bool absolute)
+{
+	pointer_absolute_forced = absolute;
+}
+
+// Touch screens and air mice steer the ship towards the pointer; desktop mice move it by their relative motion.
+static bool pointer_absolute(void)
+{
+#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
+	return true;
+#else
+	return pointer_absolute_forced;
+#endif
+}
+
+void keyboard_pointer_motion(Sint32 window_x, Sint32 window_y, Sint32 xrel, Sint32 yrel, bool focused)
+{
+	Sint32 canvas_x = window_x, canvas_y = window_y;
+	mapWindowPointToScreen(&canvas_x, &canvas_y);
+	mouse_x = canvas_x;
+	mouse_y = canvas_y;
+	view_canvas_to_classic(&mouse_x, &mouse_y);
+
+	Sint32 mxrel = 0, myrel = 0;
+	if (mouseRelativeEnabled && focused)
+	{
+		if (pointer_absolute())
+		{
+			// The pointer's offset from the ship, in classic display units; mouseGetRelativePosition applies the classic gain.
+			const unsigned int steered = isNetworkGame ? (thisPlayerNum ? thisPlayerNum - 1 : 0)
+			                           : twoPlayerMode ? (mousePlayerNumber ? mousePlayerNumber - 1 : 0) : 0;
+			mxrel = mouse_x - player[steered].x;
+			myrel = mouse_y - player[steered].y;
+		}
+		else
+		{
+			mxrel = xrel;
+			myrel = yrel;
+		}
+		mouseWindowXRelative += mxrel;
+		mouseWindowYRelative += myrel;
+	}
+
+	// Show the system pointer outside the presented canvas.
+	if (canvas_x < 0 || canvas_x >= render_context.ui_width || canvas_y < 0 || canvas_y >= render_context.ui_height)
+		SDL_ShowCursor();
+	else
+		SDL_HideCursor();
+
+	if (mxrel != 0 || myrel != 0)
+		mouseInactive = false;
 }
 
 void service_SDL_events(JE_boolean clear_new)
@@ -224,12 +277,8 @@ void service_SDL_events(JE_boolean clear_new)
 	if (dev_harness_service_events(clear_new)) return;
 #endif
 	SDL_Event ev;
-#ifdef WITH_SDL3
-    Sint32 mx = 0;
-    Sint32 my = 0;
-#endif
 
-#if defined(WITH_SDL3) || (defined(WITH_SDL) && CONFIG_TOUCH_ENABLED) || defined(WITH_SDL1)
+#if (defined(WITH_SDL) && CONFIG_TOUCH_ENABLED) || defined(WITH_SDL1)
     Sint32 mxrel = 0;
     Sint32 myrel = 0;
 #endif
@@ -394,69 +443,28 @@ void service_SDL_events(JE_boolean clear_new)
                 break;
 #endif*/
             case SDL_EVENT_MOUSE_MOTION:
-                mx = (Sint32)ev.motion.x;
-                my = (Sint32)ev.motion.y;
-                mouse_x = mx;
-                mouse_y = my;
+                keyboard_pointer_motion((Sint32)ev.motion.x, (Sint32)ev.motion.y, (Sint32)ev.motion.xrel, (Sint32)ev.motion.yrel, windowHasFocus);
+                break;
 #else
 			case SDL_MOUSEMOTION:
                 mouse_x = ev.motion.x;
                 mouse_y = ev.motion.y;
-#endif
 
 				mapWindowPointToScreen(&mouse_x, &mouse_y);
 
 				if (mouseRelativeEnabled && windowHasFocus)
 				{
-#ifdef WITH_SDL3
-#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
-                    if (isNetworkGame)
-                    {
-                        mxrel = mouse_x - player[thisPlayerNum ? thisPlayerNum - 1 : 0].x;
-                        myrel = mouse_y - player[thisPlayerNum ? thisPlayerNum - 1 : 0].y;
-                    } else if (twoPlayerMode) {
-                        mxrel = mouse_x - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].x;
-                        myrel = mouse_y - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].y;
-                    } else {
-                        mxrel = mouse_x - player[0].x;
-                        myrel = mouse_y - player[0].y;
-                    }
-
-                    mouseWindowXRelative += mxrel;
-                    mouseWindowYRelative += myrel;
-#else
-                    mxrel = (Sint32)ev.motion.xrel;
-                    myrel = (Sint32)ev.motion.yrel;
-					mouseWindowXRelative += mxrel;
-					mouseWindowYRelative += myrel;
-#endif
-#else
                     mouseWindowXRelative += ev.motion.xrel;
                     mouseWindowYRelative += ev.motion.yrel;
-#endif
                 }
 
-				// Show system mouse pointer if outside screen.
-#ifdef WITH_SDL3
-                if (mouse_x < 0 || mouse_x >= vga_width ||
-                    mouse_y < 0 || mouse_y >= vga_height ? true : false)
-                {
-                    SDL_ShowCursor();
-                } else {
-                    SDL_HideCursor();
-                }
-#else
 				SDL_ShowCursor(mouse_x < 0 || mouse_x >= vga_width ||
 				               mouse_y < 0 || mouse_y >= vga_height ? SDL_TRUE : SDL_FALSE);
-#endif
 
-#ifdef WITH_SDL3
-                if (mxrel != 0 || myrel != 0)
-#else
 				if (ev.motion.xrel != 0 || ev.motion.yrel != 0)
-#endif
 					mouseInactive = false;
 				break;
+#endif
 
 #ifdef WITH_SDL3
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -472,6 +480,7 @@ void service_SDL_events(JE_boolean clear_new)
                 by = (Sint32)ev.button.y;
 
                 mapWindowPointToScreen((Sint32 *)&bx, (Sint32 *)&by);
+                view_canvas_to_classic((Sint32 *)&bx, (Sint32 *)&by);
 
 #else
 			case SDL_MOUSEBUTTONUP:

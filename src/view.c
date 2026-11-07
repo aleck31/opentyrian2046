@@ -20,7 +20,9 @@ static const SDL_Point OVERLAY_ORIGIN = { -(32 + 24 + 4), -28 };
 static SDL_Surface *classic_world, *classic_world2, *wide_world, *wide_world2, *wide_scratch;
 static SDL_Surface *saved_seg, *saved_screen, *saved_screen2;
 static ViewMode active = VIEW_CLASSIC, requested;
-static bool gameplay, pending;
+static bool gameplay, pending, origin_override;
+static SDL_Point classic_origin_override;
+static SDL_Surface *presented_canvas;
 static unsigned int overlay_depth;
 
 static SDL_Surface *create(SDL_Rect rect, bool camera, bool retained)
@@ -162,4 +164,39 @@ SDL_Surface *view_display(void)
 SDL_Surface *view_presented(SDL_Surface *surface)
 {
 	return view_wide() && surface == VGAScreenSeg ? wide_display : surface;
+}
+
+void view_presented_canvas(SDL_Surface *surface)
+{
+	presented_canvas = surface;
+}
+
+SDL_Point view_classic_origin(void)
+{
+	if (origin_override)
+		return classic_origin_override;
+	if (wide_display && presented_canvas == wide_display)
+		return (SDL_Point){ -OVERLAY_ORIGIN.x, -OVERLAY_ORIGIN.y };
+	return (SDL_Point){ 0, 0 };
+}
+
+void view_set_classic_origin(const SDL_Point *origin)
+{
+	origin_override = origin != NULL;
+	if (origin)
+		classic_origin_override = *origin;
+}
+
+void view_canvas_to_classic(Sint32 *x, Sint32 *y)
+{
+	const SDL_Point origin = view_classic_origin();
+	*x -= origin.x;
+	*y -= origin.y;
+}
+
+void view_classic_to_canvas(Sint32 *x, Sint32 *y)
+{
+	const SDL_Point origin = view_classic_origin();
+	*x += origin.x;
+	*y += origin.y;
 }

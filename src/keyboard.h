@@ -446,6 +446,10 @@ JE_word JE_mousePosition(JE_word *mouseX, JE_word *mouseY);
 void mouseGetRelativePosition(Sint32 *out_x, Sint32 *out_y);
 
 void service_SDL_events(JE_boolean clear_new);
+// Pointer motion in window pixels: mouse_x/mouse_y become classic display coordinates and steering accumulates.
+void keyboard_pointer_motion(Sint32 window_x, Sint32 window_y, Sint32 xrel, Sint32 yrel, bool focused);
+// Selects pointer-following steering where the platform would otherwise use relative mouse motion.
+void keyboard_pointer_absolute(bool absolute);
 
 void sleep_game(void);
 
