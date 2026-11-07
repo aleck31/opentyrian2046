@@ -94,79 +94,40 @@ JE_byte itemAvailMax[9]; /* [1..9] */
 
 void JE_starShowVGA(void)
 {
-	JE_byte *src;
-	Uint8 *s = NULL; /* screen pointer, 8-bit specific */
-
-	int x, y, lightx, lighty, lightdist;
-
 	if (!playerEndLevel && !skipStarShowVGA)
 	{
-
-		s = VGAScreenSeg->pixels;
-
-		src = game_screen->pixels;
-		src += 24;
-
-		if (smoothScroll != 0 /*&& thisPlayerNum != 2*/)
+		if (smoothScroll)
 		{
 			wait_delay();
 			setDelay(frameCountMax);
 		}
-
-		if (starShowVGASpecialCode == 1)
+		SDL_Rect view = render_context.view, viewport = render_context.viewport;
+		if (starShowVGASpecialCode == 2 && processorType >= 2)
 		{
-			src += game_screen->pitch * 183;
-			for (y = 0; y < 184; y++)
-			{
-				memmove(s, src, 264);
-				s += VGAScreenSeg->pitch;
-				src -= game_screen->pitch;
-			}
-		}
-		else if (starShowVGASpecialCode == 2 && processorType >= 2)
-		{
-			lighty = 172 - player[0].y;
-			lightx = 281 - player[0].x;
-
-			for (y = 184; y; y--)
-			{
-				if (lighty > y)
-				{
-					for (x = 320 - 56; x; x--)
+			RenderTarget dst = render_target(VGAScreenSeg), src = render_target(game_screen);
+			int lighty = 172 - player[0].y, lightx = 281 - player[0].x;
+			for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+				for (int y = view.h; y; --y)
+					for (int x = view.w; x; --x)
 					{
-						*s = (*src & 0xf0) | ((*src >> 2) & 0x03);
-						s++;
-						src++;
-					}
-				}
-				else
-				{
-					for (x = 320 - 56; x; x--)
-					{
-						lightdist = abs(lightx - x) + lighty;
-						if (lightdist < y)
-							*s = *src;
-						else if (lightdist - y <= 5)
-							*s = (*src & 0xf0) | (((*src & 0x0f) + (3 * (5 - (lightdist - y)))) / 4);
+						int row = view.h - y, col = view.w - x;
+						Uint8 original = *render_pixel(src, (view.y + row) * src.pitch + view.x + col, plane);
+						int distance = abs(lightx - x) + lighty;
+						Uint8 value;
+						if (lighty > y)
+							value = (original & 240) | ((original >> 2) & 3);
+						else if (distance < y)
+							value = original;
+						else if (distance - y <= 5)
+							value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
 						else
-							*s = (*src & 0xf0) | ((*src & 0x0f) >> 2);
-						s++;
-						src++;
+							value = (original & 240) | ((original & 15) >> 2);
+						*render_pixel(dst, (viewport.y + row) * dst.pitch + viewport.x + col, plane) = value;
 					}
-				}
-				s += 56 + VGAScreenSeg->pitch - 320;
-				src += 56 + VGAScreenSeg->pitch - 320;
-			}
 		}
 		else
-		{
-			for (y = 0; y < 184; y++)
-			{
-				memmove(s, src, 264);
-				s += VGAScreenSeg->pitch;
-				src += game_screen->pitch;
-			}
-		}
+			for (int row = 0; row < view.h; ++row)
+				render_copy(VGAScreenSeg, viewport.x, viewport.y + row, game_screen, view.x, view.y + (starShowVGASpecialCode == 1 ? view.h - 1 - row : row), view.w, 1);
 		JE_showVGA();
 	}
 
@@ -659,6 +620,7 @@ void JE_main(void)
 	   the loadmap function. */
 
 start_level:
+	video_use_native(false);
 
 #ifdef WITH_SDL3
 	mouseSetRelative(main_window, false);
@@ -1116,6 +1078,8 @@ start_level_first:
 	BKwrap1 = BKwrap1to = &megaData1.mainmap[1][0];
 	BKwrap2 = BKwrap2to = &megaData2.mainmap[1][0];
 	BKwrap3 = BKwrap3to = &megaData3.mainmap[1][0];
+
+	video_use_native(true);
 
 level_loop:
 
@@ -3385,7 +3349,7 @@ bool titleScreen(void)
 	size_t selectedIndex = MENU_ITEM_NEW_GAME;
 	size_t specialNameProgress[SA_ENGAGE] = { 0 };
 
-	const int xCenter = VGAScreen->w / 2;
+	const int xCenter = render_target(VGAScreen).width / 2;
 	const int yMenuItems = 104;
 	const int hMenuItem = 13;
 	int wMenuItem[COUNTOF(menuText)] = { 0 };
@@ -3457,7 +3421,7 @@ bool titleScreen(void)
 		memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
 
 		// Highlight selected menu item.
-		draw_font_hv(VGAScreen, VGAScreen->w / 2, (int)(yMenuItems + hMenuItem * selectedIndex), menuText[selectedIndex], normal_font, centered, 15, -1);
+		draw_font_hv(VGAScreen, render_target(VGAScreen).width / 2, (int)(yMenuItems + hMenuItem * selectedIndex), menuText[selectedIndex], normal_font, centered, 15, -1);
 
 		service_SDL_events(true);
 

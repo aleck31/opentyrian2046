@@ -109,5 +109,6 @@ void JE_showVGA(void);
 void mapScreenPointToWindow(Sint32 *inout_x, Sint32 *inout_y);
 void mapWindowPointToScreen(Sint32 *inout_x, Sint32 *inout_y);
 void scaleWindowDistanceToScreen(Sint32 *inout_x, Sint32 *inout_y);
+void video_use_native(bool native);
 
 #endif /* VIDEO_H */

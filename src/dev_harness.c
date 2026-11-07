@@ -9,6 +9,12 @@
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 
+#include "backgrnd.h"
+#include "config.h"
+#include "mouse.h"
+#include "picload.h"
+#include "starlib.h"
+#include "tyrian2.h"
 #include "font.h"
 #include "fonthand.h"
 #include "sprite.h"
@@ -22,6 +28,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef WITH_SDL3
 #define DUMP_LE32 SDL_Swap32LE
@@ -37,6 +44,7 @@ static FILE *dump = NULL;
 static long frames_left = -1;
 static Uint32 virtual_ticks = 0;
 static Uint64 frame_number = 0;
+static const SDL_Surface *fixture_surface;
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -160,6 +168,8 @@ void dev_harness_advance_to(Uint32 ticks)
 
 void dev_harness_frame(const SDL_Surface *surface)
 {
+	if (fixture_surface)
+		surface = fixture_surface;
 	if (dump != NULL)
 	{
 		if (frame_number == 0)
@@ -194,6 +204,102 @@ static void fixture_background(SDL_Surface *surface, int scale)
 			((Uint8 *)surface->pixels)[y * surface->pitch + x] = (x / scale + 3 * (y / scale)) & 255;
 }
 
+static void fixture_game(SDL_Surface *surface, int scale)
+{
+	VGAScreen = VGAScreenSeg = surface;
+	game_screen = render_create_target(320, 200, scale);
+	VGAScreen2 = render_create_target(320, 200, scale);
+	Uint8 tiles[12][24 * 28], *map[12];
+	for (int i = 0; i < 12; ++i)
+	{
+		for (int j = 0; j < 24 * 28; ++j)
+			tiles[i][j] = (i * 17 + j * 3) & 255;
+		map[i] = i % 3 ? tiles[i] : NULL;
+	}
+	const int positions[][2] = { {-16, -29}, {24, 0}, {-12, 185}, {300, 170} };
+	for (unsigned int i = 0; i < COUNTOF(positions); ++i)
+	{
+		fixture_background(surface, scale);
+		blit_background_row(surface, positions[i][0], positions[i][1], map);
+		dev_harness_frame(surface);
+		blit_background_row_blend(surface, positions[i][0], positions[i][1], map);
+		dev_harness_frame(surface);
+	}
+	initialize_starfield();
+	for (int i = 0; i < 120; ++i)
+	{
+		JE_clr256(surface);
+		update_and_draw_starfield(surface, i % 5);
+		dev_harness_frame(surface);
+	}
+	fixture_background(surface, scale);
+	for (int i = 0; i < 8; ++i)
+	{
+		JE_darkenBackground(i);
+		dev_harness_frame(surface);
+	}
+	void (*filters[])(SDL_Surface *, SDL_Surface *) = { lava_filter, water_filter, iced_blur_filter, blur_filter };
+	smoothie_data[1] = 11;
+	for (unsigned int i = 0; i < COUNTOF(filters); ++i)
+	{
+		fixture_background(surface, scale);
+		fixture_background(game_screen, scale);
+		for (int j = 0; j < 4; ++j)
+		{
+			filters[i](surface, game_screen);
+			dev_harness_frame(surface);
+		}
+	}
+	filtrationAvail = explosionTransparent = true;
+	filterFade = false;
+	for (int i = -16; i < 17; ++i)
+	{
+		fixture_background(surface, scale);
+		JE_filterScreen(i % 16, i);
+		dev_harness_frame(surface);
+	}
+	fixture_background(game_screen, scale);
+	processorType = 4;
+	player[0].x = 77;
+	player[0].y = 123;
+	for (int i = 0; i < 3; ++i)
+	{
+		fixture_background(surface, scale);
+		starShowVGASpecialCode = i;
+		JE_starShowVGA();
+	}
+	fixture_background(surface, scale);
+	memset(superpixels, 0, sizeof(superpixels));
+	JE_doSP(1, 1, 16, 3, 112);
+	JE_doSP(319, 199, 16, 3, 112);
+	JE_doSP(160, 100, 16, 7, 64);
+	for (int i = 0; i < 20; ++i)
+	{
+		JE_drawSP();
+		dev_harness_frame(surface);
+	}
+}
+
+static void fixture_ui(SDL_Surface *surface, int scale)
+{
+	VGAScreen = VGAScreenSeg = surface;
+	game_screen = render_create_target(320, 200, scale);
+	VGAScreen2 = render_create_target(320, 200, scale);
+	for (int i = 1; i <= 14; ++i)
+	{
+		JE_loadPic(surface, i, true);
+		dev_harness_frame(surface);
+	}
+	JE_starlib_init();
+	for (int i = 0; i < 120; ++i)
+	{
+		JE_starlib_main();
+		dev_harness_frame(surface);
+	}
+	fixture_background(surface, scale);
+	JE_whoa();
+}
+
 void dev_harness_raster(void)
 {
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
@@ -202,6 +308,18 @@ void dev_harness_raster(void)
 		abort();
 	SDL_Surface *surface = render_create_surface(320 * scale, 200 * scale);
 	SDL_SetNumberProperty(SDL_GetSurfaceProperties(surface), "tyrian.render_scale", scale);
+	fixture_surface = surface;
+	const char *group = getenv("OPENTYRIAN_RASTER_TEST");
+	if (strcmp(group, "game") == 0)
+	{
+		fixture_game(surface, scale);
+		goto finished;
+	}
+	if (strcmp(group, "ui") == 0)
+	{
+		fixture_ui(surface, scale);
+		goto finished;
+	}
 	static const int values[] = { -31, -16, -1, 0, 14, 31 };
 	for (unsigned int table = 0; table < 7; ++table)
 		for (unsigned int mode = 0; mode < 7; ++mode)
@@ -271,6 +389,7 @@ void dev_harness_raster(void)
 		JE_outTextAdjust(surface, 15, 130, "Original metrics", 12, -3, font, true);
 		dev_harness_frame(surface);
 	}
+finished:
 	printf("raster fixtures: %llu frames at %dx%d\n", (unsigned long long)frame_number, surface->w, surface->h);
 	if (dump)
 		fclose(dump);

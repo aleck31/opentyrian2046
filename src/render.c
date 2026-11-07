@@ -60,6 +60,30 @@ void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint
 	SDL_FillSurfaceRect(surface, &rect, color);
 }
 
+void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height)
+{
+	RenderTarget dst = render_target(destination), src = render_target(source);
+	int start = 0, step = 1;
+	if (destination == source && y > sy)
+	{
+		start = height - 1;
+		step = -1;
+	}
+	for (int row = start; row >= 0 && row < height; row += step)
+	{
+		if (dst.scale == src.scale)
+		{
+			for (int subrow = 0; subrow < dst.scale; ++subrow)
+				memmove(render_pixel(dst, (y + row) * dst.pitch + x, subrow * dst.scale),
+				        render_pixel(src, (sy + row) * src.pitch + sx, subrow * src.scale), width * dst.scale);
+		}
+		else
+			for (int col = 0; col < width; ++col)
+				for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+					*render_pixel(dst, (y + row) * dst.pitch + x + col, plane) = *render_pixel(src, (sy + row) * src.pitch + sx + col, src.scale == 1 ? 0 : plane);
+	}
+}
+
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
 {
 	image->width = width * 2;

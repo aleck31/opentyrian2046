@@ -50,6 +50,8 @@ static SDL_Rect last_output_rect = { 0, 0, vga_width, vga_height };
 SDL_Surface *VGAScreen, *VGAScreenSeg;
 SDL_Surface *VGAScreen2;
 SDL_Surface *game_screen;
+static SDL_Surface *logical_surfaces[3];
+static bool native_composition;
 
 #ifndef WITH_SDL
 SDL_Window *main_window = NULL;
@@ -337,9 +339,12 @@ void init_video(void)
 	game_screen = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
 #endif
 
-	render_context.display = VGAScreenSeg;
-	render_context.game = game_screen;
-	render_context.scratch = VGAScreen2;
+	logical_surfaces[0] = VGAScreenSeg;
+	logical_surfaces[1] = game_screen;
+	logical_surfaces[2] = VGAScreen2;
+	render_context.display = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
+	render_context.game = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
+	render_context.scratch = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
 	render_context.presentation = render_create_surface(render_context.ui_width * render_context.scale, render_context.ui_height * render_context.scale);
 
 	// The game code writes to surface->pixels directly without locking, so make sure that we
@@ -409,6 +414,10 @@ void deinit_video(void)
 
 	SDL_DestroyWindow(main_window);
 	SDL_DestroySurface(render_context.presentation);
+	video_use_native(false);
+	SDL_DestroySurface(render_context.display);
+	SDL_DestroySurface(render_context.game);
+	SDL_DestroySurface(render_context.scratch);
 
 #ifdef WITH_SDL3
     SDL_DestroySurface(VGAScreenSeg);
@@ -421,6 +430,25 @@ void deinit_video(void)
 #endif
 
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
+void video_use_native(bool native)
+{
+	if (native_composition == native)
+		return;
+	SDL_Surface *physical[] = { render_context.display, render_context.game, render_context.scratch };
+	SDL_Surface **from = native ? logical_surfaces : physical;
+	SDL_Surface **to = native ? physical : logical_surfaces;
+	for (int i = 0; i < 3; ++i)
+	{
+		render_copy(to[i], 0, 0, from[i], 0, 0, render_context.ui_width, render_context.ui_height);
+		if (VGAScreen == from[i])
+			VGAScreen = to[i];
+	}
+	VGAScreenSeg = to[0];
+	game_screen = to[1];
+	VGAScreen2 = to[2];
+	native_composition = native;
 }
 
 static void init_renderer(void)

@@ -39,6 +39,7 @@ SDL_Surface *render_create_target(int width, int height, int scale);
 void render_expand(SDL_Surface *destination, const SDL_Surface *source);
 RenderTarget render_target(SDL_Surface *surface);
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color);
+void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
 void render_image_free(RenderImage *image);
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
