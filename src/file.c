@@ -152,9 +152,15 @@ const char * data_dir(void)
         ".",
     };
 #elif defined(ANDROID) || defined(__ANDROID__)
+    // OpentyrianActivity copies the bundled data files to <internal storage>/data
+    static char internal_data_dir[512] = "";
+    if (internal_data_dir[0] == '\0' && SDL_GetAndroidInternalStoragePath() != NULL)
+        snprintf(internal_data_dir, sizeof(internal_data_dir), "%s/data", SDL_GetAndroidInternalStoragePath());
+
     const char *const dirs[] =
     {
         custom_data_dir,
+        internal_data_dir[0] != '\0' ? internal_data_dir : NULL,
         "/sdcard/Android/tyriandata",
         ".",
     };

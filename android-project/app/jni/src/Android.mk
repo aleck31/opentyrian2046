@@ -25,6 +25,9 @@ include $(CLEAR_VARS)
 
 LOCAL_MODULE := main
 
+# Every source file must see the SDL3 build, even those that include SDL headers before opentyr.h
+LOCAL_CFLAGS := -DWITH_SDL3=1
+
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/$(SDL_PATH)/include
 
 # Add your application source files here...
