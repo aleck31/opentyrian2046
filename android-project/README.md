@@ -8,6 +8,8 @@ Requires JDK 17, Android SDK platform 35, build-tools 35.0.0 and NDK 27.0.120779
 
 The Tyrian 2000 data files go in `../data/` (the repo's top-level `data/`, gitignored). They are freeware and also ship inside every released APK under `assets/data/`.
 
+Then run `uv run --with pillow tools/logo2046/make_logo.py` once. It rewrites the title logo from "2000" to "2046" in `data/tyrian.shp` and `data/tyrianc.shp`, renders the new digits with Google Chrome, and keeps the originals in `build/logo2046/orig/`.
+
 ```sh
 ./build.sh                  # assembleRelease
 ./build.sh assembleDebug    # any other Gradle tasks
