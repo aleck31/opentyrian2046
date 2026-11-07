@@ -18,6 +18,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "vga256d.h"
+#include "display_list.h"
 
 #include "config.h" // For fullscreen stuff
 #include "keyboard.h"
@@ -41,8 +42,15 @@
 #include <stdio.h>
 #include <string.h>
 
+static void replay_pixel(const RenderCommand *command)
+{
+	JE_pix(command->target.surface, command->args[0], command->args[1], command->args[2]);
+}
+
 void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
+	const int args[] = { x, y, c };
+	if (display_list_record(replay_pixel, surface, NULL, args, COUNTOF(args), false)) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	if (x >= target.origin.x && y >= target.origin.y && x < target.origin.x + target.width && y < target.origin.y + target.height)
@@ -59,8 +67,15 @@ void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 	JE_pix(surface, x, y + 1, c);
 }
 
+static void replay_rectangle(const RenderCommand *command)
+{
+	JE_rectangle(command->target.surface, command->args[0], command->args[1], command->args[2], command->args[3], command->args[4]);
+}
+
 void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int color)
 {
+	const int args[] = { a, b, c, d, color };
+	if (display_list_record(replay_rectangle, surface, NULL, args, COUNTOF(args), false)) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	if (a < target.origin.x || b < target.origin.y || c >= target.origin.x + target.width || d >= target.origin.y + target.height)
@@ -76,8 +91,17 @@ void fill_rectangle_xy(SDL_Surface *surface, int x, int y, int x2, int y2, Uint8
 	render_fill(surface, x, y, x2 - x + 1, y2 - y + 1, color);
 }
 
+static void shade_rectangle(SDL_Surface *surface, int a, int b, int c, int d, bool brighten);
+
+static void replay_shade(const RenderCommand *command)
+{
+	shade_rectangle(command->target.surface, command->args[0], command->args[1], command->args[2], command->args[3], command->args[4]);
+}
+
 static void shade_rectangle(SDL_Surface *surface, int a, int b, int c, int d, bool brighten)
 {
+	const int args[] = { a, b, c, d, brighten };
+	if (display_list_record(replay_shade, surface, NULL, args, COUNTOF(args), false)) return;
 	RenderTarget target = render_target(surface);
 	if (a < target.origin.x || b < target.origin.y || c >= target.origin.x + target.width || d >= target.origin.y + target.height)
 		return;

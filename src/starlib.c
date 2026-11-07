@@ -65,6 +65,11 @@ static JE_shortint speedChange;
 
 static JE_byte pColor;
 
+static void put_star_pixel(RenderTarget target, int offset, Uint8 color)
+{
+	render_fill(target.surface, target.origin.x + offset % target.pitch, target.origin.y + offset / target.pitch, 1, 1, color);
+}
+
 void JE_starlib_main(void)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
@@ -91,17 +96,17 @@ void JE_starlib_main(void)
 		/* We don't want trails in our star field.  Erase the old graphic */
 		if (off >= 640 && off < (320*200)-640)
 		{
-			render_put(target, off, 0); /* Shade Level 0 */
+			put_star_pixel(target, off, 0); /* Shade Level 0 */
 
-			render_put(target, off-1, 0); /* Shade Level 1, 2 */
-			render_put(target, off+1, 0);
-			render_put(target, off-2, 0);
-			render_put(target, off+2, 0);
+			put_star_pixel(target, off-1, 0); /* Shade Level 1, 2 */
+			put_star_pixel(target, off+1, 0);
+			put_star_pixel(target, off-2, 0);
+			put_star_pixel(target, off+2, 0);
 
-			render_put(target, off-320, 0);
-			render_put(target, off+320, 0);
-			render_put(target, off-640, 0);
-			render_put(target, off+640, 0);
+			put_star_pixel(target, off-320, 0);
+			put_star_pixel(target, off+320, 0);
+			put_star_pixel(target, off-640, 0);
+			put_star_pixel(target, off+640, 0);
 		}
 
 		/* Move star */
@@ -138,19 +143,19 @@ void JE_starlib_main(void)
 			/* Draw the pixel! */
 			if (off >= 640 && off < (320*200)-640)
 			{
-				render_put(target, off, tempCol);
+				put_star_pixel(target, off, tempCol);
 
 				tempCol += 72;
-				render_put(target, off-1, tempCol);
-				render_put(target, off+1, tempCol);
-				render_put(target, off-320, tempCol);
-				render_put(target, off+320, tempCol);
+				put_star_pixel(target, off-1, tempCol);
+				put_star_pixel(target, off+1, tempCol);
+				put_star_pixel(target, off-320, tempCol);
+				put_star_pixel(target, off+320, tempCol);
 
 				tempCol += 72;
-				render_put(target, off-2, tempCol);
-				render_put(target, off+2, tempCol);
-				render_put(target, off-640, tempCol);
-				render_put(target, off+640, tempCol);
+				put_star_pixel(target, off-2, tempCol);
+				put_star_pixel(target, off+2, tempCol);
+				put_star_pixel(target, off-640, tempCol);
+				put_star_pixel(target, off+640, tempCol);
 			}
 		}
 	}

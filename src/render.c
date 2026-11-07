@@ -1,5 +1,6 @@
 #include "diagnostics.h"
 #include "render.h"
+#include "display_list.h"
 #include "hd_assets.h"
 
 #include <stdio.h>
@@ -15,6 +16,14 @@ RenderContext render_context = {
 };
 
 static RenderTarget targets[32], *last_target;
+static Uint64 target_generation, image_generation;
+
+struct RenderImageLifetime
+{
+	unsigned int references;
+	Uint64 generation;
+	RenderImage released;
+};
 
 static void SDLCALL release_target(void *userdata, void *value)
 {
@@ -42,7 +51,7 @@ static SDL_Surface *create_target(int width, int height, int scale)
 		{
 			targets[i] = (RenderTarget){ .surface = surface, .pixels = surface->pixels,
 				.physical_pitch = surface->pitch, .scale = scale,
-				.pitch = surface->pitch / scale, .width = width, .height = height };
+				.pitch = surface->pitch / scale, .width = width, .height = height, .generation = ++target_generation };
 			if (!SDL_SetPointerPropertyWithCleanup(SDL_GetSurfaceProperties(surface), "tyrian.render_target", &targets[i], release_target, NULL))
 				abort();
 			return surface;
@@ -114,16 +123,30 @@ static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int sour
 	}
 }
 
+static void replay_fill(const RenderCommand *command)
+{
+	render_fill(command->target.surface, command->args[0], command->args[1], command->args[2], command->args[3], command->args[4]);
+}
+
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
+	const int args[] = { x, y, width, height, color };
+	if (display_list_record(replay_fill, surface, NULL, args, COUNTOF(args), false)) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const RenderTarget target = render_target(surface);
 	SDL_Rect rect = { (x - target.origin.x) * target.scale, (y - target.origin.y) * target.scale, width * target.scale, height * target.scale };
 	SDL_FillSurfaceRect(surface, &rect, color);
 }
 
+static void replay_copy(const RenderCommand *command)
+{
+	render_copy(command->target.surface, command->args[0], command->args[1], command->source.surface, command->args[2], command->args[3], command->args[4], command->args[5]);
+}
+
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height)
 {
+	const int args[] = { x, y, sx, sy, width, height };
+	if (display_list_record(replay_copy, destination, source, args, COUNTOF(args), false)) return;
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget dst = render_target(destination), src = render_target(source);
 	x -= dst.origin.x; y -= dst.origin.y;
@@ -154,6 +177,11 @@ void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, in
 
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
 {
+	image->lifetime = calloc(1, sizeof(*image->lifetime));
+	if (!image->lifetime) abort();
+	image->lifetime->references = 1;
+	image->lifetime->generation = ++image_generation;
+	image->generation = image->lifetime->generation;
 	image->hd_pixels = image->hd_coverage = NULL;
 	image->content_override = false;
 	image->width = width * 2;
@@ -173,11 +201,38 @@ void render_image_init(RenderImage *image, int width, int height, const Uint8 *p
 
 void render_image_free(RenderImage *image)
 {
-	free(image->pixels);
-	free(image->coverage);
-	free(image->hd_pixels);
-	free(image->hd_coverage);
+	if (image->lifetime)
+	{
+		// Queued draws retain their planes until the bank owner and all commands release them.
+		image->lifetime->released = *image;
+		render_image_release(image);
+	}
 	*image = (RenderImage){ 0 };
+}
+
+void render_image_retain(RenderImage *destination, const RenderImage *source)
+{
+	assert(source->lifetime && source->lifetime->references);
+	assert(source->generation == source->lifetime->generation);
+	*destination = *source;
+	++destination->lifetime->references;
+}
+
+void render_image_release(RenderImage *image)
+{
+	if (!image->lifetime) return;
+	RenderImageLifetime *lifetime = image->lifetime;
+	assert(lifetime->references);
+	if (image->generation != lifetime->generation) abort();
+	if (--lifetime->references == 0)
+	{
+		free(lifetime->released.pixels);
+		free(lifetime->released.coverage);
+		free(lifetime->released.hd_pixels);
+		free(lifetime->released.hd_coverage);
+		free(lifetime);
+	}
+	*image = (RenderImage){0};
 }
 
 static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, Uint8 hue, Sint8 value)
@@ -199,8 +254,23 @@ static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Ui
 	abort();
 }
 
+static void replay_blit(const RenderCommand *command)
+{
+	render_blit(command->target.surface, command->args[0], command->args[1], &command->image, command->args[2], command->args[3], command->args[4], command->args[5]);
+}
+
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
 {
+	const int args[] = { x, y, effect, hue, value, clip };
+	RenderCommand *command = display_list_record(replay_blit, surface, NULL, args, COUNTOF(args), false);
+	if (command)
+	{
+		render_image_retain(&command->image, image);
+		if (!(image->content_override || (hd_art_enabled && command->target.scale == 2)))
+			command->image.hd_pixels = command->image.hd_coverage = NULL;
+		command->image.content_override = true;
+		return;
+	}
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	assert(target.scale == 1 || target.scale == 2);

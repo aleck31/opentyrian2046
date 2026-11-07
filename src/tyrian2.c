@@ -20,6 +20,7 @@
  */
 #include "dev_harness.h"
 #include "tyrian2.h"
+#include "display_list.h"
 
 #include "animlib.h"
 #include "backgrnd.h"
@@ -94,54 +95,69 @@ char tempStr[31];
 JE_byte itemAvail[9][10]; /* [1..9, 1..10] */
 JE_byte itemAvailMax[9]; /* [1..9] */
 
+static void replay_lighting(const RenderCommand *command)
+{
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
+	RenderTarget dst = command->target, src = command->source;
+	SDL_Rect view = { command->args[0], command->args[1], command->args[2], command->args[3] };
+	SDL_Rect viewport = { command->args[4], command->args[5], command->args[6], command->args[7] };
+	int lightx = command->args[8], lighty = command->args[9];
+	assert(dst.scale == src.scale);
+	for (int y = view.h; y; --y)
+		for (int subrow = 0; subrow < dst.scale; ++subrow)
+		{
+			int row = view.h - y;
+			Uint8 *d = render_row(dst, viewport.y + row, subrow) + viewport.x * dst.scale;
+			const Uint8 *s = render_row(src, view.y + row, subrow) + view.x * src.scale;
+			for (int x = view.w; x; --x)
+				for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
+			{
+				Uint8 original = *s;
+				int distance = abs(lightx - x) + lighty;
+				Uint8 value;
+				if (lighty > y)
+					value = (original & 240) | ((original >> 2) & 3);
+				else if (distance < y)
+					value = original;
+				else if (distance - y <= 5)
+					value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
+				else
+					value = (original & 240) | ((original & 15) >> 2);
+				*d = value;
+			}
+		}
+}
+
 void JE_starShowVGA(void)
 {
-	if (!playerEndLevel && !skipStarShowVGA)
+	bool show = !playerEndLevel && !skipStarShowVGA;
+	if (show)
 	{
 		if (smoothScroll)
 		{
 			wait_delay();
 			setDelay(frameCountMax);
 		}
-		{
-		DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 		SDL_Rect view = render_context.view, viewport = render_context.viewport;
+		display_list_present_scope(true);
 		if (starShowVGASpecialCode == 2 && processorType >= 2)
 		{
-			RenderTarget dst = render_target(VGAScreenSeg), src = render_target(game_screen);
-			assert(dst.scale == src.scale);
-			int lighty = 172 - player[0].y, lightx = 281 - player[0].x;
-			for (int y = view.h; y; --y)
-				for (int subrow = 0; subrow < dst.scale; ++subrow)
-				{
-					int row = view.h - y;
-					Uint8 *d = render_row(dst, viewport.y + row, subrow) + viewport.x * dst.scale;
-					const Uint8 *s = render_row(src, view.y + row, subrow) + view.x * src.scale;
-					for (int x = view.w; x; --x)
-						for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
-					{
-						Uint8 original = *s;
-						int distance = abs(lightx - x) + lighty;
-						Uint8 value;
-						if (lighty > y)
-							value = (original & 240) | ((original >> 2) & 3);
-						else if (distance < y)
-							value = original;
-						else if (distance - y <= 5)
-							value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
-						else
-							value = (original & 240) | ((original & 15) >> 2);
-						*d = value;
-					}
-				}
+			const int args[] = { view.x, view.y, view.w, view.h, viewport.x, viewport.y, viewport.w, viewport.h, 281 - player[0].x, 172 - player[0].y };
+			if (!display_list_record(replay_lighting, VGAScreenSeg, game_screen, args, COUNTOF(args), false))
+			{
+				RenderCommand command = { .target = render_target(VGAScreenSeg), .source = render_target(game_screen) };
+				memcpy(command.args, args, sizeof(args));
+				replay_lighting(&command);
+			}
 		}
 		else
 			for (int row = 0; row < view.h; ++row)
 				render_copy(VGAScreenSeg, viewport.x, viewport.y + row, game_screen, view.x, view.y + (starShowVGASpecialCode == 1 ? view.h - 1 - row : row), view.w, 1);
-		}
-		JE_showVGA();
+		display_list_present_scope(false);
 	}
-
+	display_list_finish_tick();
+	display_list_replay();
+	if (show) JE_showVGA();
 	quitRequested = false;
 	skipStarShowVGA = false;
 }
@@ -162,6 +178,14 @@ inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x
 		blit_sprite2_filter(surface, x, y, *enemy[i].sprite2s, index, enemy[i].filter);
 	else
 		blit_sprite2(surface, x, y, *enemy[i].sprite2s, index);
+}
+
+static void blit_enemy_visible(SDL_Surface *surface, unsigned int i, int x, int y, int sprite_offset, bool visible)
+{
+	if (!visible && !display_list_recording()) return;
+	display_list_classic_visible(visible);
+	blit_enemy(surface, i, x, y, sprite_offset);
+	display_list_classic_visible(true);
 }
 
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
@@ -202,42 +226,33 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				}
 			}
 
- 			if (enemy[i].ex + tempMapXOfs > -29 && enemy[i].ex + tempMapXOfs < 300)
+			bool classic_draw = enemy[i].ex + tempMapXOfs > -29 && enemy[i].ex + tempMapXOfs < 300;
+			if (classic_draw)
 			{
 				if (enemy[i].aniactive == 1)
 				{
 					enemy[i].enemycycle++;
-
 					if (enemy[i].enemycycle == enemy[i].animax)
 						enemy[i].aniactive = enemy[i].aniwhenfire;
 					else if (enemy[i].enemycycle > enemy[i].ani)
 						enemy[i].enemycycle = enemy[i].animin;
 				}
-
 				if (enemy[i].egr[enemy[i].enemycycle - 1] == 999)
 					goto enemy_gone;
-
-				if (enemy[i].size == 1) // 2x2 enemy
+			}
+			if ((classic_draw || (enemy[i].enemycycle > 0 && enemy[i].enemycycle <= COUNTOF(enemy[i].egr))) && enemy[i].egr[enemy[i].enemycycle - 1] != 999)
+			{
+				if (enemy[i].size == 1)
 				{
-					if (enemy[i].ey > -13)
-					{
-						blit_enemy(VGAScreen, i, -6, -7, 0);
-						blit_enemy(VGAScreen, i,  6, -7, 1);
-					}
-					if (enemy[i].ey > -26 && enemy[i].ey < 182)
-					{
-						blit_enemy(VGAScreen, i, -6,  7, 19);
-						blit_enemy(VGAScreen, i,  6,  7, 20);
-					}
+					blit_enemy_visible(VGAScreen, i, -6, -7, 0, classic_draw && enemy[i].ey > -13);
+					blit_enemy_visible(VGAScreen, i,  6, -7, 1, classic_draw && enemy[i].ey > -13);
+					blit_enemy_visible(VGAScreen, i, -6,  7, 19, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
+					blit_enemy_visible(VGAScreen, i,  6,  7, 20, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 				}
 				else
-				{
-					if (enemy[i].ey > -13)
-						blit_enemy(VGAScreen, i, 0, 0, 0);
-				}
-
-				enemy[i].filter = 0;
+					blit_enemy_visible(VGAScreen, i, 0, 0, 0, classic_draw && enemy[i].ey > -13);
 			}
+			if (classic_draw) enemy[i].filter = 0;
 
 			if (enemy[i].excc)
 			{
@@ -631,6 +646,7 @@ void JE_main(void)
 	   the loadmap function. */
 
 start_level:
+	display_list_reset();
 
 #ifdef WITH_SDL3
 	mouseSetRelative(main_window, false);
@@ -1094,6 +1110,7 @@ start_level_first:
 
 level_loop:
 	diagnostics_tick_begin();
+	display_list_begin_tick();
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_tick_begin();
 #endif
@@ -2232,6 +2249,8 @@ draw_player_shot_loop_end:
 			newkey = false;
 			if (skipStarShowVGA)
 			{
+				display_list_finish_tick();
+				display_list_replay();
 				diagnostics_tick_end();
 #ifdef OPENTYRIAN_DEV_HARNESS
 				dev_harness_tick_end();

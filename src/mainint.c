@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "mainint.h"
+#include "display_list.h"
 
 #include "backgrnd.h"
 #include "config.h"
@@ -1413,6 +1414,7 @@ JE_boolean JE_gammaCheck(void)
 
 void JE_doInGameSetup(void)
 {
+	display_list_suspend();
 #ifdef WITH_SDL3
     mouseSetRelative(main_window, false);
 #else
@@ -1558,6 +1560,7 @@ void JE_doInGameSetup(void)
 #else
 	mouseSetRelative(true);
 #endif
+	display_list_resume();
 }
 
 JE_boolean JE_inGameSetup(void)
@@ -1968,6 +1971,7 @@ JE_boolean JE_inGameSetup(void)
 
 void JE_inGameHelp(void)
 {
+	display_list_suspend();
 	SDL_Surface *temp_surface = VGAScreen;
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
@@ -2066,6 +2070,7 @@ void JE_inGameHelp(void)
 	textErase = 1;
 
 	VGAScreen = temp_surface;
+	display_list_resume();
 }
 
 void JE_highScoreCheck(void)
@@ -3467,6 +3472,7 @@ void JE_mainKeyboardInput(void)
 
 void JE_pauseGame(void)
 {
+	display_list_suspend();
 #ifdef WITH_SDL3
     mouseSetRelative(main_window, false);
 #else
@@ -3585,6 +3591,7 @@ void JE_pauseGame(void)
 #else
 	mouseSetRelative(true);
 #endif
+	display_list_resume();
 }
 
 #if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)

@@ -12,6 +12,7 @@
 #include "backgrnd.h"
 #include "digest.h"
 #include "diagnostics.h"
+#include "display_list.h"
 #include "destruct.h"
 #include "editship.h"
 #include "episodes.h"
@@ -624,6 +625,11 @@ static void fixture_companions(void)
 
 void dev_harness_raster(void)
 {
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "display-list") == 0)
+	{
+		display_list_fixture();
+		exit(EXIT_SUCCESS);
+	}
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "companions") == 0)
 		fixture_companions();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)

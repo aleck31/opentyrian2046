@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "varz.h"
+#include "display_list.h"
 
 #include "config.h"
 #include "editship.h"
@@ -1169,6 +1170,22 @@ void JE_doSP(JE_word x, JE_word y, JE_word num, JE_byte explowidth, JE_byte colo
 	}
 }
 
+static void draw_superpixel(RenderTarget target, int x, int y, Uint8 z, Uint8 color)
+{
+	Uint8 *base = render_xy(target, x, y);
+	for (int dy = 0; dy < target.scale; ++dy)
+		for (int dx = 0; dx < target.scale; ++dx)
+		{
+			Uint8 *pixel = base + dy * target.physical_pitch + dx;
+			*pixel = (((*pixel & 15) + z) >> 1) + color;
+		}
+}
+
+static void replay_superpixel(const RenderCommand *command)
+{
+	draw_superpixel(command->target, command->args[0], command->args[1], command->args[2], command->args[3]);
+}
+
 void JE_drawSP(void)
 {
 	RenderTarget target = render_target(VGAScreen);
@@ -1178,22 +1195,20 @@ void JE_drawSP(void)
 			continue;
 		superpixels[i].x += superpixels[i].delta_x;
 		superpixels[i].y += superpixels[i].delta_y;
-		if (superpixels[i].x < (unsigned)target.width && superpixels[i].y < (unsigned)target.height)
+		bool on_screen = superpixels[i].x < CLASSIC_UI_WIDTH && superpixels[i].y < CLASSIC_UI_HEIGHT;
+		if (on_screen || display_list_recording())
 		{
-			int x = superpixels[i].x, y = superpixels[i].y;
-			int offsets[] = { 0, -1, 1, -target.pitch, target.pitch };
+			int x = (int)superpixels[i].x, y = (int)superpixels[i].y;
+			const int dx[] = { 0, -1, 1, 0, 0 }, dy[] = { 0, 0, 0, -1, 1 };
 			for (int n = 0; n < 5; ++n)
-				{
-					if ((n == 1 && x == 0) || (n == 2 && x == target.width - 1) || (n == 3 && y == 0) || (n == 4 && y == target.height - 1))
-						continue;
-					Uint8 *base = render_pixel(target, y * target.pitch + x + offsets[n], 0);
-					for (int dy = 0; dy < target.scale; ++dy)
-						for (int dx = 0; dx < target.scale; ++dx)
-						{
-							Uint8 *pixel = base + dy * target.physical_pitch + dx;
-							*pixel = (((*pixel & 15) + (n ? superpixels[i].z >> 1 : superpixels[i].z)) >> 1) + superpixels[i].color;
-						}
-				}
+			{
+				bool visible = on_screen && !((n == 1 && x == 0) || (n == 2 && x == CLASSIC_UI_WIDTH - 1) || (n == 3 && y == 0) || (n == 4 && y == CLASSIC_UI_HEIGHT - 1));
+				const int args[] = { x + dx[n], y + dy[n], n ? superpixels[i].z >> 1 : superpixels[i].z, superpixels[i].color };
+				display_list_classic_visible(visible);
+				if (!display_list_record(replay_superpixel, VGAScreen, NULL, args, COUNTOF(args), false) && visible)
+					draw_superpixel(target, args[0], args[1], args[2], args[3]);
+				display_list_classic_visible(true);
+			}
 		}
 		--superpixels[i].z;
 	}

@@ -12,7 +12,10 @@ typedef struct
 	Uint8 *pixels;
 	int physical_pitch, scale, pitch, width, height;
 	SDL_Point origin;
+	Uint64 generation;
 } RenderTarget;
+
+typedef struct RenderImageLifetime RenderImageLifetime;
 
 typedef struct
 {
@@ -29,6 +32,8 @@ typedef struct
 	Uint8 *pixels, *coverage;
 	Uint8 *hd_pixels, *hd_coverage;
 	bool content_override;
+	RenderImageLifetime *lifetime;
+	Uint64 generation;
 } RenderImage;
 
 typedef enum
@@ -49,6 +54,8 @@ void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surfa
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
 void render_image_free(RenderImage *image);
+void render_image_retain(RenderImage *destination, const RenderImage *source);
+void render_image_release(RenderImage *image);
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
 
 static inline __attribute__((always_inline)) Uint8 *render_row(RenderTarget target, int y, int subrow)

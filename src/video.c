@@ -670,11 +670,8 @@ bool set_scaling_mode_by_name(const char *name)
 
 void JE_clr256(SDL_Surface *screen)
 {
-#ifdef WITH_SDL3
-    SDL_FillSurfaceRect(screen, NULL, 0);
-#else
-	SDL_FillRect(screen, NULL, 0);
-#endif
+	RenderTarget target = render_target(screen);
+	render_fill(screen, target.origin.x, target.origin.y, target.width, target.height, 0);
 }
 
 void JE_showVGA(void)
