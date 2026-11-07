@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -42,6 +43,7 @@
 
 void JE_pix(SDL_Surface *surface, int x, int y, JE_byte c)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	if (x >= 0 && y >= 0 && x < target.width && y < target.height)
 		render_put(target, y * target.pitch + x, c);
@@ -59,6 +61,7 @@ void JE_pix3(SDL_Surface *surface, int x, int y, JE_byte c)
 
 void JE_rectangle(SDL_Surface *surface, int a, int b, int c, int d, int color)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	if (a < 0 || b < 0 || c >= target.width || d >= target.height)
 		return;

@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -42,6 +43,7 @@ JE_byte     smoothie_data[9]; /* [1..9] */
 
 void JE_darkenBackground(JE_word neat)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(VGAScreen);
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
 		for (int y = 184; y; --y)
@@ -57,6 +59,7 @@ void JE_darkenBackground(JE_word neat)
 
 static void draw_tile_row(SDL_Surface *surface, int x, int y, Uint8 **map, bool blend)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	for (int row = 0; row < 28; ++row)
 		for (int tile = 0; tile < 12; ++tile)
@@ -196,6 +199,7 @@ void IRATTR draw_background_3(SDL_Surface *surface)
 
 void JE_filterScreen(JE_shortint col, JE_shortint int_)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(VGAScreen);
 	if (filterFade)
 	{
@@ -272,11 +276,13 @@ static void wave_filter(SDL_Surface *destination, SDL_Surface *source, bool lava
 
 void lava_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	wave_filter(dst, src, true);
 }
 
 void water_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	wave_filter(dst, src, false);
 }
 
@@ -295,11 +301,13 @@ static void temporal_blur(SDL_Surface *destination, SDL_Surface *source, bool ic
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	temporal_blur(dst, src, true);
 }
 
 void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	temporal_blur(dst, src, false);
 }
 
@@ -328,6 +336,7 @@ void initialize_starfield(void)
 
 void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 
 	for (int i = MAX_STARS-1; i >= 0; --i)

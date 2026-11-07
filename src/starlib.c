@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -66,6 +67,7 @@ static JE_byte pColor;
 
 void JE_starlib_main(void)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	int off;
 	JE_word i;
 	JE_integer tempZ;

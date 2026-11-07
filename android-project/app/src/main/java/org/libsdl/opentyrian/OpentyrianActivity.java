@@ -25,6 +25,27 @@ public class OpentyrianActivity extends SDLActivity
     private static final String KEY_INSTALLED_VERSION = "installed_version";
 
     @Override
+    protected String[] getArguments() {
+        if (getIntent().getBooleanExtra("profile", false)) {
+            nativeSetenv("OPENTYRIAN_PROFILE", "1");
+        }
+        if (BuildConfig.DEV_HARNESS && getIntent().hasExtra("demo")) {
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "golden", "golden_classic"};
+            for (String key : keys) {
+                String value = getIntent().getStringExtra(key);
+                if (value != null) {
+                    nativeSetenv("OPENTYRIAN_" + key.toUpperCase(java.util.Locale.ROOT), value);
+                }
+            }
+            File replay = new File(getFilesDir(), "replay-config");
+            replay.mkdirs();
+            nativeSetenv("OPENTYRIAN_CONFIG_DIR", replay.getAbsolutePath());
+            return new String[] {"--no-xmas", "--no-sound", "--no-joystick"};
+        }
+        return new String[0];
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         try {
             installDataFiles();

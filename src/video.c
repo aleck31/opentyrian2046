@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -761,7 +762,11 @@ static void scale_and_flip(SDL_Surface *src_surface)
 	dev_harness_frame(src_surface);
 #endif
 
+	{
+	DIAGNOSTIC_SCOPE(DIAG_UPLOAD);
 	nn_32(src_surface, main_window_texture);
+	}
+	DiagnosticScope present_scope = diagnostics_begin(DIAG_PRESENT);
 
 #ifdef WITH_SDL3
 	SDL_FRect dst_frect;
@@ -790,6 +795,8 @@ static void scale_and_flip(SDL_Surface *src_surface)
 #endif
 
 	SDL_RenderPresent(main_window_renderer);
+	diagnostics_end(&present_scope);
+	diagnostics_frame_end();
 
 #ifdef WITH_SDL3
     dst_rect.x = (int)dst_frect.x;

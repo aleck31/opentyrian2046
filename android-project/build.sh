@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Build the APK with an isolated JDK 17 + Android SDK 35 + NDK 27 (see README.md). Extra args replace the default Gradle tasks.
+# Build the APK with an isolated JDK 17 + Android SDK 35 + NDK 27 (see README.md). Options accompany assembleRelease unless a task is specified.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 TOOLCHAIN_ENV="${TOOLCHAIN_ENV:-$HOME/.local/share/opentyrian-toolchain/env.sh}"
 TASKS=("$@")
-[ ${#TASKS[@]} -eq 0 ] && TASKS=(assembleRelease)
+HAS_TASK=0
+for arg in "${TASKS[@]}"; do
+  [[ "$arg" == -* ]] || HAS_TASK=1
+done
+if [ "$HAS_TASK" -eq 0 ]; then TASKS=(assembleRelease "${TASKS[@]}"); fi
 
 if [ ! -f ../data/tyrian.hdt ]; then
   echo "error: ../data must hold the Tyrian 2000 data files (see README.md)" >&2

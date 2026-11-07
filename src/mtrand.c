@@ -54,6 +54,19 @@ static unsigned long x[N];      /* the array for the state vector  */
 static unsigned long *p0, *p1, *pm;
 
 #ifdef OPENTYRIAN_DEV_HARNESS
+void mt_state_digest(Digest *digest)
+{
+	for (unsigned int i = 0; i < N + 3; ++i)
+	{
+		unsigned long *cursor = i == N ? p0 : i == N + 1 ? p1 : pm;
+		unsigned long value = i < N ? x[i] : cursor ? (unsigned long)(cursor - x) : 0xffffffffUL;
+		unsigned char bytes[4];
+		for (unsigned int j = 0; j < 4; ++j)
+			bytes[j] = value >> (8 * j);
+		digest_update(digest, bytes, sizeof(bytes));
+	}
+}
+
 unsigned long long mt_state_hash(void)
 {
 	unsigned long long hash = 14695981039346656037ULL;

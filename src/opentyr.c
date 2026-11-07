@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -1203,6 +1204,8 @@ int main(int argc, char *argv[])
 	// Tyrian 2000 requires help text to be loaded before the configuration,
 	// because the default high score names are stored in help text
     JE_paramCheck(argc, (char **)argv);
+	diagnostics_enabled = getenv("OPENTYRIAN_PROFILE") && atoi(getenv("OPENTYRIAN_PROFILE"));
+	atexit(diagnostics_report);
 
 	if (!override_xmas) // arg handler may override
 		xmas = xmas_time();

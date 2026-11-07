@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -101,6 +102,8 @@ void JE_starShowVGA(void)
 			wait_delay();
 			setDelay(frameCountMax);
 		}
+		{
+		DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 		SDL_Rect view = render_context.view, viewport = render_context.viewport;
 		if (starShowVGASpecialCode == 2 && processorType >= 2)
 		{
@@ -128,6 +131,7 @@ void JE_starShowVGA(void)
 		else
 			for (int row = 0; row < view.h; ++row)
 				render_copy(VGAScreenSeg, viewport.x, viewport.y + row, game_screen, view.x, view.y + (starShowVGASpecialCode == 1 ? view.h - 1 - row : row), view.w, 1);
+		}
 		JE_showVGA();
 	}
 
@@ -660,6 +664,9 @@ start_level:
 			fade_black(10);
 
 			wait_noinput(true, true, true);
+#ifdef OPENTYRIAN_DEV_HARNESS
+			dev_harness_demo_end();
+#endif
 		}
 	}
 
@@ -1079,6 +1086,10 @@ start_level_first:
 	BKwrap3 = BKwrap3to = &megaData3.mainmap[1][0];
 
 level_loop:
+	diagnostics_tick_begin();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_tick_begin();
+#endif
 
 	//tempScreenSeg = game_screen; /* side-effect of game_screen */
 
@@ -2213,7 +2224,13 @@ draw_player_shot_loop_end:
 			JE_mainKeyboardInput();
 			newkey = false;
 			if (skipStarShowVGA)
+			{
+				diagnostics_tick_end();
+#ifdef OPENTYRIAN_DEV_HARNESS
+				dev_harness_tick_end();
+#endif
 				goto level_loop;
+			}
 		}
 
 #ifdef WITH_SDL3
@@ -2412,6 +2429,10 @@ draw_player_shot_loop_end:
 
 	/*Other Network Functions*/
 	JE_handleChat();
+	diagnostics_tick_end();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_tick_end();
+#endif
 
 	if (reallyEndLevel)
 	{

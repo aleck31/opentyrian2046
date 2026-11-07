@@ -14,9 +14,10 @@ android {
         targetSdkVersion 35
         versionCode 1
         versionName "1.0"
+        buildConfigField "boolean", "DEV_HARNESS", project.hasProperty('devHarness') ? "true" : "false"
         externalNativeBuild {
             ndkBuild {
-                arguments "APP_PLATFORM=android-28"
+                arguments "APP_PLATFORM=android-28", "DEV_HARNESS=${project.hasProperty('devHarness') ? 1 : 0}"
                 abiFilters 'armeabi-v7a', 'arm64-v8a'
             }
             // cmake {
@@ -26,6 +27,7 @@ android {
             //}
         }
     }
+    buildFeatures { buildConfig true }
     buildTypes {
         release {
             minifyEnabled false

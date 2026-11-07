@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 #include "render.h"
 
 #include <stdio.h>
@@ -39,6 +40,7 @@ RenderTarget render_target(SDL_Surface *surface)
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	const int scale = render_target(surface).scale;
 	SDL_Rect rect = { x * scale, y * scale, width * scale, height * scale };
 	SDL_FillSurfaceRect(surface, &rect, color);
@@ -46,6 +48,7 @@ void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint
 
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget dst = render_target(destination), src = render_target(source);
 	int start = 0, step = 1;
 	if (destination == source && y > sy)
@@ -113,6 +116,7 @@ static Uint8 apply_effect(Uint8 source, Uint8 destination, RenderEffect effect, 
 
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget target = render_target(surface);
 	const int source_step = 2 / target.scale;
 	for (int iy = 0; iy < image->height; iy += source_step)
@@ -153,6 +157,7 @@ static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int sour
 
 void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	RenderTarget dst = render_target(destination), old = render_target(previous), next = render_target(picture);
 	for (int y = 0; y < (kind == 'V' ? 199 : 200); ++y)
 	{

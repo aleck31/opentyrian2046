@@ -1,0 +1,136 @@
+// Canonical simulation fields use fixed-width little-endian values.
+for (unsigned int i = 0; i < COUNTOF(enemy); ++i)
+{
+	VALUE(enemy[i].ex);
+	VALUE(enemy[i].ey);
+	VALUE(enemy[i].exc);
+	VALUE(enemy[i].eyc);
+	VALUE(enemy[i].exca);
+	VALUE(enemy[i].eyca);
+	VALUE(enemy[i].excc);
+	VALUE(enemy[i].eycc);
+	VALUE(enemy[i].exccw);
+	VALUE(enemy[i].eyccw);
+	VALUE(enemy[i].armorleft);
+	for (unsigned int j = 0; j < 3; ++j)
+		VALUE(enemy[i].eshotwait[j]);
+	for (unsigned int j = 0; j < 3; ++j)
+		VALUE(enemy[i].eshotmultipos[j]);
+	VALUE(enemy[i].enemycycle);
+	VALUE(enemy[i].ani);
+	for (unsigned int j = 0; j < 20; ++j)
+		VALUE(enemy[i].egr[j]);
+	VALUE(enemy[i].size);
+	VALUE(enemy[i].linknum);
+	VALUE(enemy[i].aniactive);
+	VALUE(enemy[i].animax);
+	VALUE(enemy[i].aniwhenfire);
+	VALUE(enemy[i].exrev);
+	VALUE(enemy[i].eyrev);
+	VALUE(enemy[i].exccadd);
+	VALUE(enemy[i].eyccadd);
+	VALUE(enemy[i].exccwmax);
+	VALUE(enemy[i].eyccwmax);
+	VALUE(enemy[i].edamaged);
+	VALUE(enemy[i].enemytype);
+	VALUE(enemy[i].animin);
+	VALUE(enemy[i].edgr);
+	VALUE(enemy[i].edlevel);
+	VALUE(enemy[i].edani);
+	VALUE(enemy[i].filter);
+	VALUE(enemy[i].evalue);
+	VALUE(enemy[i].fixedmovey);
+	for (unsigned int j = 0; j < 3; ++j)
+		VALUE(enemy[i].freq[j]);
+	VALUE(enemy[i].launchwait);
+	VALUE(enemy[i].launchtype);
+	VALUE(enemy[i].launchfreq);
+	VALUE(enemy[i].xaccel);
+	VALUE(enemy[i].yaccel);
+	for (unsigned int j = 0; j < 3; ++j)
+		VALUE(enemy[i].tur[j]);
+	VALUE(enemy[i].enemydie);
+	VALUE(enemy[i].enemyground);
+	VALUE(enemy[i].explonum);
+	VALUE(enemy[i].mapoffset);
+	VALUE(enemy[i].scoreitem);
+	VALUE(enemy[i].special);
+	VALUE(enemy[i].flagnum);
+	VALUE(enemy[i].setto);
+	VALUE(enemy[i].iced);
+	VALUE(enemy[i].launchspecial);
+	VALUE(enemy[i].xminbounce);
+	VALUE(enemy[i].xmaxbounce);
+	VALUE(enemy[i].yminbounce);
+	VALUE(enemy[i].ymaxbounce);
+}
+for (unsigned int i = 0; i < COUNTOF(enemyShot); ++i)
+{
+	VALUE(enemyShot[i].sx);
+	VALUE(enemyShot[i].sy);
+	VALUE(enemyShot[i].sxm);
+	VALUE(enemyShot[i].sym);
+	VALUE(enemyShot[i].sxc);
+	VALUE(enemyShot[i].syc);
+	VALUE(enemyShot[i].tx);
+	VALUE(enemyShot[i].ty);
+	VALUE(enemyShot[i].sgr);
+	VALUE(enemyShot[i].sdmg);
+	VALUE(enemyShot[i].duration);
+	VALUE(enemyShot[i].animate);
+	VALUE(enemyShot[i].animax);
+}
+for (unsigned int i = 0; i < COUNTOF(explosions); ++i)
+{
+	VALUE(explosions[i].ttl);
+	VALUE(explosions[i].x);
+	VALUE(explosions[i].y);
+	VALUE(explosions[i].sprite);
+	VALUE(explosions[i].followPlayer);
+	VALUE(explosions[i].fixedPosition);
+	VALUE(explosions[i].deltaY);
+}
+for (unsigned int i = 0; i < COUNTOF(rep_explosions); ++i)
+{
+	VALUE(rep_explosions[i].delay);
+	VALUE(rep_explosions[i].ttl);
+	VALUE(rep_explosions[i].x);
+	VALUE(rep_explosions[i].y);
+	VALUE(rep_explosions[i].big);
+}
+for (unsigned int i = 0; i < COUNTOF(superpixels); ++i)
+{
+	VALUE(superpixels[i].x);
+	VALUE(superpixels[i].y);
+	VALUE(superpixels[i].z);
+	VALUE(superpixels[i].delta_x);
+	VALUE(superpixels[i].delta_y);
+	VALUE(superpixels[i].color);
+}
+for (unsigned int i = 0; i < COUNTOF(playerShotData); ++i)
+{
+	VALUE(playerShotData[i].shotX);
+	VALUE(playerShotData[i].shotY);
+	VALUE(playerShotData[i].shotXM);
+	VALUE(playerShotData[i].shotYM);
+	VALUE(playerShotData[i].shotXC);
+	VALUE(playerShotData[i].shotYC);
+	VALUE(playerShotData[i].shotComplicated);
+	VALUE(playerShotData[i].shotDevX);
+	VALUE(playerShotData[i].shotDirX);
+	VALUE(playerShotData[i].shotDevY);
+	VALUE(playerShotData[i].shotDirY);
+	VALUE(playerShotData[i].shotCirSizeX);
+	VALUE(playerShotData[i].shotCirSizeY);
+	VALUE(playerShotData[i].shotTrail);
+	VALUE(playerShotData[i].shotGr);
+	VALUE(playerShotData[i].shotAni);
+	VALUE(playerShotData[i].shotAniMax);
+	VALUE(playerShotData[i].shotDmg);
+	VALUE(playerShotData[i].shotBlastFilter);
+	VALUE(playerShotData[i].chainReaction);
+	VALUE(playerShotData[i].playerNumber);
+	VALUE(playerShotData[i].aimAtEnemy);
+	VALUE(playerShotData[i].aimDelay);
+	VALUE(playerShotData[i].aimDelayMax);
+}

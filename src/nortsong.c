@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -90,6 +91,7 @@ Uint32 getDelayTicks2(void)  // FKA NortSong.frameCount2
 
 void wait_delay(void)
 {
+	DIAGNOSTIC_SCOPE(DIAG_WAIT);
 	if (PACE_SKIP_WAIT(target))
 		return;
 

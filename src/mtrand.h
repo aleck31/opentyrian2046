@@ -27,7 +27,9 @@ float mt_rand_1(void);
 float mt_rand_lt1(void);
 
 #ifdef OPENTYRIAN_DEV_HARNESS
+#include "digest.h"
 unsigned long long mt_state_hash(void);
+void mt_state_digest(Digest *digest);
 #endif
 
 #endif /* MTRAND_H */

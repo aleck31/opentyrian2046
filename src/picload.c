@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -31,6 +32,7 @@
 
 void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	PCXnumber--;
 	FILE *f = dir_fopen_die(data_dir(), "tyrian.pic", "rb");
 

@@ -10,7 +10,7 @@
 
 // Development harness for deterministic demo replays and frame dumps; compiled only with OPENTYRIAN_DEV_HARNESS.
 // Environment: OPENTYRIAN_SEED=n, OPENTYRIAN_DEMO=1..5, OPENTYRIAN_FAST=1 (virtual clock),
-// OPENTYRIAN_DUMP=file (OTYRFRM1 indices/palette/state records), OPENTYRIAN_FRAMES=n, OPENTYRIAN_CONFIG_DIR=directory.
+// OPENTYRIAN_DUMP=file (OTYRFRM2 indices/palette/state records), OPENTYRIAN_FRAMES=n, OPENTYRIAN_CONFIG_DIR=directory.
 #ifdef OPENTYRIAN_DEV_HARNESS
 
 #include "opentyr.h"
@@ -19,9 +19,12 @@
 
 void dev_harness_init(void);
 bool dev_harness_start_demo(void);
+void dev_harness_demo_end(void);
 bool dev_harness_fast(void);
 Uint32 dev_harness_ticks(void);
 void dev_harness_advance_to(Uint32 ticks);
+void dev_harness_tick_begin(void);
+void dev_harness_tick_end(void);
 void dev_harness_frame(const SDL_Surface *surface);
 void dev_harness_raster(void);
 

@@ -1,3 +1,4 @@
+#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -151,6 +152,7 @@ int JE_renderFrame(unsigned int framenumber)
 
 void JE_playAnim(const char *animfile, JE_byte startingframe, JE_byte speed)
 {
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	unsigned int i;
 	int pageNum;
 

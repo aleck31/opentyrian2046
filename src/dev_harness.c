@@ -10,6 +10,8 @@
 #ifdef OPENTYRIAN_DEV_HARNESS
 
 #include "backgrnd.h"
+#include "digest.h"
+#include "diagnostics.h"
 #include "destruct.h"
 #include "episodes.h"
 #include "game_menu.h"
@@ -45,7 +47,10 @@
 
 static bool fast = false;
 static int demo = 0;
-static FILE *dump = NULL;
+static bool selected_demo;
+static FILE *dump = NULL, *golden = NULL;
+static Uint64 tick_number;
+static bool in_tick, exit_pending, golden_classic = true;
 static long frames_left = -1;
 static Uint32 virtual_ticks = 0;
 static Uint64 frame_number = 0;
@@ -142,6 +147,14 @@ void dev_harness_init(void)
 			exit(EXIT_FAILURE);
 		}
 	}
+	if ((v = getenv("OPENTYRIAN_GOLDEN")) != NULL)
+	{
+		golden = fopen(v, "wb");
+		if (!golden)
+			exit(EXIT_FAILURE);
+	}
+	if ((v = getenv("OPENTYRIAN_GOLDEN_CLASSIC")) != NULL)
+		golden_classic = atoi(v) != 0;
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -151,8 +164,19 @@ bool dev_harness_start_demo(void)
 		return false;
 
 	demo_num = demo - 1;  // load_next_demo() increments before loading
+	selected_demo = true;
 	demo = 0;
 	return true;
+}
+
+void dev_harness_demo_end(void)
+{
+	if (!selected_demo || frames_left != 0)
+		return;
+	if (golden)
+		fprintf(golden, "E %llu %llu demo-end\n", (unsigned long long)frame_number, (unsigned long long)tick_number);
+	printf("dev harness: demo-end frames=%llu ticks=%llu\n", (unsigned long long)frame_number, (unsigned long long)tick_number);
+	exit(EXIT_SUCCESS);
 }
 
 bool dev_harness_fast(void)
@@ -171,8 +195,89 @@ void dev_harness_advance_to(Uint32 ticks)
 		virtual_ticks = ticks;
 }
 
+static void digest_value(Digest *digest, Uint64 value)
+{
+	unsigned char bytes[8];
+	for (unsigned int i = 0; i < 8; ++i)
+		bytes[i] = value >> (8 * i);
+	digest_update(digest, bytes, sizeof(bytes));
+}
+
+static void tick_state(unsigned char *state, unsigned char *rng)
+{
+	Digest digest;
+	digest_init(&digest, 160);
+#define VALUE(v) digest_value(&digest, (Uint64)(v))
+	VALUE(frame_state());
+	VALUE(backPos); VALUE(backPos2); VALUE(backPos3);
+	VALUE(backMove); VALUE(backMove2); VALUE(backMove3);
+	VALUE(mapY); VALUE(mapY2); VALUE(mapY3);
+	VALUE(mapXPos); VALUE(mapX2Pos); VALUE(mapX3Pos);
+	VALUE(mapYPos - &megaData1.mainmap[0][0]);
+	VALUE(mapY2Pos - &megaData2.mainmap[0][0]);
+	VALUE(mapY3Pos - &megaData3.mainmap[0][0]);
+	VALUE(endLevel); VALUE(reallyEndLevel); VALUE(levelEnd); VALUE(stopBackgrounds);
+	VALUE(stopBackgroundNum); VALUE(enemyOnScreen); VALUE(enemyKilled); VALUE(totalEnemy);
+	VALUE(chargeWait); VALUE(chargeLevel); VALUE(flareDuration); VALUE(astralDuration);
+	VALUE(zinglonDuration); VALUE(specialWait); VALUE(nextSpecialWait); VALUE(last_superpixel);
+	Uint32 angle;
+	memcpy(&angle, &optionSatelliteRotate, sizeof(angle));
+	VALUE(angle);
+	for (unsigned int i = 0; i < COUNTOF(player); ++i)
+	{
+		Player *p = &player[i];
+		VALUE(p->shield_max); VALUE(p->initial_armor); VALUE(p->weapon_mode); VALUE(p->superbombs);
+		VALUE(p->purple_balls_needed); VALUE(p->x_friction_ticks); VALUE(p->y_friction_ticks);
+		VALUE(p->delta_x_shot_move); VALUE(p->delta_y_shot_move);
+		VALUE(p->last_x_shot_move); VALUE(p->last_y_shot_move);
+		VALUE(*p->lives);
+		for (unsigned int j = 0; j < 20; ++j) { VALUE(p->old_x[j]); VALUE(p->old_y[j]); }
+		for (unsigned int j = 0; j < 2; ++j)
+		{
+			VALUE(p->sidekick[j].ammo_refill_ticks); VALUE(p->sidekick[j].animation_frame);
+			VALUE(p->sidekick[j].charge_ticks); VALUE(p->sidekick[j].animation_enabled);
+		}
+	}
+#include "dev_state.inc"
+#undef VALUE
+	digest_final(&digest, state);
+	digest_init(&digest, 160);
+	mt_state_digest(&digest);
+	digest_final(&digest, rng);
+}
+
+void dev_harness_tick_begin(void)
+{
+	in_tick = true;
+}
+
+void dev_harness_tick_end(void)
+{
+	unsigned char state[20], rng[20];
+	tick_state(state, rng);
+	if (dump)
+	{
+		Uint64 ordinal = DUMP_LE64(tick_number);
+		fputc('T', dump);
+		fwrite(&ordinal, sizeof(ordinal), 1, dump);
+		fwrite(state, sizeof(state), 1, dump);
+		fwrite(rng, sizeof(rng), 1, dump);
+	}
+	if (golden)
+	{
+		char a[41], b[41];
+		digest_hex(state, 20, a); digest_hex(rng, 20, b);
+		fprintf(golden, "T %llu %s %s\n", (unsigned long long)tick_number, a, b);
+	}
+	++tick_number;
+	in_tick = false;
+	if (exit_pending)
+		exit(EXIT_SUCCESS);
+}
+
 void dev_harness_frame(const SDL_Surface *surface)
 {
+	DIAGNOSTIC_SCOPE(DIAG_WAIT);
 	if (fixture_surface)
 		surface = fixture_surface;
 	if (dump != NULL)
@@ -183,22 +288,53 @@ void dev_harness_frame(const SDL_Surface *surface)
 				DUMP_LE32(surface->w), DUMP_LE32(surface->h),
 				DUMP_LE32(main_window_tex_format->format), 0
 			};
-			fwrite("OTYRFRM1", 1, 8, dump);
+			fwrite("OTYRFRM2", 1, 8, dump);
 			fwrite(header, sizeof(header), 1, dump);
 		}
+		fputc('F', dump);
 		const Uint64 metadata[] = { DUMP_LE64(frame_number), DUMP_LE64(frame_state()) };
 		fwrite(metadata, sizeof(metadata), 1, dump);
 		for (int y = 0; y < surface->h; ++y)
 			fwrite((const Uint8 *)surface->pixels + y * surface->pitch, 1, surface->w, dump);
 		fwrite(rgb_palette, sizeof(rgb_palette[0]), 256, dump);
 	}
+	if (golden)
+	{
+		int scale = golden_classic ? render_target((SDL_Surface *)surface).scale : 1;
+		if (!frame_number)
+			fprintf(golden, "OTYRGLD2 %d %d %u\n", surface->w / scale, surface->h / scale, main_window_tex_format->format);
+		Digest digest;
+		digest_init(&digest, 160);
+		Uint8 row[surface->w / scale];
+		for (int y = 0; y < surface->h; y += scale)
+		{
+			for (int x = 0; x < surface->w; x += scale)
+			{
+				const Uint8 *pixel = (const Uint8 *)surface->pixels + y * surface->pitch + x;
+				if (golden_classic)
+					for (int dy = 0; dy < scale; ++dy)
+						for (int dx = 0; dx < scale; ++dx)
+							if (pixel[dy * surface->pitch + dx] != *pixel)
+							{
+								fprintf(stderr, "Non-uniform classic block at frame %llu (%d,%d)\n", (unsigned long long)frame_number, x, y);
+								exit(EXIT_FAILURE);
+							}
+				row[x / scale] = *pixel;
+			}
+			digest_update(&digest, row, sizeof(row));
+		}
+		digest_update(&digest, rgb_palette, sizeof(rgb_palette));
+		unsigned char bytes[20]; char text[41];
+		digest_final(&digest, bytes); digest_hex(bytes, 20, text);
+		fprintf(golden, "F %llu %s %016llx\n", (unsigned long long)frame_number, text, (unsigned long long)frame_state());
+	}
 	frame_number++;
 
 	if (frames_left > 0 && --frames_left == 0)
 	{
-		if (dump != NULL)
-			fclose(dump);
-		exit(EXIT_SUCCESS);
+		exit_pending = true;
+		if (!in_tick)
+			exit(EXIT_SUCCESS);
 	}
 }
 
