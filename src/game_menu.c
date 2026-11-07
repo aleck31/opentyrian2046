@@ -219,7 +219,7 @@ void JE_itemScreen(void)
 		}
 	}
 
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+	render_copy_all(VGAScreen2, VGAScreen);
 
 	keyboardUsed = false;
 	firstMenu9 = false;
@@ -271,7 +271,7 @@ void JE_itemScreen(void)
 		/* SYN: note reindexing... "firstMenu9" refers to Menu 8 here :( */
 		if (curMenu != MENU_DATA_CUBE_SUB || firstMenu9)
 		{
-			memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
+			render_copy_all(VGAScreen, VGAScreen2);
 		}
 
 		if (curMenu == MENU_UPGRADES &&
@@ -1344,7 +1344,7 @@ void JE_itemScreen(void)
 						break;
 					}
 
-					memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+					render_copy_all(VGAScreen2, VGAScreen);
 
 					curPal = newPal;
 					memcpy(colors, palettes[newPal-1], sizeof(colors));
@@ -2228,47 +2228,21 @@ void JE_drawPlanet(JE_byte planetNum)
 
 void JE_scaleBitmap(SDL_Surface *dst_bitmap, const SDL_Surface *src_bitmap,  int x1, int y1, int x2, int y2)
 {
-	/* This function scales one screen and writes the result to another.
-	 *  The only code that calls it is the code run when you select 'ship
-	 * specs' from the main menu.
-	 *
-	 * Originally this used fixed point math.  I haven't seen that in ages :).
-	 * But we're well past the point of needing that.*/
-
-	assert(src_bitmap != NULL && dst_bitmap != NULL);
-	assert(x1 >= 0 && y1 >= 0 && x2 < src_bitmap->pitch && y2 < src_bitmap->h);
-
-	int w = x2 - x1 + 1,
-	    h = y2 - y1 + 1;
-	float base_skip_w = src_bitmap->pitch / (float)w,
-	      base_skip_h = src_bitmap->h / (float)h;
-	float cumulative_skip_w, cumulative_skip_h;
-
-	//Okay, it's time to loop through and add bits of A to a rectangle in B
-	Uint8 *dst = dst_bitmap->pixels;  /* 8-bit specific */
-	const Uint8 *src, *src_w;  /* 8-bit specific */
-
-	dst += y1 * dst_bitmap->pitch + x1;
-	cumulative_skip_h = 0;
-
-	for (int i = 0; i < h; i++)
+	RenderTarget dst = render_target(dst_bitmap), src = render_target((SDL_Surface *)src_bitmap);
+	int width = x2 - x1 + 1, height = y2 - y1 + 1;
+	float skip_x = src.pitch / (float)width, skip_y = src.height / (float)height;
+	float source_y = 0;
+	for (int y = 0; y < height; ++y)
 	{
-		//this sets src to the beginning of our desired line
-		src = src_w = (Uint8 *)(src_bitmap->pixels) + (src_bitmap->w * ((unsigned int)cumulative_skip_h));
-		cumulative_skip_h += base_skip_h;
-		cumulative_skip_w = 0;
-
-		for (int j = 0; j < w; j++)
+		float source_x = 0;
+		int sy = (unsigned int)source_y;
+		source_y += skip_y;
+		for (int x = 0; x < width; ++x)
 		{
-			//copy and move pointers
-			*dst = *src;
-			dst++;
-
-			cumulative_skip_w += base_skip_w;
-			src = src_w + ((unsigned int)cumulative_skip_w); //value is floored
+			for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+				*render_pixel(dst, (y1 + y) * dst.pitch + x1 + x, plane) = *render_pixel(src, sy * src.pitch + (unsigned int)source_x, plane);
+			source_x += skip_x;
 		}
-
-		dst += dst_bitmap->pitch - w;
 	}
 }
 
@@ -3153,7 +3127,6 @@ void JE_drawShipSpecs(SDL_Surface * screen, SDL_Surface * temp_screen)
 	 * but it'll be okay (and the alternative is malloc/a large stack) */
 
 	int temp_x = 0, temp_y = 0, temp_index;
-	Uint8 *src, *dst;
 
 	//first, draw the text and other assorted flavoring.
 	JE_clr256(screen);
@@ -3216,40 +3189,20 @@ void JE_drawShipSpecs(SDL_Surface * screen, SDL_Surface * temp_screen)
 	JE_clr256(temp_screen);
 	blit_sprite(temp_screen, temp_x, temp_y, OPTION_SHAPES, temp_index - 1);  // ship illustration
 
-	/* But wait!  Our ship is fully colored, not green!
-	 * With a little work we could get the sprite dimensions and greenify
-	 * the area it resides in.  For now, let's just greenify the (almost
-	 * entirely) black screen.
-
-	 * We can't work in place.  In fact we'll need to overlay the result
-	 * To avoid our temp screen dependence this has been rewritten to
-	 * only write one line at a time.*/
-	dst = screen->pixels;
-	src = temp_screen->pixels;
-	for (int y = 0; y < screen->h; y++)
-	{
-		for (int x = 0; x < screen->pitch; x++)
-		{
-			int avg = 0;
-			if (y > 0)
-				avg += *(src - screen->pitch) & 0x0f;
-			if (y < screen->h - 1)
-				avg += *(src + screen->pitch) & 0x0f;
-			if (x > 0)
-				avg += *(src - 1) & 0x0f;
-			if (x < screen->pitch - 1)
-				avg += *(src + 1) & 0x0f;
-			avg /= 4;
-
-			if ((*src & 0x0f) > avg)
-				*dst = (*src & 0x0f) | 0xc0;
-			//else
-			//	*dst = 0;
-
-			src++;
-			dst++;
-		}
-	}
+	RenderTarget dst = render_target(screen), src = render_target(temp_screen);
+	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+		for (int y = 0; y < dst.height; ++y)
+			for (int x = 0; x < dst.width; ++x)
+			{
+				int offset = y * src.pitch + x, average = 0;
+				if (y > 0) average += *render_pixel(src, offset - src.pitch, plane) & 15;
+				if (y < dst.height - 1) average += *render_pixel(src, offset + src.pitch, plane) & 15;
+				if (x > 0) average += *render_pixel(src, offset - 1, plane) & 15;
+				if (x < dst.width - 1) average += *render_pixel(src, offset + 1, plane) & 15;
+				Uint8 value = *render_pixel(src, offset, plane) & 15;
+				if (value > average / 4)
+					*render_pixel(dst, y * dst.pitch + x, plane) = value | 192;
+			}
 }
 
 void JE_weaponSimUpdate(void)

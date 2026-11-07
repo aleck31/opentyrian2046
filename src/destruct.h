@@ -22,5 +22,8 @@
 #include "opentyr.h"
 
 void JE_destructGame(void);
+#ifdef OPENTYRIAN_DEV_HARNESS
+void dev_harness_destruct(void);
+#endif
 
 #endif /* DESTRUCT_H */

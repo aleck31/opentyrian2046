@@ -36,60 +36,37 @@ JE_word mouseX, mouseY, mouseButton;
 JE_word mouseXB, mouseYB;
 
 static JE_word mouseGrabX, mouseGrabY;
-static JE_byte mouseGrabShape[24 * 28];
+static JE_byte mouseGrabShape[24 * 28 * 4];
+
+static void cursor_backup(JE_word x, JE_word y, JE_byte *shape, bool restore)
+{
+	RenderTarget target = render_target(VGAScreen);
+	for (int row = 0; row < 28; ++row)
+		for (int col = 0; col < 24; ++col)
+		{
+			int offset = (y + row) * target.pitch + x + col;
+			if (offset >= target.pitch * target.height)
+				return;
+			for (int plane = 0; plane < target.scale * target.scale; ++plane)
+			{
+				Uint8 *pixel = render_pixel(target, offset, plane);
+				int index = (row * 24 + col) * 4 + plane;
+				if (restore)
+					*pixel = shape[index];
+				else
+					shape[index] = *pixel;
+			}
+		}
+}
 
 static void JE_drawShapeTypeOne(JE_word x, JE_word y, JE_byte *shape)
 {
-	JE_word xloop = 0, yloop = 0;
-	JE_byte *p = shape; /* shape pointer */
-	Uint8 *s;   /* screen pointer, 8-bit specific */
-	Uint8 *s_limit; /* buffer boundary */
-
-	s = (Uint8 *)VGAScreen->pixels;
-	s += y * VGAScreen->pitch + x;
-
-	s_limit = (Uint8 *)VGAScreen->pixels;
-	s_limit += VGAScreen->h * VGAScreen->pitch;
-
-	for (yloop = 0; yloop < 28; yloop++)
-	{
-		for (xloop = 0; xloop < 24; xloop++)
-		{
-			if (s >= s_limit)
-				return;
-			*s = *p;
-			s++; p++;
-		}
-		s -= 24;
-		s += VGAScreen->pitch;
-	}
+	cursor_backup(x, y, shape, true);
 }
 
 static void JE_grabShapeTypeOne(JE_word x, JE_word y, JE_byte *shape)
 {
-	JE_word xloop = 0, yloop = 0;
-	JE_byte *p = shape; /* shape pointer */
-	Uint8 *s;   /* screen pointer, 8-bit specific */
-	Uint8 *s_limit; /* buffer boundary */
-
-	s = (Uint8 *)VGAScreen->pixels;
-	s += y * VGAScreen->pitch + x;
-
-	s_limit = (Uint8 *)VGAScreen->pixels;
-	s_limit += VGAScreen->h * VGAScreen->pitch;
-
-	for (yloop = 0; yloop < 28; yloop++)
-	{
-		for (xloop = 0; xloop < 24; xloop++)
-		{
-			if (s >= s_limit)
-				return;
-			*p = *s;
-			s++; p++;
-		}
-		s -= 24;
-		s += VGAScreen->pitch;
-	}
+	cursor_backup(x, y, shape, false);
 }
 
 typedef struct
@@ -122,8 +99,8 @@ void JE_mouseStart(void)
 
 		const MousePointerSpriteInfo *spriteInfo = &mousePointerSprites[mouseCursor];
 
-		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), 320 - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
-		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), 200 - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
+		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), render_context.ui_width - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
+		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), render_context.ui_height - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
 
 		JE_grabShapeTypeOne(mouseGrabX, mouseGrabY, mouseGrabShape);
 
@@ -145,8 +122,8 @@ void JE_mouseStartFilter(Uint8 filter)
 
 		const MousePointerSpriteInfo *spriteInfo = &mousePointerSprites[mouseCursor];
 
-		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), 320 - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
-		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), 200 - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
+		mouseGrabX = MIN(MAX(spriteInfo->fx, mouse_x), render_context.ui_width - (spriteInfo->w - spriteInfo->fx)) - spriteInfo->fx;
+		mouseGrabY = MIN(MAX(spriteInfo->fy, mouse_y), render_context.ui_height - (spriteInfo->h - spriteInfo->fy)) - spriteInfo->fy;
 
 		JE_grabShapeTypeOne(mouseGrabX, mouseGrabY, mouseGrabShape);
 

@@ -56,6 +56,7 @@ typedef struct anim_LargePageHeader_s
 
 /*** Globals ***/
 EXTATTR Uint8 CurrentPageBuffer[65536];
+static Uint8 animation_pixels[320 * 200];
 EXTATTR anim_LargePageHeader_t PageHeader[256];
 EXTATTR Uint16 CurrentPageRecordSizes[256];
 
@@ -308,12 +309,12 @@ int JE_playRunSkipDump(Uint8 *incomingBuffer, unsigned int IncomingBufferLength)
 	#define ANI_STOP       0x0000
 
 	SZ_Init(pBuffer_IN,  incomingBuffer,    IncomingBufferLength);
-	SZ_Init(pBuffer_OUT, VGAScreen->pixels, VGAScreen->h * VGAScreen->pitch);
-
-	/* 320x200 is the only supported format.
-	 * Assert is here as a hint should our screen size ever changes.
-	 * As for how to decompress to the wrong screen size... */
-	assert(VGAScreen->h * VGAScreen->pitch == 320 * 200);
+	int result = 0;
+	RenderTarget target = render_target(VGAScreen);
+	for (int y = 0; y < 200; ++y)
+		for (int x = 0; x < 320; ++x)
+			animation_pixels[y * 320 + x] = *render_pixel(target, y * target.pitch + x, 0);
+	SZ_Init(pBuffer_OUT, animation_pixels, sizeof(animation_pixels));
 
 	while (true)
 	{
@@ -329,7 +330,10 @@ int JE_playRunSkipDump(Uint8 *incomingBuffer, unsigned int IncomingBufferLength)
 		 * leaving ANYWAY.  The contents of our buffers doesn't matter.
 		 */
 		if (SZ_Error(pBuffer_IN) || SZ_Error(pBuffer_OUT))
-			return -1;
+		{
+			result = -1;
+			break;
+		}
 
 		/* Divide into 'short' and 'long' */
 		if (opcode == ANI_LONG_OP) /* long ops */
@@ -394,6 +398,8 @@ int JE_playRunSkipDump(Uint8 *incomingBuffer, unsigned int IncomingBufferLength)
 		} /* End of short ops */
 	}
 
-	/* And that's that */
-	return 0;
+	for (int y = 0; y < 200; ++y)
+		for (int x = 0; x < 320; ++x)
+			render_put(target, y * target.pitch + x, animation_pixels[y * 320 + x]);
+	return result;
 }

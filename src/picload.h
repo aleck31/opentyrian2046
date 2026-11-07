@@ -32,5 +32,6 @@
 #endif
 
 void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal);
+void JE_transitionPic(SDL_Surface *screen, SDL_Surface *previous, JE_byte number, char kind);
 
 #endif /* PICLOAD_H */

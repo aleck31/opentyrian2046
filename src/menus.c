@@ -80,7 +80,7 @@ bool gameplaySelect(void)
 		}
 
 		// Restore background and header.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw menu items.
 		for (size_t i = 0; i < menuItemsCount; ++i)
@@ -288,7 +288,7 @@ bool episodeSelect(void)
 		}
 
 		// Restore background and header.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw menu items.
 		for (size_t i = 0; i < menuItemsCount; ++i)
@@ -480,7 +480,7 @@ bool difficultySelect(void)
 		}
 
 		// Restore background and header.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw menu items.
 		for (size_t i = 0; i < menuItemsVisibleCount; ++i)
@@ -730,7 +730,7 @@ bool timedBattleSelect(void)
 		}
 
 		// Restore background and header.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw menu items.
 		for (size_t i = 0; i < menuItemsCount; ++i)

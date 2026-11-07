@@ -11,7 +11,7 @@ typedef struct
 	SDL_Rect view;
 	SDL_Rect viewport;
 	int scale;
-	SDL_Surface *display, *game, *scratch, *presentation;
+	SDL_Surface *display, *game, *scratch;
 } RenderContext;
 
 typedef struct
@@ -36,9 +36,10 @@ extern RenderContext render_context;
 
 SDL_Surface *render_create_surface(int width, int height);
 SDL_Surface *render_create_target(int width, int height, int scale);
-void render_expand(SDL_Surface *destination, const SDL_Surface *source);
 RenderTarget render_target(SDL_Surface *surface);
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color);
+void render_copy_all(SDL_Surface *destination, SDL_Surface *source);
+void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount);
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
 void render_image_free(RenderImage *image);
@@ -51,8 +52,10 @@ static inline Uint8 *render_pixel(RenderTarget target, int offset, int plane)
 
 static inline void render_put(RenderTarget target, int offset, Uint8 color)
 {
-	for (int plane = 0; plane < target.scale * target.scale; ++plane)
-		*render_pixel(target, offset, plane) = color;
+	Uint8 *pixel = render_pixel(target, offset, 0);
+	for (int y = 0; y < target.scale; ++y)
+		for (int x = 0; x < target.scale; ++x)
+			pixel[y * target.surface->pitch + x] = color;
 }
 
 #endif

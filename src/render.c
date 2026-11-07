@@ -24,22 +24,6 @@ SDL_Surface *render_create_surface(int width, int height)
 	return surface;
 }
 
-void render_expand(SDL_Surface *destination, const SDL_Surface *source)
-{
-	const int scale = destination->w / source->w;
-	if (destination->w != source->w * scale || destination->h != source->h * scale || scale < 1)
-		abort();
-	for (int y = 0; y < source->h; ++y)
-	{
-		const Uint8 *src = (const Uint8 *)source->pixels + y * source->pitch;
-		Uint8 *dst = (Uint8 *)destination->pixels + y * scale * destination->pitch;
-		for (int x = 0; x < source->w; ++x)
-			memset(dst + x * scale, src[x], scale);
-		for (int row = 1; row < scale; ++row)
-			memcpy(dst + row * destination->pitch, dst, destination->w);
-	}
-}
-
 SDL_Surface *render_create_target(int width, int height, int scale)
 {
 	SDL_Surface *surface = render_create_surface(width * scale, height * scale);
@@ -148,4 +132,49 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 			Uint8 *destination = render_pixel(target, offset, plane);
 			*destination = apply_effect(image->pixels[src], *destination, effect, hue, value);
 		}
+}
+
+void render_copy_all(SDL_Surface *destination, SDL_Surface *source)
+{
+	RenderTarget target = render_target(destination);
+	render_copy(destination, 0, 0, source, 0, 0, target.width, target.height);
+}
+
+static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int source, int count)
+{
+	for (int i = 0; i < count; ++i)
+	{
+		if (offset + i >= dst.pitch * dst.height)
+			break;
+		for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+			*render_pixel(dst, offset + i, plane) = *render_pixel(src, source + i, plane);
+	}
+}
+
+void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount)
+{
+	RenderTarget dst = render_target(destination), old = render_target(previous), next = render_target(picture);
+	for (int y = 0; y < (kind == 'V' ? 199 : 200); ++y)
+	{
+		if (kind == 'U')
+		{
+			if (y <= amount)
+				render_copy(destination, 0, y, picture, 0, 199 - amount + y, 320, 1);
+			else
+				render_copy(destination, 0, y, previous, 0, y - amount - 1, 320, 1);
+		}
+		else if (kind == 'V')
+		{
+			if (y <= 199 - amount)
+				render_copy(destination, 0, y, previous, 0, y, 320, 1);
+			else
+				render_copy(destination, 0, y, picture, 0, y - (200 - amount), 320, 1);
+		}
+		else
+		{
+			// The classic right wipe retains its gap column and horizontal row carry.
+			copy_linear(dst, y * dst.pitch, old, y * old.pitch + amount, 319 - amount);
+			copy_linear(dst, y * dst.pitch + 320 - amount, next, y * next.pitch, amount + 1);
+		}
+	}
 }

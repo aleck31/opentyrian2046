@@ -128,10 +128,6 @@ void SZ_Seek(sizebuf_t * sz, long count, int mode)
 		sz->error = false;
 }
 
-/* The code below makes use of pointer casts, similar to what is in efread.
- * It's not the ONLY way to write ints to a stream, but it's probably the
- * cleanest of the lot.  Better to have it here than littered all over the code.
- */
 unsigned int MSG_ReadByte(sizebuf_t * sz)
 {
 	unsigned int ret;
@@ -158,11 +154,7 @@ unsigned int MSG_ReadWord(sizebuf_t * sz)
 		return 0;
 	}
 
-#ifdef WITH_SDL3
-    ret = SDL_Swap16LE(*((Uint16 *)(sz->data + sz->bufferPos)));
-#else
-	ret = SDL_SwapLE16(*((Uint16 *)(sz->data + sz->bufferPos)));
-#endif
+	ret = sz->data[sz->bufferPos] | ((unsigned int)sz->data[sz->bufferPos + 1] << 8);
 
 	sz->bufferPos += 2;
 

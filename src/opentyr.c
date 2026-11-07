@@ -310,7 +310,7 @@ void setupMenu(void)
 		}
 
 		// Restore background.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		const Menu *menu = &menus[currentMenu];
 

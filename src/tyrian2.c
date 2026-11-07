@@ -620,7 +620,6 @@ void JE_main(void)
 	   the loadmap function. */
 
 start_level:
-	video_use_native(false);
 
 #ifdef WITH_SDL3
 	mouseSetRelative(main_window, false);
@@ -1078,8 +1077,6 @@ start_level_first:
 	BKwrap1 = BKwrap1to = &megaData1.mainmap[1][0];
 	BKwrap2 = BKwrap2to = &megaData2.mainmap[1][0];
 	BKwrap3 = BKwrap3to = &megaData3.mainmap[1][0];
-
-	video_use_native(true);
 
 level_loop:
 
@@ -2439,8 +2436,6 @@ void JE_loadMap(void)
 
 	char buffer[256];
 	int i;
-	Uint8 pic_buffer[320*200]; /* screen buffer, 8-bit specific */
-	Uint8 *vga, *pic, *vga2; /* screen pointer, 8-bit specific */
 
 	lastCubeMax = cubeMax;
 
@@ -2794,152 +2789,10 @@ new_game:
 						break;
 
 					case 'U':
-						if (!constantPlay)
-						{
-							memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
-
-							JE_word tempX = atoi(s + 3);
-							JE_loadPic(VGAScreen, tempX, false);
-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
-
-							service_SDL_events(true);
-
-							for (int z = 0; z <= 199; z++)
-							{
-								if (!newkey)
-								{
-									vga = VGAScreen->pixels;
-									vga2 = VGAScreen2->pixels;
-									pic = pic_buffer + (199 - z) * 320;
-
-									setDelay(1);
-
-									for (y = 0; y <= 199; y++)
-									{
-										if (y <= z)
-										{
-											memcpy(vga, pic, 320);
-											pic += 320;
-										}
-										else
-										{
-											memcpy(vga, vga2, VGAScreen->pitch);
-											vga2 += VGAScreen->pitch;
-										}
-										vga += VGAScreen->pitch;
-									}
-
-									JE_showVGA();
-
-									if (isNetworkGame)
-									{
-										/* TODO: NETWORK */
-									}
-
-									service_wait_delay();
-								}
-							}
-
-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
-						}
-						break;
-
 					case 'V':
-						if (!constantPlay)
-						{
-							/* TODO: NETWORK */
-							memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
-
-							JE_word tempX = atoi(s + 3);
-							JE_loadPic(VGAScreen, tempX, false);
-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
-
-							service_SDL_events(true);
-							for (int z = 0; z <= 199; z++)
-							{
-								if (!newkey)
-								{
-									vga = VGAScreen->pixels;
-									vga2 = VGAScreen2->pixels;
-									pic = pic_buffer;
-
-									setDelay(1);
-
-									for (y = 0; y < 199; y++)
-									{
-										if (y <= 199 - z)
-										{
-											memcpy(vga, vga2, VGAScreen->pitch);
-											vga2 += VGAScreen->pitch;
-										}
-										else
-										{
-											memcpy(vga, pic, 320);
-											pic += 320;
-										}
-										vga += VGAScreen->pitch;
-									}
-
-									JE_showVGA();
-
-									if (isNetworkGame)
-									{
-										/* TODO: NETWORK */
-									}
-
-									service_wait_delay();
-								}
-							}
-
-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
-						}
-						break;
-
 					case 'R':
 						if (!constantPlay)
-						{
-							/* TODO: NETWORK */
-							memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
-
-							JE_word tempX = atoi(s + 3);
-							JE_loadPic(VGAScreen, tempX, false);
-							memcpy(pic_buffer, VGAScreen->pixels, sizeof(pic_buffer));
-
-							service_SDL_events(true);
-
-							for (int z = 0; z <= 318; z++)
-							{
-								if (!newkey)
-								{
-									vga = VGAScreen->pixels;
-									vga2 = VGAScreen2->pixels;
-									pic = pic_buffer;
-
-									setDelay(1);
-
-									for (y = 0; y < 200; y++)
-									{
-										memcpy(vga, vga2 + z, 319 - z);
-										vga += 320 - z;
-										vga2 += VGAScreen2->pitch;
-										memcpy(vga, pic, z + 1);
-										vga += z;
-										pic += 320;
-									}
-
-									JE_showVGA();
-
-									if (isNetworkGame)
-									{
-										/* TODO: NETWORK */
-									}
-
-									service_wait_delay();
-								}
-							}
-
-							memcpy(VGAScreen->pixels, pic_buffer, sizeof(pic_buffer));
-						}
+							JE_transitionPic(VGAScreen, VGAScreen2, atoi(s + 3), s[1]);
 						break;
 
 					case 'C':
@@ -3231,7 +3084,7 @@ new_game:
 void networkStartScreen(void)
 {
 	JE_loadPic(VGAScreen, 2, false);
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+	render_copy_all(VGAScreen2, VGAScreen);
 	JE_dString(VGAScreen, JE_fontCenter("Waiting for other player.", SMALL_FONT_SHAPES), 140, "Waiting for other player.", SMALL_FONT_SHAPES);
 	JE_showVGA();
 	fade_palette(colors, 10, 0, 255);
@@ -3271,7 +3124,7 @@ void networkStartScreen(void)
 	}
 	else
 	{
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 		JE_dString(VGAScreen, JE_fontCenter(networkText[4 - 1], SMALL_FONT_SHAPES), 140, networkText[4 - 1], SMALL_FONT_SHAPES);
 		JE_showVGA();
 
@@ -3366,7 +3219,7 @@ bool titleScreen(void)
 
 			if (moveTyrianLogoUp)
 			{
-				memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+				render_copy_all(VGAScreen2, VGAScreen);
 
 				blit_sprite(VGAScreenSeg, 11, 62, PLANET_SHAPES, 146); // tyrian logo
 				blit_sprite(VGAScreenSeg, 155, 41, PLANET_SHAPES, 151); // 2000(tm)
@@ -3376,7 +3229,7 @@ bool titleScreen(void)
 				{
 					setDelay(2);
 
-					memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
+					render_copy_all(VGAScreen, VGAScreen2);
 					blit_sprite(VGAScreenSeg, 11, yLogo, PLANET_SHAPES, 146); // tyrian logo
 					blit_sprite(VGAScreenSeg, 155, y2K, PLANET_SHAPES, 151); // 2000(tm)
 					JE_showVGA();
@@ -3408,7 +3261,7 @@ bool titleScreen(void)
 				draw_font_hv(VGAScreen, x,     y,     menuText[i], normal_font, left_aligned, 15, -3);
 			}
 
-			memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+			render_copy_all(VGAScreen2, VGAScreen);
 
 			mouseCursor = MOUSE_POINTER_NORMAL;
 
@@ -3418,7 +3271,7 @@ bool titleScreen(void)
 			restart = false;
 		}
 
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Highlight selected menu item.
 		draw_font_hv(VGAScreen, render_target(VGAScreen).width / 2, (int)(yMenuItems + hMenuItem * selectedIndex), menuText[selectedIndex], normal_font, centered, 15, -1);
@@ -5296,77 +5149,40 @@ void JE_eventSystem(void)
 
 void JE_whoa(void)
 {
-	unsigned int i, j, color, offset, timer;
-	unsigned int screenSize, topBorder, bottomBorder;
-	Uint8 * TempScreen1, * TempScreen2, * TempScreenSwap;
-
-	/* 'whoa' gets us that nifty screen fade used when you type in
-	 * 'engage'.  We need two temporary screen buffers (char arrays can
-	 * work too, but these screens already exist) for our effect.
-	 * This could probably be a lot more efficient (there's probably a
-	 * way to get vgascreen as one of the temp buffers), but it's only called
-	 * once so don't worry about it. */
-
-	TempScreen1  = game_screen->pixels;
-	TempScreen2  = VGAScreen2->pixels;
-
-	screenSize   = VGAScreenSeg->h * VGAScreenSeg->pitch;
-	topBorder    = VGAScreenSeg->pitch * 4; /* Seems an arbitrary number of lines */
-	bottomBorder = VGAScreenSeg->pitch * 7;
-
-	/* Okay, one disadvantage to using other screens as temp buffers: they
-	 * need to be the right size.  I doubt they'll ever be anything but 320x200,
-	 * but just in case, these asserts will clue in whoever stumbles across
-	 * the problem.  You can fix it with the stack or malloc. */
-	assert((unsigned)VGAScreen2->h  * VGAScreen2->pitch >= screenSize &&
-	       (unsigned)game_screen->h * game_screen->pitch >= screenSize);
-
-	/* Clear the top and bottom borders.  We don't want to process
-	 * them and we don't want to draw them. */
-	memset((Uint8 *)VGAScreenSeg->pixels, 0, topBorder);
-	memset((Uint8 *)VGAScreenSeg->pixels + screenSize - bottomBorder, 0, bottomBorder);
-
-	/* Copy our test subject to one of the temporary buffers.  Blank the other */
-	memset(TempScreen1, 0, screenSize);
-	memcpy(TempScreen2, VGAScreenSeg->pixels, VGAScreenSeg->h * VGAScreenSeg->pitch);
-
+	RenderTarget display = render_target(VGAScreenSeg);
+	RenderTarget first = render_target(game_screen), second = render_target(VGAScreen2);
+	const int size = display.pitch * display.height;
+	const int top = display.pitch * 4, bottom = display.pitch * 7;
+	render_fill(VGAScreenSeg, 0, 0, display.width, 4, 0);
+	render_fill(VGAScreenSeg, 0, display.height - 7, display.width, 7, 0);
+	JE_clr256(game_screen);
+	render_copy_all(VGAScreen2, VGAScreenSeg);
 	service_SDL_events(true);
-	timer = 300; /* About 300 rounds is enough to make the screen mostly black */
-
+	unsigned int timer = 300;
 	do
 	{
 		setDelay(1);
-
-		/* This gets us our 'whoa' effect with pixel bleeding magic.
-		 * I'm willing to bet the guy who originally wrote the asm was goofing
-		 * around on acid and thought this looked good enough to use. */
-		for (i = screenSize - bottomBorder, j = topBorder / 2; i > 0; i--, j++)
-		{
-			offset = j + i/8192 - 4;
-			color = (TempScreen2[offset                    ] * 12 +
-			         TempScreen1[offset-VGAScreenSeg->pitch]      +
-			         TempScreen1[offset-1                  ]      +
-			         TempScreen1[offset+1                  ]      +
-			         TempScreen1[offset+VGAScreenSeg->pitch]) / 16;
-
-			TempScreen1[j] = color;
-		}
-
-		/* Now copy that mess to the buffer. */
-		memcpy((Uint8 *)VGAScreenSeg->pixels + topBorder, TempScreen1 + topBorder, screenSize - bottomBorder);
-
+		for (int plane = 0; plane < display.scale * display.scale; ++plane)
+			for (unsigned int i = size - bottom, j = top / 2; i > 0; --i, ++j)
+			{
+				unsigned int offset = j + i / 8192 - 4;
+				unsigned int color = (*render_pixel(second, offset, plane) * 12 +
+				                      *render_pixel(first, offset - display.pitch, plane) +
+				                      *render_pixel(first, offset - 1, plane) +
+				                      *render_pixel(first, offset + 1, plane) +
+				                      *render_pixel(first, offset + display.pitch, plane)) / 16;
+				*render_pixel(first, j, plane) = color;
+			}
+		for (int plane = 0; plane < display.scale * display.scale; ++plane)
+			for (int i = top; i < top + size - bottom; ++i)
+				*render_pixel(display, i, plane) = *render_pixel(first, i, plane);
 		JE_showVGA();
-
-		timer--;
+		--timer;
 		wait_delay();
-
-		/* Flip the buffer. */
-		TempScreenSwap = TempScreen1;
-		TempScreen1    = TempScreen2;
-		TempScreen2    = TempScreenSwap;
-
+		RenderTarget swap = first;
+		first = second;
+		second = swap;
 	} while (!(timer == 0 || JE_anyButton()));
-
 	levelWarningLines = 4;
 }
 

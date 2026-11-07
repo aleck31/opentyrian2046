@@ -27,7 +27,7 @@
 
 void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 {
-	Uint8 *s = VGAScreen->pixels; /* 8-bit specific */
+	RenderTarget target = render_target(VGAScreen);
     FILE *f = dir_fopen_die(data_dir(), file, "rb");
 	efseek(f, -769, SEEK_END);
 
@@ -49,26 +49,20 @@ void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 
 	for (int i = 0; i < 320 * 200; )
 	{
-		Uint8 p;
-		fread_u8_die(&p, 1, f);
-		if ((p & 0xc0) == 0xc0)
+		Uint8 color;
+		fread_u8_die(&color, 1, f);
+		int count = 1;
+		if ((color & 192) == 192)
 		{
-			i += (p & 0x3f);
-			fread_u8_die(&temp, 1, f);
-			memset(s, temp, (p & 0x3f));
-			s += (p & 0x3f);
+			count = color & 63;
+			fread_u8_die(&color, 1, f);
 		}
-		else
+		while (count--)
 		{
-			i++;
-			*s = p;
-			s++;
-		}
-		if (i && (i % 320 == 0))
-		{
-			s += VGAScreen->pitch - 320;
+			render_put(target, (i / 320) * target.pitch + i % 320, color);
+			++i;
 		}
 	}
-	
+
 	efclose(f);
 }

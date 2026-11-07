@@ -71,7 +71,7 @@ void JE_starlib_main(void)
 	JE_integer tempZ;
 	JE_byte tempCol;
 	struct JE_StarType *stars;
-	Uint8 *surf;
+	RenderTarget target = render_target(VGAScreen);
 
 	JE_wackyCol();
 
@@ -82,7 +82,6 @@ void JE_starlib_main(void)
 	for (stars = star, i = starlib_MAX_STARS; i > 0; stars++, i--)
 	{
 		/* Make a pointer to the screen... */
-		surf = VGAScreen->pixels;
 
 		/* Calculate the offset to where we wish to draw */
 		off = (stars->lastX)+(stars->lastY)*320;
@@ -90,17 +89,17 @@ void JE_starlib_main(void)
 		/* We don't want trails in our star field.  Erase the old graphic */
 		if (off >= 640 && off < (320*200)-640)
 		{
-			surf[off] = 0; /* Shade Level 0 */
+			render_put(target, off, 0); /* Shade Level 0 */
 
-			surf[off-1] = 0; /* Shade Level 1, 2 */
-			surf[off+1] = 0;
-			surf[off-2] = 0;
-			surf[off+2] = 0;
+			render_put(target, off-1, 0); /* Shade Level 1, 2 */
+			render_put(target, off+1, 0);
+			render_put(target, off-2, 0);
+			render_put(target, off+2, 0);
 
-			surf[off-320] = 0;
-			surf[off+320] = 0;
-			surf[off-640] = 0;
-			surf[off+640] = 0;
+			render_put(target, off-320, 0);
+			render_put(target, off+320, 0);
+			render_put(target, off-640, 0);
+			render_put(target, off+640, 0);
 		}
 
 		/* Move star */
@@ -137,19 +136,19 @@ void JE_starlib_main(void)
 			/* Draw the pixel! */
 			if (off >= 640 && off < (320*200)-640)
 			{
-				surf[off] = tempCol;
+				render_put(target, off, tempCol);
 
 				tempCol += 72;
-				surf[off-1] = tempCol;
-				surf[off+1] = tempCol;
-				surf[off-320] = tempCol;
-				surf[off+320] = tempCol;
+				render_put(target, off-1, tempCol);
+				render_put(target, off+1, tempCol);
+				render_put(target, off-320, tempCol);
+				render_put(target, off+320, tempCol);
 
 				tempCol += 72;
-				surf[off-2] = tempCol;
-				surf[off+2] = tempCol;
-				surf[off-640] = tempCol;
-				surf[off+640] = tempCol;
+				render_put(target, off-2, tempCol);
+				render_put(target, off+2, tempCol);
+				render_put(target, off-640, tempCol);
+				render_put(target, off+640, tempCol);
 			}
 		}
 	}

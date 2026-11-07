@@ -19,6 +19,8 @@
 #include "picload.h"
 
 #include "file.h"
+#include "keyboard.h"
+#include "nortsong.h"
 #include "opentyr.h"
 #include "palette.h"
 #include "pcxmast.h"
@@ -52,27 +54,20 @@ void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
     efclose(f);
 
 	Uint8 *p = buffer;
-	Uint8 *s; /* screen pointer, 8-bit specific */
-
-	s = (Uint8 *)screen->pixels;
-
+	RenderTarget target = render_target(screen);
 	for (int i = 0; i < 320 * 200; )
 	{
-		if ((*p & 0xc0) == 0xc0)
+		int count = 1;
+		Uint8 color = *p++;
+		if ((color & 192) == 192)
 		{
-			i += (*p & 0x3f);
-			memset(s, *(p + 1), (*p & 0x3f));
-			s += (*p & 0x3f); p += 2;
+			count = color & 63;
+			color = *p++;
 		}
-		else
+		while (count--)
 		{
-			i++;
-			*s = *p;
-			s++; p++;
-		}
-		if (i && (i % 320 == 0))
-		{
-			s += screen->pitch - 320;
+			render_put(target, (i / 320) * target.pitch + i % 320, color);
+			++i;
 		}
 	}
 
@@ -82,4 +77,24 @@ void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 
 	if (storepal)
 		set_palette(colors, 0, 255);
+}
+
+void JE_transitionPic(SDL_Surface *screen, SDL_Surface *previous, JE_byte number, char kind)
+{
+	render_copy_all(previous, screen);
+	JE_loadPic(screen, number, false);
+	RenderTarget target = render_target(screen);
+	SDL_Surface *picture = render_create_target(320, 200, target.scale);
+	render_copy_all(picture, screen);
+	service_SDL_events(true);
+	for (int amount = 0; amount < (kind == 'R' ? 319 : 200); ++amount)
+		if (!newkey)
+		{
+			setDelay(1);
+			render_wipe_step(screen, previous, picture, kind, amount);
+			JE_showVGA();
+			service_wait_delay();
+		}
+	render_copy_all(screen, picture);
+	SDL_DestroySurface(picture);
 }

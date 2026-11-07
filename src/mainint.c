@@ -244,7 +244,7 @@ void JE_helpSystem(JE_byte startTopic)
 		}
 
 		// Restore background.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw header.
 		draw_font_hv_shadow(VGAScreen, xCenter, yMenuHeader, topicName[0], large_font, centered, 15, -3, false, 2);
@@ -423,7 +423,7 @@ static bool helpSystemPage(Uint8 *topic, bool *restart)
 		}
 
 		// Restore background.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		fill_rectangle_wh(VGAScreen, 0, 192, 320, 8, 0);
 
@@ -681,7 +681,7 @@ bool JE_loadScreen(void)
 		}
 
 		// Restore background.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw header.
 		draw_font_hv_shadow(VGAScreen, xCenter, yMenuHeader, miscText[38 + playersIndex], large_font, centered, 15, -3, false, 2);
@@ -1174,7 +1174,7 @@ void JE_highScoreScreen(void)
 		}
 
 		// Restore background and header.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		if (episodeIndex < 5)
 		{
@@ -1613,7 +1613,7 @@ JE_boolean JE_inGameSetup(void)
 			JE_barShade(VGAScreen, 3, 143, 257, 157);
 			JE_barShade(VGAScreen, 5, 145, 255, 155);
 
-			memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->pitch * VGAScreen2->h);
+			render_copy_all(VGAScreen2, VGAScreen);
 
 			mouseCursor = MOUSE_POINTER_NORMAL;
 
@@ -1621,7 +1621,7 @@ JE_boolean JE_inGameSetup(void)
 		}
 
 		// Restore background.
-		memcpy(VGAScreen->pixels, VGAScreen2->pixels, (size_t)VGAScreen->pitch * VGAScreen->h);
+		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw menu items.
 		for (size_t i = 0; i < menuItemsCount; ++i)

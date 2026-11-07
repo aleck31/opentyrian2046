@@ -46,6 +46,7 @@
 
 /*** Headers ***/
 #include "destruct.h"
+#include "dev_harness.h"
 
 #include "config.h"
 #include "config_file.h"
@@ -489,7 +490,7 @@ static SDL_Scancode defaultKeyConfig[MAX_PLAYERS][MAX_KEY][MAX_KEY_OPTIONS] =
 };
 
 /*** Globals ***/
-static SDL_Surface *destructTempScreen;
+static SDL_Surface *destructTempScreen; // Logical terrain and explosion indices are collision state.
 static JE_boolean destructFirstTime;
 
 static struct destruct_config_s config = { 40, 20, 20, 40, 10, false, false, {true, false}, {true, false} };
@@ -683,8 +684,8 @@ void JE_destructGame(void)
 	destruct_player[PLAYER_LEFT ].unit = malloc(sizeof(struct destruct_unit_s) * config.max_installations);
 	destruct_player[PLAYER_RIGHT].unit = malloc(sizeof(struct destruct_unit_s) * config.max_installations);
 
-	destructTempScreen = game_screen;
-	world.VGAScreen = VGAScreen;
+	destructTempScreen = render_create_surface(320, 200);
+	world.VGAScreen = destructTempScreen;
 
 #ifdef __CDROM__
     JE_loadCompShapes(&destructSpriteSheet, 'w', 0);
@@ -696,6 +697,9 @@ void JE_destructGame(void)
 
 	JE_destructMain();
 
+	SDL_DestroySurface(destructTempScreen);
+	destructTempScreen = NULL;
+	world.VGAScreen = NULL;
 	free_sprite2s(&destructSpriteSheet);
 
 	//and of course exit actions go here.
@@ -745,7 +749,7 @@ static void JE_destructMain(void)
 
 static void JE_introScreen(void)
 {
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->h * VGAScreen2->pitch);
+	render_copy_all(VGAScreen2, VGAScreen);
 	JE_outText(VGAScreen, JE_fontCenter(specialName[SA_DESTRUCT - 1], TINY_FONT), 90, specialName[SA_DESTRUCT - 1], 12, 5);
 	JE_outText(VGAScreen, JE_fontCenter(miscText[64], TINY_FONT), 180, miscText[64], 15, 2);
 	JE_outText(VGAScreen, JE_fontCenter(miscText[65], TINY_FONT), 190, miscText[65], 15, 2);
@@ -760,7 +764,7 @@ static void JE_introScreen(void)
 	}
 
 	fade_black(15);
-	memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->h * VGAScreen->pitch);
+	render_copy_all(VGAScreen, VGAScreen2);
 	JE_showVGA();
 }
 
@@ -785,7 +789,7 @@ static enum de_mode_t JE_modeSelect(void)
 {
 	enum de_mode_t mode;
 
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->h * VGAScreen2->pitch);
+	render_copy_all(VGAScreen2, VGAScreen);
 	mode = MODE_5CARDWAR;
 
 	// Draw the menu and fade us in
@@ -850,22 +854,16 @@ static enum de_mode_t JE_modeSelect(void)
 	}
 
 	fade_black(15);
-	memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->h * VGAScreen->pitch);
+	render_copy_all(VGAScreen, VGAScreen2);
 	JE_showVGA();
 	return mode;
 }
 
 static void JE_generateTerrain(void)
 {
-	/* The unique modifiers:
-	    Altered generation (really tall)
-	    Fuzzy hills
-	    Rings of dirt
-
-	   The non-unique ones;:
-	    Rings of not dirt (holes)
-	    Walls
-	*/
+	SDL_Surface *display = VGAScreen;
+	render_copy_all(destructTempScreen, display);
+	VGAScreen = destructTempScreen;
 
 	world.mapFlags = MAP_NORMAL;
 
@@ -900,10 +898,10 @@ static void JE_generateTerrain(void)
 	if (world.mapFlags & MAP_HOLES)
 		DE_generateRings(world.VGAScreen, PIXEL_BLACK);
 
-	JE_aliasDirt(world.VGAScreen);
+	JE_aliasDirt(destructTempScreen);
+	VGAScreen = display;
+	render_copy_all(display, destructTempScreen);
 	JE_showVGA();
-
-	memcpy(destructTempScreen->pixels, VGAScreen->pixels, destructTempScreen->pitch * destructTempScreen->h);
 }
 
 static void DE_generateBaseTerrain(unsigned int mapFlags, unsigned int * baseWorld)
@@ -1216,38 +1214,17 @@ static bool JE_stabilityCheck(unsigned int x, unsigned int y)
 
 static void JE_tempScreenChecking(void) /*and copy to vgascreen*/
 {
-	Uint8 *s = VGAScreen->pixels;
-	s += 12 * VGAScreen->pitch;
-
-	Uint8 *temps = destructTempScreen->pixels;
-	temps += 12 * destructTempScreen->pitch;
-
-	for (int y = 12; y < VGAScreen->h; y++)
-	{
-		for (int x = 0; x < VGAScreen->pitch; x++)
+	RenderTarget display = render_target(VGAScreen);
+	Uint8 *terrain = (Uint8 *)destructTempScreen->pixels + 12 * destructTempScreen->pitch;
+	for (int y = 12; y < 200; ++y)
+		for (int x = 0; x < 320; ++x, ++terrain)
 		{
-			// This block is what fades out explosions. The palette from 241
-			// to 255 fades from a very dark red to a very bright yellow.
-			if (*temps >= 241)
-			{
-				if (*temps == 241)
-					*temps = PIXEL_BLACK;
-				else
-					(*temps)--;
-			}
-
-			// This block is for aliasing dirt.  Computers are fast these days,
-			// and it's fun.
-			if (config.alwaysalias == true && *temps == PIXEL_BLACK)
-				*temps = aliasDirtPixel(VGAScreen, x, y, temps);
-
-			/* This is copying from our temp screen to VGAScreen */
-			*s = *temps;
-
-			s++;
-			temps++;
+			if (*terrain >= 241)
+				*terrain = *terrain == 241 ? PIXEL_BLACK : *terrain - 1;
+			if (config.alwaysalias && *terrain == PIXEL_BLACK)
+				*terrain = aliasDirtPixel(destructTempScreen, x, y, terrain);
+			render_put(display, y * display.pitch + x, *terrain);
 		}
-	}
 }
 
 static void JE_makeExplosion(unsigned int tempPosX, unsigned int tempPosY, enum de_shot_t shottype)
@@ -1373,7 +1350,7 @@ static void JE_helpScreen(void)
 
 	//JE_getVGA();  didn't do anything anyway?
 	fade_black(15);
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->h * VGAScreen2->pitch);
+	render_copy_all(VGAScreen2, VGAScreen);
 	JE_clr256(VGAScreen);
 
 	for (i = 0; i < 2; i++)
@@ -1394,7 +1371,7 @@ static void JE_helpScreen(void)
 	} while (!newkey);
 
 	fade_black(15);
-	memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->h * VGAScreen->pitch);
+	render_copy_all(VGAScreen, VGAScreen2);
 	JE_showVGA();
 	fade_palette(colors, 15, 0, 255);
 }
@@ -1404,7 +1381,7 @@ static void JE_pauseScreen(void)
 	set_volume(tyrMusicVolume / 2, fxVolume);
 
 	/* Save our current screen/game world.  We don't want to screw it up while paused. */
-	memcpy(VGAScreen2->pixels, VGAScreen->pixels, VGAScreen2->h * VGAScreen2->pitch);
+	render_copy_all(VGAScreen2, VGAScreen);
 	JE_outText(VGAScreen, JE_fontCenter(miscText[22], TINY_FONT), 90, miscText[22], 12, 5);
 	JE_showVGA();
 
@@ -1415,7 +1392,7 @@ static void JE_pauseScreen(void)
 	} while (!newkey);
 
 	/* Restore current screen & volume*/
-	memcpy(VGAScreen->pixels, VGAScreen2->pixels, VGAScreen->h * VGAScreen->pitch);
+	render_copy_all(VGAScreen, VGAScreen2);
 	JE_showVGA();
 
 	set_volume(tyrMusicVolume, fxVolume);
@@ -2752,3 +2729,29 @@ static void JE_pixCool(unsigned int x, unsigned int y, Uint8 c)
 	JE_pix(VGAScreen, x, y - 1, c - 2);
 	JE_pix(VGAScreen, x, y + 1, c - 2);
 }
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+void dev_harness_destruct(void)
+{
+	load_destruct_config(&opentyrian_config);
+	for (unsigned int i = 0; i < 10; ++i)
+		config.max_installations = MAX(config.max_installations, basetypes[i][0]);
+	shotRec = calloc(config.max_shots, sizeof(*shotRec));
+	exploRec = calloc(config.max_explosions, sizeof(*exploRec));
+	world.mapWalls = calloc(config.max_walls, sizeof(*world.mapWalls));
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+		destruct_player[i].unit = calloc(config.max_installations, sizeof(*destruct_player[i].unit));
+	destructTempScreen = render_create_surface(320, 200);
+	world.VGAScreen = destructTempScreen;
+	world.destructMode = 0;
+	JE_loadCompShapes(&destructSpriteSheet, '~');
+	DE_ResetPlayers();
+	DE_ResetUnits();
+	DE_ResetLevel();
+	for (int i = 0; i < MAX_PLAYERS; ++i)
+		destruct_player[i].is_cpu = true;
+	DE_ResetAI();
+	for (int i = 0; i < 240; ++i)
+		DE_RunTick();
+}
+#endif

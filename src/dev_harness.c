@@ -10,6 +10,11 @@
 #ifdef OPENTYRIAN_DEV_HARNESS
 
 #include "backgrnd.h"
+#include "destruct.h"
+#include "episodes.h"
+#include "game_menu.h"
+#include "mainint.h"
+#include "keyboard.h"
 #include "config.h"
 #include "mouse.h"
 #include "picload.h"
@@ -300,6 +305,73 @@ static void fixture_ui(SDL_Surface *surface, int scale)
 	JE_whoa();
 }
 
+extern int JE_playRunSkipDump(Uint8 *, unsigned int);
+
+static void fixture_details(SDL_Surface *surface, int scale)
+{
+	VGAScreen = VGAScreenSeg = surface;
+	game_screen = render_create_target(320, 200, scale);
+	VGAScreen2 = render_create_target(320, 200, scale);
+	JE_loadCompShapes(&shopSpriteSheet, '1');
+	mouseInactive = false;
+	for (int cursor = 0; cursor < 5; ++cursor)
+		for (int edge = 0; edge < 3; ++edge)
+		{
+			fixture_background(surface, scale);
+			mouseCursor = cursor;
+			mouse_x = edge == 0 ? 0 : edge == 1 ? 160 : 319;
+			mouse_y = edge == 0 ? 0 : edge == 1 ? 100 : 199;
+			JE_mouseStartFilter(64);
+			dev_harness_frame(surface);
+			JE_mouseReplace();
+			dev_harness_frame(surface);
+		}
+	JE_initEpisode(1);
+	JE_initPlayerData();
+	const int ships_[] = { 1, 2, 5, 13, 14, 16, 17, SHIP_NUM };
+	for (unsigned int i = 0; i < COUNTOF(ships_); ++i)
+	{
+		player[0].items.ship = ships_[i];
+		JE_drawShipSpecs(surface, game_screen);
+		dev_harness_frame(surface);
+	}
+	fixture_background(game_screen, scale);
+	for (int i = 0; i < 5; ++i)
+	{
+		fixture_background(surface, scale);
+		JE_scaleBitmap(surface, game_screen, i, i, 319 - i * 15, 199 - i * 10);
+		dev_harness_frame(surface);
+	}
+	Uint8 data[] = { 0, 12, 42, 0x85, 3, 0, 98, 255, 0x80, 0, 0 };
+	fixture_background(surface, scale);
+	if (JE_playRunSkipDump(data, sizeof(data)) != 0)
+		abort();
+	dev_harness_frame(surface);
+	Uint8 delta[] = { 0x84, 0, 4, 71, 0x80, 0, 0 };
+	if (JE_playRunSkipDump(delta, sizeof(delta)) != 0)
+		abort();
+	dev_harness_frame(surface);
+}
+
+static void fixture_wipes(SDL_Surface *surface, int scale)
+{
+	SDL_Surface *previous = render_create_target(320, 200, scale);
+	SDL_Surface *picture = render_create_target(320, 200, scale);
+	fixture_background(previous, scale);
+	for (int y = 0; y < picture->h; ++y)
+		for (int x = 0; x < picture->w; ++x)
+			((Uint8 *)picture->pixels)[y * picture->pitch + x] = (3 * (x / scale) + 5 * (y / scale)) & 255;
+	for (int kind = 0; kind < 3; ++kind)
+	{
+		render_copy_all(surface, picture);
+		for (int z = 0; z < (kind == 2 ? 319 : 200); ++z)
+		{
+			render_wipe_step(surface, previous, picture, "UVR"[kind], z);
+			dev_harness_frame(surface);
+		}
+	}
+}
+
 void dev_harness_raster(void)
 {
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
@@ -318,6 +390,24 @@ void dev_harness_raster(void)
 	if (strcmp(group, "ui") == 0)
 	{
 		fixture_ui(surface, scale);
+		goto finished;
+	}
+	if (strcmp(group, "wipes") == 0)
+	{
+		fixture_wipes(surface, scale);
+		goto finished;
+	}
+	if (strcmp(group, "details") == 0)
+	{
+		fixture_details(surface, scale);
+		goto finished;
+	}
+	if (strcmp(group, "destruct") == 0)
+	{
+		VGAScreen = VGAScreenSeg = surface;
+		game_screen = render_create_target(320, 200, scale);
+		VGAScreen2 = render_create_target(320, 200, scale);
+		dev_harness_destruct();
 		goto finished;
 	}
 	static const int values[] = { -31, -16, -1, 0, 14, 31 };
