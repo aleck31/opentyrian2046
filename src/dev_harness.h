@@ -28,6 +28,10 @@ void dev_harness_render_stall(void);
 // Composition stall per replayed scene, and a pending history every tick, for overload gates.
 void dev_harness_replay_stall(void);
 bool dev_harness_force_history(void);
+// OPENTYRIAN_VIEW_SWITCH lists tick ordinals at whose start the camera switches.
+bool dev_harness_view_switch_due(void);
+// OPENTYRIAN_NO_OVERLAYS: crop gates draw neither HUD art over the playfield nor playfield overlays.
+bool dev_harness_hide_hud(void);
 void dev_harness_tick_begin(void);
 void dev_harness_tick_end(void);
 void dev_harness_frame(const SDL_Surface *surface);

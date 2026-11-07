@@ -77,6 +77,8 @@ void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surfa
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
 void render_image_free(RenderImage *image);
+// A horizontally reversed copy with its own lifetime.
+void render_image_mirror(RenderImage *image, const RenderImage *source);
 // Whether queued draws still reference the image's planes.
 bool render_image_shared(const RenderImage *image);
 // Selects the planes a draw at `scale` uses and pins them.

@@ -6,6 +6,7 @@
  * License, or (at your option) any later version.
  */
 #include "dev_harness.h"
+#include "view.h"
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 
@@ -63,7 +64,51 @@ static const SDL_Surface *fixture_surface;
 static FILE *pacing_trace;
 static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms, replay_stall_ms;
-static bool force_history;
+static bool force_history, golden_crop, hide_hud;
+static int dump_width, dump_height;
+static Uint64 *dump_frames, *view_switches;
+static size_t dump_frame_count, view_switch_count;
+
+// Parses "a,b,c-d" into a sorted list of ordinals.
+static Uint64 *parse_ordinals(const char *text, size_t *count)
+{
+	Uint64 *list = NULL;
+	size_t used = 0, capacity = 0;
+	while (*text)
+	{
+		char *end;
+		unsigned long long first = strtoull(text, &end, 10), last = first;
+		if (end == text) exit(EXIT_FAILURE);
+		if (*end == '-')
+		{
+			text = end + 1;
+			last = strtoull(text, &end, 10);
+			if (end == text || last < first) exit(EXIT_FAILURE);
+		}
+		for (unsigned long long value = first; value <= last; ++value)
+		{
+			if (used == capacity)
+			{
+				capacity = capacity ? capacity * 2 : 64;
+				list = realloc(list, capacity * sizeof(*list));
+				if (!list) abort();
+			}
+			list[used++] = value;
+		}
+		text = *end == ',' ? end + 1 : end;
+		if (*end && *end != ',') exit(EXIT_FAILURE);
+	}
+	*count = used;
+	return list;
+}
+
+static bool listed(const Uint64 *list, size_t count, Uint64 value)
+{
+	for (size_t i = 0; i < count; ++i)
+		if (list[i] == value)
+			return true;
+	return false;
+}
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -186,6 +231,14 @@ void dev_harness_init(void)
 	}
 	if ((v = getenv("OPENTYRIAN_FORCE_HISTORY")) != NULL)
 		force_history = atoi(v) != 0;
+	if ((v = getenv("OPENTYRIAN_DUMP_FRAMES")) != NULL)
+		dump_frames = parse_ordinals(v, &dump_frame_count);
+	if ((v = getenv("OPENTYRIAN_VIEW_SWITCH")) != NULL)
+		view_switches = parse_ordinals(v, &view_switch_count);
+	if ((v = getenv("OPENTYRIAN_GOLDEN_CROP")) != NULL)
+		golden_crop = atoi(v) != 0;
+	if ((v = getenv("OPENTYRIAN_NO_OVERLAYS")) != NULL)
+		hide_hud = atoi(v) != 0;
 	virtual_ticks = SDL_GetTicks();
 }
 
@@ -241,6 +294,16 @@ void dev_harness_render_stall(void)
 		DIAGNOSTIC_SCOPE(DIAG_WAIT);
 		SDL_Delay(render_stall_ms);
 	}
+}
+
+bool dev_harness_hide_hud(void)
+{
+	return hide_hud;
+}
+
+bool dev_harness_view_switch_due(void)
+{
+	return listed(view_switches, view_switch_count, tick_number);
 }
 
 void dev_harness_replay_stall(void)
@@ -343,16 +406,28 @@ void dev_harness_frame(const SDL_Surface *surface)
 		fprintf(pacing_trace, "F %llu %lld\n", (unsigned long long)frame_number, in_tick ? (long long)tick_number : -1LL);
 	if (fixture_surface)
 		surface = fixture_surface;
-	if (dump != NULL)
+	if (dump != NULL && !dump_width)
 	{
-		if (frame_number == 0)
+		// The first presentation precedes every tick record, so the header always leads the file.
+		const Uint32 header[] = {
+			DUMP_LE32(surface->w), DUMP_LE32(surface->h),
+			DUMP_LE32(main_window_tex_format->format), 0
+		};
+		fwrite("OTYRFRM2", 1, 8, dump);
+		fwrite(header, sizeof(header), 1, dump);
+		dump_width = surface->w;
+		dump_height = surface->h;
+	}
+	if (dump != NULL && (!dump_frames || listed(dump_frames, dump_frame_count, frame_number)))
+	{
+		if (surface->w != dump_width || surface->h != dump_height)
 		{
-			const Uint32 header[] = {
-				DUMP_LE32(surface->w), DUMP_LE32(surface->h),
-				DUMP_LE32(main_window_tex_format->format), 0
-			};
-			fwrite("OTYRFRM2", 1, 8, dump);
-			fwrite(header, sizeof(header), 1, dump);
+			// The canvas changes size between the classic UI and the wide camera.
+			const Uint32 size[] = { DUMP_LE32(surface->w), DUMP_LE32(surface->h) };
+			fputc('S', dump);
+			fwrite(size, sizeof(size), 1, dump);
+			dump_width = surface->w;
+			dump_height = surface->h;
 		}
 		fputc('F', dump);
 		const Uint64 metadata[] = { DUMP_LE64(frame_number), DUMP_LE64(frame_state()) };
@@ -361,7 +436,24 @@ void dev_harness_frame(const SDL_Surface *surface)
 			fwrite((const Uint8 *)surface->pixels + y * surface->pitch, 1, surface->w, dump);
 		fwrite(rgb_palette, sizeof(rgb_palette[0]), 256, dump);
 	}
-	if (golden)
+	if (golden && golden_crop)
+	{
+		// The classic camera's playfield: the display's top-left 264x184, or its place inside the wide playfield.
+		const RenderTarget target = render_target((SDL_Surface *)surface);
+		const SDL_Point at = surface == wide_display ? (SDL_Point){ VIEW_WIDE_VIEWPORT.x + RENDER_CLASSIC_VIEW.x - VIEW_WIDE_CAMERA.x, VIEW_WIDE_VIEWPORT.y + RENDER_CLASSIC_VIEW.y - VIEW_WIDE_CAMERA.y } : (SDL_Point){ 0, 0 };
+		const int width = RENDER_CLASSIC_VIEW.w * target.scale, height = RENDER_CLASSIC_VIEW.h * target.scale;
+		if (!frame_number)
+			fprintf(golden, "OTYRGLD2 %d %d %u\n", width, height, main_window_tex_format->format);
+		Digest digest;
+		digest_init(&digest, 160);
+		for (int y = 0; y < height; ++y)
+			digest_update(&digest, (const Uint8 *)surface->pixels + (at.y * target.scale + y) * surface->pitch + at.x * target.scale, width);
+		digest_update(&digest, rgb_palette, sizeof(rgb_palette));
+		unsigned char bytes[20]; char text[41];
+		digest_final(&digest, bytes); digest_hex(bytes, 20, text);
+		fprintf(golden, "F %llu %s %016llx\n", (unsigned long long)frame_number, text, (unsigned long long)frame_state());
+	}
+	else if (golden)
 	{
 		int scale = golden_classic ? render_target((SDL_Surface *)surface).scale : 1;
 		if (!frame_number)

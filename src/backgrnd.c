@@ -60,9 +60,43 @@ static void darken_background(RenderTarget target, JE_word neat)
 		}
 }
 
+static inline Uint8 *world_pixel(RenderTarget target, int x, int y, int plane)
+{
+	return render_row(target, y - target.origin.y, target.scale == 2 ? plane >> 1 : 0) + (x - target.origin.x) * target.scale + (plane & 1);
+}
+
+// The darkening recurrence over `area`, top-down and left to right, with its phase counted from the classic crop's bottom-right.
+static void darken_pass(RenderTarget target, JE_word neat, SDL_Rect area, const SDL_Rect *skip)
+{
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	for (int plane = 0; plane < target.scale * target.scale; ++plane)
+		for (int wy = area.y; wy < area.y + area.h; ++wy)
+		{
+			const int y = crop.y + crop.h - wy;
+			Uint8 *pixel = world_pixel(target, area.x, wy, plane);
+			for (int wx = area.x; wx < area.x + area.w; ++wx, pixel += target.scale)
+			{
+				if (skip && wx >= skip->x && wx < skip->x + skip->w && wy >= skip->y && wy < skip->y + skip->h)
+					continue;
+				const int x = crop.x + crop.w - wx;
+				int left = pixel[-2 * target.scale];
+				int above = wy == area.y ? 0 : pixel[-target.physical_pitch * target.scale + target.scale];
+				*pixel = ((((*pixel & 15) << 4) - (*pixel & 15) + ((((x - neat - y) >> 2) + left + above) & 15)) >> 4) | (*pixel & 240);
+			}
+		}
+}
+
 static void replay_darken(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	darken_background(*target, (JE_word)command->args[0]);
+	if (target->camera)
+	{
+		// The classic crop keeps the classic recurrence; the rest of the camera continues it afterwards.
+		const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+		darken_pass(*target, (JE_word)command->args[0], crop, NULL);
+		darken_pass(*target, (JE_word)command->args[0], (SDL_Rect){ target->origin.x + 2, target->origin.y, target->width - 2, target->height }, &crop);
+	}
+	else
+		darken_background(*target, (JE_word)command->args[0]);
 }
 
 void JE_darkenBackground(JE_word neat)
@@ -70,16 +104,31 @@ void JE_darkenBackground(JE_word neat)
 	const int args[] = { (Sint16)neat };
 	// Darkening reads only pixels composed this tick, so it needs no history.
 	if (!display_list_record(RENDER_OP_DARKEN, replay_darken, VGAScreen, NULL, args, COUNTOF(args), false, RENDER_BOX_ALL))
-		darken_background(render_target(VGAScreen), neat);
+	{
+		const RenderCommand command = { .args = { (Sint16)neat } };
+		replay_darken(&command, render_target_ref(VGAScreen), NULL);
+	}
 }
 
-static RenderImage background_images[3][72];
+static RenderImage background_images[3][72], background_mirrors[3][72];
 
 void background_images_clear(void)
 {
 	for (unsigned int layer = 0; layer < 3; ++layer)
 		for (unsigned int slot = 0; slot < 72; ++slot)
+		{
 			render_image_free(&background_images[layer][slot]);
+			render_image_free(&background_mirrors[layer][slot]);
+		}
+}
+
+// Edge cells with the mirror bit draw the tile reversed; mirrors are built on first use for the loaded bank.
+static const RenderImage *background_image_mirrored(const RenderImage *image)
+{
+	RenderImage *mirror = &background_mirrors[0][0] + (image - &background_images[0][0]);
+	if (!mirror->pixels)
+		render_image_mirror(mirror, image);
+	return mirror;
 }
 
 void background_image_load(unsigned int layer, unsigned int slot, unsigned int tile, const Uint8 *pixels, HDBank *bank)
@@ -89,6 +138,7 @@ void background_image_load(unsigned int layer, unsigned int slot, unsigned int t
 		coverage[i] = pixels[i] != 0;
 	RenderImage *image = &background_images[layer][slot];
 	render_image_free(image);
+	render_image_free(&background_mirrors[layer][slot]);
 	render_image_init(image, 24, 28, pixels, coverage);
 	hd_bank_apply(bank, 0, tile, image);
 }
@@ -170,19 +220,109 @@ void blit_background_row_blend(SDL_Surface *surface, int x, int y, Uint8 **map)
 	draw_tile_row(surface, x, y, map, true);
 }
 
+static int floor_div(int a, int b)
+{
+	return a / b - (a % b != 0 && (a < 0) != (b < 0));
+}
+
+typedef struct
+{
+	Uint8 **base;
+	int columns, rows;
+} MapLayer;
+
+static MapLayer map_layer(int layer)
+{
+	switch (layer)
+	{
+	case 0: return (MapLayer){ &megaData1.mainmap[0][0], 14, 300 };
+	case 1: return (MapLayer){ &megaData2.mainmap[0][0], 14, 600 };
+	default: return (MapLayer){ &megaData3.mainmap[0][0], 15, 600 };
+	}
+}
+
+// The layer's tile at a logical map cell; nothing is drawn outside the authored map.
+static Uint8 *logical_cell(int layer, int row, int col, bool *mirror)
+{
+	const MapLayer map = map_layer(layer);
+	*mirror = false;
+	if (row >= 0 && row < map.rows && col >= 0 && col < map.columns)
+		return map.base[row * map.columns + col];
+	return NULL;
+}
+
+// World rows and columns the camera needs from a layer: the view, the wave filter's reach, and the flip smoothie's mirror.
+static SDL_Rect layer_rect(RenderTarget target)
+{
+	const SDL_Rect view = render_context.view, crop = RENDER_CLASSIC_VIEW;
+	int top = view.y, bottom = view.y + view.h;
+	if (starShowVGASpecialCode == 1)
+		bottom = MAX(bottom, 2 * crop.y + crop.h - view.y);
+	const int left = MAX(target.origin.x, view.x - 8), right = MIN(target.origin.x + target.width, view.x + view.w + 8);
+	top = MAX(target.origin.y, top);
+	bottom = MIN(target.origin.y + target.height, bottom);
+	return (SDL_Rect){ left, top, right - left, bottom - top };
+}
+
+/* Draws one layer from the pointer walk `map_pos + bp - 12` at x_pos. Classic targets draw the original 12x8 walk. On a camera,
+ * cells the classic walk draws inside the classic crop come from that walk, pointer shifts included, so the crop is unchanged;
+ * every other cell comes from the logical map position the tile occupies, which reaches the edge columns. */
+static void draw_layer(SDL_Surface *surface, int layer, int x_pos, JE_byte **map_pos, int bp, int back_pos, bool blend)
+{
+	const MapLayer map = map_layer(layer);
+	Uint8 **walk = (Uint8 **)map_pos + bp - 12;
+	const RenderTarget target = render_target(surface);
+	if (!target.camera)
+	{
+		for (int i = -1; i < 7; i++)
+		{
+			draw_tile_row(surface, x_pos, (i * 28) + back_pos, walk, blend);
+			walk += map.columns;
+		}
+		return;
+	}
+	const int w = map.columns, p = (int)((Uint8 **)map_pos - map.base) + 1;
+	int mapy = floor_div(p, w), shift = p - mapy * w;
+	if (shift > w / 2)
+	{
+		++mapy;
+		shift -= w;
+	}
+	const SDL_Rect area = layer_rect(target), crop = RENDER_CLASSIC_VIEW;
+	for (int i = floor_div(area.y - back_pos, 28); i * 28 + back_pos < area.y + area.h; ++i)
+	{
+		const int y = i * 28 + back_pos;
+		for (int t = floor_div(area.x - x_pos, 24); x_pos + 24 * t < area.x + area.w; ++t)
+		{
+			const int x = x_pos + 24 * t, row = mapy + i, col = w - 13 + bp + t + shift;
+			const bool classic = i >= -1 && i <= 6 && t >= 0 && t < 12;
+			const bool in_crop = x < crop.x + crop.w && x + 24 > crop.x && y < crop.y + crop.h && y + 28 > crop.y;
+			bool mirror = false;
+			Uint8 *cell;
+			const bool walked = classic && (in_crop || (col >= 0 && col < w));
+			if (walked)
+				cell = walk[(i + 1) * w + t];
+			else
+				cell = logical_cell(layer, row, col, &mirror);
+			if (!cell)
+				continue;
+			const RenderImage *image = background_image(cell);
+			if (!image)
+				continue;
+			if (mirror)
+				image = background_image_mirrored(image);
+			display_list_classic_visible(walked);
+			render_blit(surface, x, y, image, blend ? RENDER_BLEND : RENDER_COPY, 0, 0, false);
+			display_list_classic_visible(true);
+		}
+	}
+}
+
 void IRATTR draw_background_1(SDL_Surface *surface)
 {
 	RenderTarget target = render_target(surface);
 	render_fill(surface, target.origin.x, target.origin.y, target.width, target.height, 0);
-
-	Uint8 **map = (Uint8 **)mapYPos + mapXbpPos - 12;
-	
-	for (int i = -1; i < 7; i++)
-	{
-		blit_background_row(surface, mapXPos, (i * 28) + backPos, map);
-		
-		map += 14;
-	}
+	draw_layer(surface, 0, mapXPos, mapYPos, mapXbpPos, backPos, false);
 }
 
 void IRATTR draw_background_2(SDL_Surface *surface)
@@ -193,16 +333,7 @@ void IRATTR draw_background_2(SDL_Surface *surface)
 	if (background2 != 0)
 	{
 		// water effect combines background 1 and 2 by synchronizing the x coordinate
-		int x = smoothies[1] ? mapXPos : mapX2Pos;
-		
-		Uint8 **map = (Uint8 **)mapY2Pos + (smoothies[1] ? mapXbpPos : mapX2bpPos) - 12;
-		
-		for (int i = -1; i < 7; i++)
-		{
-			blit_background_row(surface, x, (i * 28) + backPos2, map);
-			
-			map += 14;
-		}
+		draw_layer(surface, 1, smoothies[1] ? mapXPos : mapX2Pos, mapY2Pos, smoothies[1] ? mapXbpPos : mapX2bpPos, backPos2, false);
 	}
 	
 	/*Set Movement of background*/
@@ -226,14 +357,7 @@ void IRATTR draw_background_2_blend(SDL_Surface *surface)
 	if (map2YDelayMax > 1 && backMove2 < 2)
 		backMove2 = (map2YDelay == 1) ? 1 : 0;
 	
-	Uint8 **map = (Uint8 **)mapY2Pos + mapX2bpPos - 12;
-	
-	for (int i = -1; i < 7; i++)
-	{
-		blit_background_row_blend(surface, mapX2Pos, (i * 28) + backPos2, map);
-		
-		map += 14;
-	}
+	draw_layer(surface, 1, mapX2Pos, mapY2Pos, mapX2bpPos, backPos2, true);
 	
 	/*Set Movement of background*/
 	if (--map2YDelay == 0)
@@ -263,14 +387,7 @@ void IRATTR draw_background_3(SDL_Surface *surface)
 		mapY3Pos -= 15;   /*Map Width*/
 	}
 	
-	Uint8 **map = (Uint8 **)mapY3Pos + mapX3bpPos - 12;
-	
-	for (int i = -1; i < 7; i++)
-	{
-		blit_background_row(surface, mapX3Pos, (i * 28) + backPos3, map);
-		
-		map += 15;
-	}
+	draw_layer(surface, 2, mapX3Pos, mapY3Pos, mapX3bpPos, backPos3, false);
 }
 
 static void filter_screen(RenderTarget target, JE_shortint col, JE_shortint int_, bool filtration, bool transparency)
@@ -292,9 +409,29 @@ static void filter_screen(RenderTarget target, JE_shortint col, JE_shortint int_
 	}
 }
 
+// Camera targets filter the whole world surface; the filter is pointwise, so the classic crop is unchanged.
+static void filter_world(RenderTarget target, JE_shortint col, JE_shortint int_, bool filtration, bool transparency)
+{
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
+	for (int y = 0; y < target.height * target.scale; ++y)
+	{
+		Uint8 *pixel = target.pixels + y * target.physical_pitch;
+		for (int x = 0; x < target.width * target.scale; ++x, ++pixel)
+		{
+			if (col != -99 && filtration)
+				*pixel = ((Uint8)col << 4) | (*pixel & 15);
+			if (int_ != -99 && transparency)
+			{
+				unsigned int brightness = (*pixel & 15) + int_;
+				*pixel = (*pixel & 240) | (brightness >= 31 ? 0 : MIN(brightness, 15));
+			}
+		}
+	}
+}
+
 static void replay_filter(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	filter_screen(*target, command->args[0], command->args[1], command->args[2], command->args[3]);
+	(target->camera ? filter_world : filter_screen)(*target, command->args[0], command->args[1], command->args[2], command->args[3]);
 }
 
 void JE_filterScreen(JE_shortint col, JE_shortint int_)
@@ -317,7 +454,10 @@ void JE_filterScreen(JE_shortint col, JE_shortint int_)
 	
 	const int args[] = { col, int_, filtrationAvail, explosionTransparent };
 	if (!display_list_record(RENDER_OP_FILTER, replay_filter, VGAScreen, NULL, args, COUNTOF(args), false, RENDER_BOX_ALL))
-		filter_screen(render_target(VGAScreen), col, int_, filtrationAvail, explosionTransparent);
+	{
+		RenderTarget target = render_target(VGAScreen);
+		(target.camera ? filter_world : filter_screen)(target, col, int_, filtrationAvail, explosionTransparent);
+	}
 }
 
 void JE_checkSmoothies(void)
@@ -332,8 +472,75 @@ static inline Uint8 *shifted_pixel(RenderTarget target, int y, int x, int plane)
 	return render_row(target, y, target.scale == 2 ? plane >> 1 : 0) + x * target.scale + (plane & 1);
 }
 
+// Classic row carry within the 320-unit classic frame, on a camera's world surface.
+static inline Uint8 *classic_carry_pixel(RenderTarget target, int y, int x, int plane)
+{
+	if (x < 0) { --y; x += CLASSIC_UI_WIDTH; }
+	else if (x >= CLASSIC_UI_WIDTH) { ++y; x -= CLASSIC_UI_WIDTH; }
+	return world_pixel(target, x, y, plane);
+}
+
+static inline Uint8 wave_value(bool lava, Uint8 water_hue, Uint8 original, Uint8 shifted_source, Uint8 below, Uint8 above, bool has_source, bool has_above)
+{
+	if (lava)
+	{
+		Uint8 value = 0;
+		if (has_source)
+			value += (shifted_source & 15) * 2;
+		value += below & 15;
+		if (has_above)
+			value += above & 15;
+		return value / 4 | 112;
+	}
+	if ((original & 48) == 0)
+		return original;
+	return (((original & 15) + (below & 15)) / 2) | (water_hue << 4);
+}
+
+/* On a camera, the classic frame (320x185) runs the classic traversal and row carry first, then the rest of the world
+ * surface continues outward with the same phase w = 320 y + x (per 8-unit group) and direct neighbours. */
+static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
+{
+	assert(dst.scale == src.scale && dst.origin.x == src.origin.x && dst.origin.y == src.origin.y);
+	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
+	{
+		int w = 320 * 185 - 1;
+		for (int y = 184; y >= 0; --y)
+			for (int x = 319; x >= 0; x -= 8)
+			{
+				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
+				w -= 8;
+				for (int i = 0; i < 8; ++i)
+				{
+					const int offset = y * CLASSIC_UI_WIDTH + x - i, shifted_x = x - i + waver;
+					Uint8 *pixel = world_pixel(dst, x - i, y, plane);
+					*pixel = wave_value(lava, water_hue, *world_pixel(src, x - i, y, plane), *classic_carry_pixel(src, y, shifted_x, plane),
+						*classic_carry_pixel(dst, y + 1, shifted_x, plane), *classic_carry_pixel(dst, y - 1, shifted_x, plane),
+						offset + waver >= 0, offset + waver - CLASSIC_UI_WIDTH >= 0);
+				}
+			}
+		const int x0 = dst.origin.x + 8, x1 = dst.origin.x + dst.width - 8, y0 = dst.origin.y + 1, y1 = dst.origin.y + dst.height - 1;
+		for (int y = y1 - 1; y >= y0; --y)
+			for (int x = x1 - 1; x >= x0; --x)
+			{
+				if (x >= 0 && x < CLASSIC_UI_WIDTH && y >= 0 && y <= 184)
+					continue;
+				const int phase = CLASSIC_UI_WIDTH * y + (x | 7);
+				const int waver = lava ? abs(((phase >> 9) & 15) - 8) - 1 : abs(((phase >> 10) & 7) - 4) - 1;
+				Uint8 *pixel = world_pixel(dst, x, y, plane);
+				*pixel = wave_value(lava, water_hue, *world_pixel(src, x, y, plane), *world_pixel(src, x + waver, y, plane),
+					*world_pixel(dst, x + waver, y + 1, plane), *world_pixel(dst, x + waver, y - 1, plane), true, true);
+			}
+	}
+}
+
 static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
 {
+	if (dst.camera)
+	{
+		wave_camera(dst, src, lava, water_hue);
+		return;
+	}
 	assert(dst.scale == src.scale && dst.pitch == src.pitch);
 	// Each subpixel plane retains the logical phase and reverse traversal.
 	for (int plane = 0; plane < dst.scale * dst.scale; ++plane)
@@ -398,12 +605,14 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 
 static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice)
 {
-	assert(dst.scale == src.scale);
-	for (int y = 0; y < 184 * dst.scale; ++y)
+	assert(dst.scale == src.scale && dst.camera == src.camera);
+	// Pointwise: camera targets blend their whole world surface.
+	const int rows = dst.camera ? dst.height : 184, columns = dst.camera ? dst.width : 320;
+	for (int y = 0; y < rows * dst.scale; ++y)
 	{
 		Uint8 *pixel = dst.pixels + y * dst.physical_pitch;
 		const Uint8 *original = src.pixels + y * src.physical_pitch;
-		for (int x = 0; x < 320 * dst.scale; ++x, ++pixel, ++original)
+		for (int x = 0; x < columns * dst.scale; ++x, ++pixel, ++original)
 			{
 				*pixel = (((*original & 15) + (*pixel & 15)) / 2) | (ice ? 128 : *original & 240);
 			}
@@ -473,6 +682,15 @@ static void replay_star_pixel(const RenderCommand *command, RenderTarget *target
 	draw_star_pixel(*target, command->args[0], command->args[1], command->args[2]);
 }
 
+static void star_pixel(SDL_Surface *surface, RenderTarget target, int x, int y, int color, bool visible)
+{
+	const int args[] = { x, y, color };
+	display_list_classic_visible(visible);
+	if (!display_list_record(RENDER_OP_STAR, replay_star_pixel, surface, NULL, args, COUNTOF(args), false, (RenderBox){ x, y, x + 1, y + 1 }) && (visible || target.camera))
+		draw_star_pixel(target, x, y, color);
+	display_list_classic_visible(true);
+}
+
 void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
@@ -493,11 +711,16 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 				if (n && star->color - 4 < STARFIELD_HUE) break;
 				if ((n == 2 && star->position == 0) || (n == 4 && star->position < CLASSIC_UI_WIDTH)) continue;
 				int offset = star->position + offsets[n];
-				const int args[] = { offset % CLASSIC_UI_WIDTH, offset / CLASSIC_UI_WIDTH, star->color - (n ? 4 : 0) };
-				display_list_classic_visible(visible);
-				if (!display_list_record(RENDER_OP_STAR, replay_star_pixel, surface, NULL, args, COUNTOF(args), false, (RenderBox){ args[0], args[1], args[0] + 1, args[1] + 1 }) && visible)
-					draw_star_pixel(target, args[0], args[1], args[2]);
-				display_list_classic_visible(true);
+				const int x = offset % CLASSIC_UI_WIDTH, y = offset / CLASSIC_UI_WIDTH, color = star->color - (n ? 4 : 0);
+				star_pixel(surface, target, x, y, color, visible);
+				if (!target.camera)
+					continue;
+				// The field wraps every 65536 offsets; a camera also shows each star where it re-enters above row 0, and beside the left edge.
+				if (offset >= 65536 - 28 * CLASSIC_UI_WIDTH)
+					star_pixel(surface, target, floor_div(offset - 65536, 1) - CLASSIC_UI_WIDTH * floor_div(offset - 65536, CLASSIC_UI_WIDTH),
+					           floor_div(offset - 65536, CLASSIC_UI_WIDTH), color, false);
+				if (x >= CLASSIC_UI_WIDTH - 4)
+					star_pixel(surface, target, x - CLASSIC_UI_WIDTH, y, color, false);
 			}
 		}
 	}

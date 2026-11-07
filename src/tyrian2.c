@@ -22,6 +22,7 @@
 #include "tyrian2.h"
 #include "display_list.h"
 #include "gameplay_clock.h"
+#include "view.h"
 
 #include "animlib.h"
 #include "backgrnd.h"
@@ -78,7 +79,7 @@
 #define toupper _toupper
 #endif
 
-inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset);
+inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset, int cycle);
 
 boss_bar_t boss_bar[2];
 
@@ -196,7 +197,7 @@ void JE_starShowVGA(void)
 	skipStarShowVGA = false;
 }
 
-inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset)
+inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x_offset, signed int y_offset, signed int sprite_offset, int cycle)
 {
 	if (enemy[i].sprite2s == NULL)
 	{
@@ -206,7 +207,7 @@ inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x
 	
 	const int x = enemy[i].ex + x_offset + tempMapXOfs,
 	          y = enemy[i].ey + y_offset;
-	const unsigned int index = enemy[i].egr[enemy[i].enemycycle - 1] + sprite_offset;
+	const unsigned int index = enemy[i].egr[cycle - 1] + sprite_offset;
 
 	if (enemy[i].filter != 0)
 		blit_sprite2_filter(surface, x, y, *enemy[i].sprite2s, index, enemy[i].filter);
@@ -214,12 +215,31 @@ inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x
 		blit_sprite2(surface, x, y, *enemy[i].sprite2s, index);
 }
 
-static void blit_enemy_visible(SDL_Surface *surface, unsigned int i, int x, int y, int sprite_offset, bool visible)
+static void blit_enemy_visible(SDL_Surface *surface, unsigned int i, int x, int y, int sprite_offset, int cycle, bool visible)
 {
 	if (!visible && !display_list_recording()) return;
 	display_list_classic_visible(visible);
-	blit_enemy(surface, i, x, y, sprite_offset);
+	blit_enemy(surface, i, x, y, sprite_offset, cycle);
 	display_list_classic_visible(true);
+}
+
+// Animation frames for enemies outside the classic draw check, which freezes their simulated cycle; display only.
+static JE_byte cosmetic_cycle[COUNTOF(enemy)];
+
+static int cosmetic_frame(unsigned int i)
+{
+	const struct JE_SingleEnemyType *e = &enemy[i];
+	int cycle = cosmetic_cycle[i] ? cosmetic_cycle[i] : e->enemycycle;
+	if (e->aniactive == 1 && !(e->animax && cycle == e->animax))
+	{
+		++cycle;
+		if (cycle > e->ani && cycle != e->animax)
+			cycle = e->animin;
+	}
+	if (cycle < 1 || cycle > (int)COUNTOF(e->egr) || e->egr[cycle - 1] == 999)
+		cycle = e->enemycycle;
+	cosmetic_cycle[i] = cycle >= 1 && cycle <= (int)COUNTOF(e->egr) ? cycle : 0;
+	return cosmetic_cycle[i];
 }
 
 void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just drawing
@@ -228,7 +248,9 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
-		if (enemyAvail[i] != 1)
+		if (enemyAvail[i] == 1)
+			cosmetic_cycle[i] = 0;
+		else
 		{
 			enemy[i].mapoffset = tempMapXOfs;
 
@@ -274,17 +296,20 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				if (enemy[i].egr[enemy[i].enemycycle - 1] == 999)
 					goto enemy_gone;
 			}
-			if ((classic_draw || (enemy[i].enemycycle > 0 && enemy[i].enemycycle <= COUNTOF(enemy[i].egr))) && enemy[i].egr[enemy[i].enemycycle - 1] != 999)
+			const int cycle = classic_draw ? enemy[i].enemycycle : cosmetic_frame(i);
+			if (classic_draw)
+				cosmetic_cycle[i] = 0;
+			if ((classic_draw || (cycle > 0 && cycle <= (int)COUNTOF(enemy[i].egr))) && enemy[i].egr[cycle - 1] != 999)
 			{
 				if (enemy[i].size == 1)
 				{
-					blit_enemy_visible(VGAScreen, i, -6, -7, 0, classic_draw && enemy[i].ey > -13);
-					blit_enemy_visible(VGAScreen, i,  6, -7, 1, classic_draw && enemy[i].ey > -13);
-					blit_enemy_visible(VGAScreen, i, -6,  7, 19, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
-					blit_enemy_visible(VGAScreen, i,  6,  7, 20, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
+					blit_enemy_visible(VGAScreen, i, -6, -7, 0, cycle, classic_draw && enemy[i].ey > -13);
+					blit_enemy_visible(VGAScreen, i,  6, -7, 1, cycle, classic_draw && enemy[i].ey > -13);
+					blit_enemy_visible(VGAScreen, i, -6,  7, 19, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
+					blit_enemy_visible(VGAScreen, i,  6,  7, 20, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 				}
 				else
-					blit_enemy_visible(VGAScreen, i, 0, 0, 0, classic_draw && enemy[i].ey > -13);
+					blit_enemy_visible(VGAScreen, i, 0, 0, 0, cycle, classic_draw && enemy[i].ey > -13);
 			}
 			if (classic_draw) enemy[i].filter = 0;
 
@@ -682,6 +707,8 @@ void JE_main(void)
 start_level:
 	gameplay_clock_stop();
 	display_list_reset();
+	// End-of-level drawing uses classic playfield coordinates.
+	view_overlay_begin();
 
 #ifdef WITH_SDL3
 	mouseSetRelative(main_window, false);
@@ -747,6 +774,7 @@ start_level:
 			if (timedBattleMode)
 			{
 				mainLevel = 0;
+				view_gameplay_end();
 				return;
 			}
 
@@ -765,10 +793,12 @@ start_level:
 	}
 	doNotSaveBackup = false;
 
+	view_gameplay_end();
 	if (play_demo)
 		return;
 
 start_level_first:
+	view_gameplay_end();
 
 	set_volume(tyrMusicVolume, fxVolume);
 
@@ -821,7 +851,13 @@ start_level_first:
 		player[i].last_y_shot_move = player[i].y;
 	}
 	
+	view_gameplay_begin();
 	JE_loadPic(VGAScreen, twoPlayerMode ? 6 : 3, false);
+#ifdef OPENTYRIAN_DEV_HARNESS
+	// Crop gates compare playfields without HUD art; the classic picture frames the playfield's last column.
+	if (dev_harness_hide_hud())
+		render_fill(VGAScreenSeg, 0, 0, RENDER_CLASSIC_VIEW.w, RENDER_CLASSIC_VIEW.h, 0);
+#endif
 
 	JE_drawOptions();
 
@@ -1147,6 +1183,7 @@ start_level_first:
 level_loop:
 	gameplay_clock_tick_begin();
 	diagnostics_tick_begin();
+	view_tick();
 	display_list_begin_tick();
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_tick_begin();

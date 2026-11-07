@@ -26,7 +26,7 @@ typedef enum
 typedef struct { Sint16 x0, y0, x1, y1; } RenderBox;
 #define RENDER_BOX_ALL ((RenderBox){ INT16_MIN, INT16_MIN, INT16_MAX, INT16_MAX })
 
-// Bounds of a span draw; unclipped spans that cross a row end on a classic target cover the neighbouring rows.
+// Bounds of a span draw; unclipped spans that cross a classic row end cover the neighbouring rows.
 RenderBox render_span_box(SDL_Surface *surface, int x, int y, int width, int height, bool clip);
 
 enum { RENDER_COMMAND_CLASSIC_VISIBLE = 1, RENDER_COMMAND_PRESENT = 2 };

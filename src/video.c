@@ -20,6 +20,7 @@
 #include "dev_harness.h"
 #include "video.h"
 #include "display_list.h"
+#include "view.h"
 
 #include "keyboard.h"
 #include "opentyr.h"
@@ -73,6 +74,7 @@ static SDL_Texture *main_window_texture = NULL;
 #endif
 
 static ScalerFunction scaler_function;
+static Uint32 texture_format;
 
 #ifndef WITH_SDL
 static void init_renderer(void);
@@ -484,6 +486,7 @@ static void init_texture(void)
 #endif
 
 	main_window_texture = SDL_CreateTexture(main_window_renderer, format, SDL_TEXTUREACCESS_STREAMING, scaler_w, scaler_h);
+	texture_format = format;
 
 	if (main_window_texture == NULL)
 	{
@@ -680,7 +683,7 @@ void JE_showVGA(void)
 {
 	// Presenting while recording means a loop drew outside display_list_suspend().
 	assert(!display_list_recording());
-	scale_and_flip(VGAScreen);
+	scale_and_flip(view_presented(VGAScreen));
 }
 
 static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)
@@ -757,11 +760,30 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 	dst_rect->y = (win_h - dst_rect->h) / 2;
 }
 
+// The texture follows the presented canvas: 320x200 classic UI or the 384x216 wide canvas, both at render density.
+static void match_texture(SDL_Surface *src_surface)
+{
+	const RenderTarget target = render_target(src_surface);
+	if (target.width == render_context.ui_width && target.height == render_context.ui_height)
+		return;
+	render_context.ui_width = target.width;
+	render_context.ui_height = target.height;
+	SDL_DestroyTexture(main_window_texture);
+	main_window_texture = SDL_CreateTexture(main_window_renderer, texture_format, SDL_TEXTUREACCESS_STREAMING, src_surface->w, src_surface->h);
+	if (main_window_texture == NULL)
+	{
+		_fprintf(stderr, "error: failed to create scaler texture %dx%d: %s\n", src_surface->w, src_surface->h, SDL_GetError());
+		exit(EXIT_FAILURE);
+	}
+	SDL_Log("Presenting %dx%d canvas (logical %dx%d)", src_surface->w, src_surface->h, target.width, target.height);
+}
+
 static void scale_and_flip(SDL_Surface *src_surface)
 {
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_frame(src_surface);
 #endif
+	match_texture(src_surface);
 
 	{
 	DIAGNOSTIC_SCOPE(DIAG_UPLOAD);

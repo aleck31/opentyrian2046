@@ -141,8 +141,9 @@ static void copy_linear(RenderTarget dst, int offset, RenderTarget src, int sour
 RenderBox render_span_box(SDL_Surface *surface, int x, int y, int width, int height, bool clip)
 {
 	const RenderTarget *target = render_target_ref(surface);
-	// Unclipped spans past a row end continue on the neighbouring row.
-	if (!clip && !target->camera && (x < target->origin.x || x + width > target->origin.x + target->width))
+	// Unclipped spans past a row end continue on the neighbouring row; camera targets reproduce that carry within the classic frame.
+	const int left = target->camera ? 0 : target->origin.x, right = target->camera ? CLASSIC_UI_WIDTH : target->origin.x + target->width;
+	if (!clip && (x < left || x + width > right))
 		return (RenderBox){ INT16_MIN, MAX(INT16_MIN, y - 1), INT16_MAX, MIN(INT16_MAX, y + height + 1) };
 	return (RenderBox){ x, y, x + width, y + height };
 }
@@ -222,6 +223,35 @@ void render_image_init(RenderImage *image, int width, int height, const Uint8 *p
 			image->pixels[y * image->width + x] = pixels[src];
 			image->coverage[y * image->width + x] = coverage[src];
 		}
+}
+
+static Uint8 *mirror_planes(const Uint8 *planes, int width, int height)
+{
+	const size_t count = (size_t)width * height;
+	Uint8 *mirror = malloc(2 * count);
+	if (!mirror) abort();
+	for (size_t plane = 0; plane < 2; ++plane)
+		for (int y = 0; y < height; ++y)
+			for (int x = 0; x < width; ++x)
+				mirror[plane * count + y * width + x] = planes[plane * count + y * width + width - 1 - x];
+	return mirror;
+}
+
+void render_image_mirror(RenderImage *image, const RenderImage *source)
+{
+	*image = *source;
+	image->lifetime = calloc(1, sizeof(*image->lifetime));
+	if (!image->lifetime) abort();
+	image->lifetime->references = 1;
+	image->generation = image->lifetime->generation = ++image_generation;
+	const size_t count = (size_t)image->width * image->height;
+	image->pixels = mirror_planes(source->pixels, image->width, image->height);
+	image->coverage = image->pixels + count;
+	if (source->hd_pixels)
+	{
+		image->hd_pixels = mirror_planes(source->hd_pixels, image->width, image->height);
+		image->hd_coverage = image->hd_pixels + count;
+	}
 }
 
 static void release_lifetime(RenderImageLifetime *lifetime)
