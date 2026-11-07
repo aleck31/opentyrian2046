@@ -4,6 +4,7 @@
 #include "file.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -95,6 +96,22 @@ invalid:
 	free(bank->data);
 	free(bank->rejected_records);
 	free(bank);
+	return NULL;
+}
+
+FILE *hd_companion_open(const char *name)
+{
+	char subdir[1024];
+	if (snprintf(subdir, sizeof(subdir), "%s/hd", data_dir()) >= (int)sizeof(subdir))
+		return NULL;
+	const char *directories[] = { hd_overlay_dir, subdir, data_dir() };
+	for (unsigned int i = 0; i < COUNTOF(directories); ++i)
+		if (directories[i] && *directories[i])
+		{
+			FILE *file = dir_fopen(directories[i], name, "rb");
+			if (file)
+				return file;
+		}
 	return NULL;
 }
 

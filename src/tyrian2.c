@@ -23,6 +23,7 @@
 #include "display_list.h"
 #include "gameplay_clock.h"
 #include "view.h"
+#include "map_edges.h"
 
 #include "animlib.h"
 #include "backgrnd.h"
@@ -3088,6 +3089,7 @@ new_game:
 	FILE *shpFile = dir_fopen_die(data_dir(), tempStr, "rb");
 	HDBank *tileBank = hd_bank_open(data_dir(), tempStr, 3);
 	background_images_clear();
+	map_edges_begin_level();
 
 	for (int z = 0; z < 600; z++)
 	{
@@ -3108,6 +3110,7 @@ new_game:
 				background_image_load(0, x, z, shape, tileBank);
 
 				ref[0][x] = megaData1.shapes[x].sh;
+				map_edges_reference(0, x, ref[0][x]);
 			}
 		}
 
@@ -3133,6 +3136,7 @@ new_game:
 				{
 					ref[1][x] = NULL;
 				}
+				map_edges_reference(1, x, ref[1][x]);
 			}
 		}
 
@@ -3158,6 +3162,7 @@ new_game:
 				{
 					ref[2][x] = NULL;
 				}
+				map_edges_reference(2, x, ref[2][x]);
 			}
 		}
 	}
@@ -3199,6 +3204,8 @@ new_game:
 	}
 
 	efclose(level_f);
+	map_edges_load(episodeNum, lvlFileNum);
+	map_edges_pad_maps();
 
 	/* Note: The map data is automatically calculated with the correct mapsh
 	value and then the pointer is calculated using the formula (MAPSH-1)*168.

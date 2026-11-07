@@ -139,6 +139,7 @@ struct JE_EventRecType
 
 struct JE_MegaDataType1
 {
+	JE_byte *top_pad[2][14]; /* rows -2 and -1: the pointer walk can read above row 0 */
 	JE_MapType mainmap;
 	struct
 	{
@@ -150,6 +151,7 @@ struct JE_MegaDataType1
 
 struct JE_MegaDataType2
 {
+	JE_byte *top_pad[2][14]; /* rows -2 and -1: the pointer walk can read above row 0 */
 	JE_MapType2 mainmap;
 	struct
 	{
@@ -162,6 +164,7 @@ struct JE_MegaDataType2
 
 struct JE_MegaDataType3
 {
+	JE_byte *top_pad[2][15]; /* rows -2 and -1: the pointer walk can read above row 0 */
 	JE_MapType3 mainmap;
 	struct
 	{

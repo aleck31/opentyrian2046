@@ -20,6 +20,7 @@
  */
 #include "backgrnd.h"
 #include "display_list.h"
+#include "map_edges.h"
 
 #include "config.h"
 #include "mtrand.h"
@@ -241,14 +242,11 @@ static MapLayer map_layer(int layer)
 	}
 }
 
-// The layer's tile at a logical map cell; nothing is drawn outside the authored map.
+// The layer's tile at a logical map cell; cells outside the authored map come from the level's edge columns.
 static Uint8 *logical_cell(int layer, int row, int col, bool *mirror)
 {
 	const MapLayer map = map_layer(layer);
-	*mirror = false;
-	if (row >= 0 && row < map.rows && col >= 0 && col < map.columns)
-		return map.base[row * map.columns + col];
-	return NULL;
+	return map_edges_cell(layer, row, col, map.base, map.columns, map.rows, mirror);
 }
 
 // World rows and columns the camera needs from a layer: the view, the wave filter's reach, and the flip smoothie's mirror.
