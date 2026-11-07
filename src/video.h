@@ -31,8 +31,10 @@
 #endif
 #endif
 
-#define vga_width 320
-#define vga_height 200
+#include "render.h"
+
+#define vga_width CLASSIC_UI_WIDTH
+#define vga_height CLASSIC_UI_HEIGHT
 
 #ifdef VITA
 typedef enum {

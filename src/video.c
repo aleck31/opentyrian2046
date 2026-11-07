@@ -81,6 +81,9 @@ static void deinit_texture(void);
 static int window_get_display_index(void);
 static void window_center_in_display(int display_index);
 static void calc_dst_render_rect(SDL_Surface *src_surface, SDL_Rect *dst_rect);
+#ifdef OPENTYRIAN_DEV_HARNESS
+static void test_video_transforms(void);
+#endif
 #endif
 
 #ifndef WITH_SDL
@@ -323,8 +326,7 @@ void init_video(void)
     }
 #endif
 
-	// Create the software surfaces that the game renders to. These are all 320x200x8 regardless
-	// of the window size or monitor resolution.
+	// Indexed composition dimensions are independent of the window.
 #ifdef WITH_SDL3
     VGAScreen = VGAScreenSeg = SDL_CreateSurface(vga_width, vga_height, SDL_GetPixelFormatForMasks(8, 0, 0, 0, 0));
     VGAScreen2 = SDL_CreateSurface(vga_width, vga_height, SDL_GetPixelFormatForMasks(8, 0, 0, 0, 0));
@@ -334,6 +336,10 @@ void init_video(void)
 	VGAScreen2 = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
 	game_screen = SDL_CreateRGBSurface(0, vga_width, vga_height, 8, 0, 0, 0, 0);
 #endif
+
+	render_context.display = VGAScreenSeg;
+	render_context.game = game_screen;
+	render_context.scratch = VGAScreen2;
 
 	// The game code writes to surface->pixels directly without locking, so make sure that we
 	// indeed created software surfaces that support this.
@@ -389,6 +395,10 @@ void init_video(void)
 	SDL_SetRenderDrawColor(main_window_renderer, 0, 0, 0, 255);
 	SDL_RenderClear(main_window_renderer);
 	SDL_RenderPresent(main_window_renderer);
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (getenv("OPENTYRIAN_VIDEO_TEST"))
+		test_video_transforms();
+#endif
 }
 
 void deinit_video(void)
@@ -794,21 +804,54 @@ static void scale_and_flip(SDL_Surface *src_surface)
 /** Maps a specified point in game screen coordinates to window coordinates. */
 void mapScreenPointToWindow(Sint32 *const inout_x, Sint32 *const inout_y)
 {
-	*inout_x = (2 * *inout_x + 1) * last_output_rect.w / (2 * VGAScreen->w) + last_output_rect.x;
-	*inout_y = (2 * *inout_y + 1) * last_output_rect.h / (2 * VGAScreen->h) + last_output_rect.y;
+	*inout_x = (2 * *inout_x + 1) * last_output_rect.w / (2 * render_context.ui_width) + last_output_rect.x;
+	*inout_y = (2 * *inout_y + 1) * last_output_rect.h / (2 * render_context.ui_height) + last_output_rect.y;
 }
 
 /** Maps a specified point in window coordinates to game screen coordinates. */
 void mapWindowPointToScreen(Sint32 *const inout_x, Sint32 *const inout_y)
 {
-	*inout_x = (2 * (*inout_x - last_output_rect.x) + 1) * VGAScreen->w / (2 * last_output_rect.w);
-	*inout_y = (2 * (*inout_y - last_output_rect.y) + 1) * VGAScreen->h / (2 * last_output_rect.h);
+	*inout_x = (2 * (*inout_x - last_output_rect.x) + 1) * render_context.ui_width / (2 * last_output_rect.w);
+	*inout_y = (2 * (*inout_y - last_output_rect.y) + 1) * render_context.ui_height / (2 * last_output_rect.h);
 }
 
 /** Scales a distance in window coordinates to game screen coordinates. */
 void scaleWindowDistanceToScreen(Sint32 *const inout_x, Sint32 *const inout_y)
 {
-	*inout_x = (2 * *inout_x + 1) * VGAScreen->w / (2 * last_output_rect.w);
-	*inout_y = (2 * *inout_y + 1) * VGAScreen->h / (2 * last_output_rect.h);
+	*inout_x = (2 * *inout_x + 1) * render_context.ui_width / (2 * last_output_rect.w);
+	*inout_y = (2 * *inout_y + 1) * render_context.ui_height / (2 * last_output_rect.h);
 }
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+static void test_video_transforms(void)
+{
+	last_output_rect = (SDL_Rect){ 17, 23, 960, 600 };
+	for (int y = 0; y < render_context.ui_height; ++y)
+		for (int x = 0; x < render_context.ui_width; ++x)
+		{
+			Sint32 px = x, py = y;
+			mapScreenPointToWindow(&px, &py);
+			mapWindowPointToScreen(&px, &py);
+			if (px != x || py != y)
+				abort();
+		}
+	SDL_FillSurfaceRect(VGAScreen, NULL, 85);
+	rgb_palette[85] = SDL_MapRGB(main_window_tex_format, NULL, 32, 64, 128);
+	for (unsigned int i = 0; i < scalers_count; ++i)
+	{
+		if (!init_scaler(i))
+			abort();
+		scaler_function(VGAScreen, main_window_texture);
+		SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, NULL);
+		SDL_Surface *readback = SDL_RenderReadPixels(main_window_renderer, NULL);
+		Uint8 r, g, b, a;
+		if (!readback || !SDL_ReadSurfacePixel(readback, readback->w / 2, readback->h / 2, &r, &g, &b, &a) ||
+		    r != 32 || g != 64 || b != 128)
+			abort();
+		SDL_DestroySurface(readback);
+	}
+	printf("video gate: 64000 mouse targets and %u scaler uploads pass\n", scalers_count);
+	exit(EXIT_SUCCESS);
+}
+#endif
 

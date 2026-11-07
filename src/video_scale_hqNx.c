@@ -187,8 +187,8 @@ void hq2x_32( SDL_Surface *src_surface, SDL_Surface *dst_surface )
         dst_pitch = dst_surface->pitch;
     const int dst_Bpp = 4;         // dst_surface->format->BytesPerPixel
     
-    const int height = vga_height, // src_surface->h
-              width = vga_width;   // src_surface->w
+    const int height = src_surface->h,
+              width = src_surface->w;
     
     int prevline, nextline;
     
@@ -2980,8 +2980,8 @@ void hq3x_32( SDL_Surface *src_surface, SDL_Surface *dst_surface )
         dst_pitch = dst_surface->pitch;
     const int dst_Bpp = 4;         // dst_surface->format->BytesPerPixel
     
-    const int height = vga_height, // src_surface->h
-              width = vga_width;   // src_surface->w
+    const int height = src_surface->h,
+              width = src_surface->w;
     
     int prevline, nextline;
     
@@ -6833,8 +6833,8 @@ void hq4x_32( SDL_Surface *src_surface, SDL_Surface *dst_surface )
         dst_pitch = dst_surface->pitch;
     const int dst_Bpp = 4;         // dst_surface->format->BytesPerPixel
     
-    const int height = vga_height, // src_surface->h
-              width = vga_width;   // src_surface->w
+    const int height = src_surface->h,
+              width = src_surface->w;
     
     int prevline, nextline;
     
@@ -12057,8 +12057,8 @@ void hq2x_32(SDL_Surface *src_surface, SDL_Texture *dst_texture)
 	int dst_pitch;
 
 	const int dst_Bpp = 4,         // dst_surface->format->BytesPerPixel
-	          height = vga_height, // src_surface->h
-	          width = vga_width;   // src_surface->w
+	          height = src_surface->h,
+	          width = src_surface->w;
 
 	void* tmp_ptr;
 	SDL_LockTexture(dst_texture, NULL, &tmp_ptr, &dst_pitch);
@@ -14861,8 +14861,8 @@ void hq3x_32(SDL_Surface *src_surface, SDL_Texture *dst_texture)
 	int dst_pitch;
 
 	const int dst_Bpp = 4,         // dst_surface->format->BytesPerPixel
-	          height = vga_height, // src_surface->h
-	          width = vga_width;   // src_surface->w
+	          height = src_surface->h,
+	          width = src_surface->w;
 
 	void* tmp_ptr;
 	SDL_LockTexture(dst_texture, NULL, &tmp_ptr, &dst_pitch);
@@ -18725,8 +18725,8 @@ void hq4x_32(SDL_Surface *src_surface, SDL_Texture *dst_texture)
 	int dst_pitch;
 
 	const int dst_Bpp = 4,         // dst_surface->format->BytesPerPixel
-	          height = vga_height, // src_surface->h
-	          width = vga_width;   // src_surface->w
+	          height = src_surface->h,
+	          width = src_surface->w;
 
 	void* tmp_ptr;
 	SDL_LockTexture(dst_texture, NULL, &tmp_ptr, &dst_pitch);
