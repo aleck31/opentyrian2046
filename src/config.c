@@ -199,7 +199,7 @@ JE_byte    superArcadeMode;
 JE_byte    superArcadePowerUp;
 
 JE_real linkGunDirec;
-JE_byte inputDevice[2] = { 1, 2 }; // 0:any  1:keyboard  2:mouse  3+:joystick
+JE_byte inputDevice[2] = { 3, 4 }; // 0:any  1:keyboard  2:mouse  3+:joystick
 
 JE_byte secretHint;
 JE_byte background3over;
@@ -597,6 +597,7 @@ void JE_loadGame(JE_byte slot)
 	secretHint = saveFiles[slot-1].secretHint;
 	inputDevice[0] = saveFiles[slot-1].input1;
 	inputDevice[1] = saveFiles[slot-1].input2;
+	resolve_input_devices();
 
 	for (uint port = 0; port < 2; ++port)
 	{
@@ -1050,6 +1051,12 @@ void JE_loadConfiguration(void)
 			memcpy(&saveFiles[z].secretHint, p, sizeof(JE_byte)); p++;
 			memcpy(&saveFiles[z].input1, p, sizeof(JE_byte)); p++;
 			memcpy(&saveFiles[z].input2, p, sizeof(JE_byte)); p++;
+			// Games saved with the old keyboard-and-mouse default take the two joysticks
+			if (saveFiles[z].input1 == 1 && saveFiles[z].input2 == 2)
+			{
+				saveFiles[z].input1 = 3;
+				saveFiles[z].input2 = 4;
+			}
 			
 			/* booleans were 1 byte in pascal -- working around it */
 			Uint8 temp;

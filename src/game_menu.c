@@ -777,11 +777,9 @@ void JE_itemScreen(void)
 		/* 2 player input devices */
 		if (curMenu == MENU_2_PLAYER_ARCADE)
 		{
+			resolve_input_devices();
 			for (uint i = 0; i < COUNTOF(inputDevice); i++)
 			{
-				if (inputDevice[i] > 2 + joysticks)
-					inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
-
 				char temp[64];
 				if (joysticks > 1 && inputDevice[i] > 2)
 					snprintf(temp, sizeof(temp), "%s %d", inputDevices[2], inputDevice[i] - 2);

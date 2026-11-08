@@ -221,8 +221,9 @@ void poll_joystick(int j)
 		joystick[j].input_pressed |= joystick[j].action_pressed[d];
 	}
 
-	joystick[j].confirm = joystick[j].action[0] || joystick[j].action[4];   
-	joystick[j].cancel = joystick[j].action[1] || joystick[j].action[5];
+	// In menus fire and pause confirm, change fire and menu go back: A/Start and B/Back on a gamepad
+	joystick[j].confirm = joystick[j].action[0] || joystick[j].action[5];
+	joystick[j].cancel = joystick[j].action[1] || joystick[j].action[4];
 	
 	// if new input, reset press-repeat delay
 	if (joystick[j].input_pressed)
@@ -236,6 +237,14 @@ void poll_joysticks(void)
 	
 	for (int j = 0; j < joysticks; j++)
 		poll_joystick(j);
+}
+
+// A 2-player input device whose joystick isn't connected becomes the keyboard, or the mouse when the other player has the keyboard
+void resolve_input_devices(void)
+{
+	for (uint i = 0; i < COUNTOF(inputDevice); i++)
+		if (inputDevice[i] > 2 + joysticks)
+			inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
 }
 
 // sends SDL KEYDOWN and KEYUP events for a key
@@ -431,6 +440,83 @@ void refresh_joysticks(void)
 }
 #endif
 
+// SDL3 ports without fixed console buttons take gamepad defaults from SDL's gamepad mapping
+#if defined(WITH_SDL3) && !defined(__PS2__) && !defined(VITA) && !defined(PSP) && !defined(__3DS__)
+#define GAMEPAD_MAPPED_DEFAULTS
+
+// Gamepad buttons for fire, change fire, left sidekick, right sidekick, menu and pause
+static const SDL_GamepadButton default_gamepad_buttons[6] =
+{
+	SDL_GAMEPAD_BUTTON_SOUTH,
+	SDL_GAMEPAD_BUTTON_EAST,
+	SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+	SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+	SDL_GAMEPAD_BUTTON_BACK,
+	SDL_GAMEPAD_BUTTON_START,
+};
+
+// Assigns the joystick buttons that SDL maps to default_gamepad_buttons to the six actions.
+// Changes nothing and returns false unless all six map to plain buttons.
+static bool assign_gamepad_actions(int j)
+{
+	SDL_JoystickID id = SDL_GetJoystickID(joystick[j].handle);
+	if (!SDL_IsGamepad(id))
+		return false;
+
+	SDL_Gamepad *gamepad = SDL_OpenGamepad(id);
+	if (gamepad == NULL)
+		return false;
+
+	int count = 0;
+	SDL_GamepadBinding **bindings = SDL_GetGamepadBindings(gamepad, &count);
+
+	int buttons[COUNTOF(default_gamepad_buttons)];
+	uint found = 0;
+	for (uint a = 0; a < COUNTOF(default_gamepad_buttons) && found == a; ++a)
+	{
+		for (int i = 0; i < count; ++i)
+		{
+			const SDL_GamepadBinding *binding = bindings[i];
+			if (binding->output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && binding->output.button == default_gamepad_buttons[a] &&
+			    binding->input_type == SDL_GAMEPAD_BINDTYPE_BUTTON)
+			{
+				buttons[found++] = binding->input.button;
+				break;
+			}
+		}
+	}
+
+	SDL_free(bindings);
+	SDL_CloseGamepad(gamepad);
+
+	if (found < COUNTOF(default_gamepad_buttons))
+		return false;
+
+	for (uint a = 0; a < COUNTOF(default_gamepad_buttons); ++a)
+	{
+		memset(joystick[j].assignment[4 + a], 0, sizeof(joystick[j].assignment[4 + a]));  // type NONE
+		joystick[j].assignment[4 + a][0].type = BUTTON;
+		joystick[j].assignment[4 + a][0].num = buttons[a];
+	}
+	return true;
+}
+
+// Whether the actions hold the raw default of earlier versions, buttons 1-6 in order, which puts pause on a gamepad's Guide button
+static bool has_raw_action_defaults(int j)
+{
+	const int buttons = SDL_GetNumJoystickButtons(joystick[j].handle);
+
+	for (int a = 0; a < 6; ++a)
+	{
+		const Joystick_assignment *assignment = joystick[j].assignment[4 + a];
+		const Joystick_assignment raw = { .type = a < buttons ? BUTTON : NONE, .num = a };
+		if (!joystick_assignment_cmp(&assignment[0], &raw) || assignment[1].type != NONE)
+			return false;
+	}
+	return true;
+}
+#endif
+
 void reset_joystick_assignments(int j)
 {
 	assert(j < joysticks);
@@ -548,6 +634,9 @@ void reset_joystick_assignments(int j)
 
     joystick[j].assignment[9][0].type = BUTTON;
     joystick[j].assignment[9][0].num = 3; // START (pause)
+#elif defined(GAMEPAD_MAPPED_DEFAULTS)
+	// A, B, LB, RB, Back and Start; Android TV takes the Guide button for itself
+	assign_gamepad_actions(j);
 #endif
 
 	joystick[j].analog = false;
@@ -608,7 +697,13 @@ bool load_joystick_assignments(Config *config, int j)
 			code_to_assignment(&joystick[j].assignment[a][i], value);
 		}
 	}
-	
+
+#ifdef GAMEPAD_MAPPED_DEFAULTS
+	// Actions saved with the earlier raw default move to the gamepad default; directions and other settings stay
+	if (has_raw_action_defaults(j))
+		assign_gamepad_actions(j);
+#endif
+
 	return true;
 }
 

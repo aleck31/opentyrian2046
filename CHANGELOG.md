@@ -23,7 +23,6 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Small enemies entering at the top of the wide view fade in over four ticks.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
-- Starting 2-player arcade with two joysticks connected gives each player one, unless a player has already chosen a joystick.
 
 ### Changed
 
@@ -38,6 +37,9 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - The Android app needs Android 9 or newer and ships armeabi-v7a and arm64-v8a only. The APK bundles your HD files along with the data.
 - Android defaults to Integer scaling instead of Fit 4:3 and always runs fullscreen.
 - Only SDL3 desktop and Android are supported. The other ports are frozen at the upstream base and are no longer built.
+- Gamepads default to A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause. The old default, buttons 1–6, put pause on the Guide button, which Android TV keeps for itself. Assignments saved with the old default switch to the new one; custom assignments stay.
+- In menus, a gamepad's A and Start confirm, and B and Back go back.
+- A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2 instead of the keyboard and mouse. A player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard. Saved games that hold the old keyboard-and-mouse default switch to the joysticks.
 
 ### Fixed
 
