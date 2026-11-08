@@ -308,6 +308,13 @@ void blit_sprite2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprit
 	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_DARK, 0, 0, false);
 }
 
+void blit_sprite2_shade(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index, Sint8 value)
+{
+	if (index == 0 || index > sprites.count)
+		return;
+	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_SHADE, 0, value, false);
+}
+
 void blit_sprite2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index, Uint8 filter)
 {
 	if (index == 0 || index > sprites.count)

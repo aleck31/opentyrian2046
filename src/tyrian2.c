@@ -24,6 +24,7 @@
 #include "gameplay_clock.h"
 #include "view.h"
 #include "hud.h"
+#include "wide_polish.h"
 #include "map_edges.h"
 
 #include "animlib.h"
@@ -110,14 +111,18 @@ static void replay_lighting(const RenderCommand *command, RenderTarget *target, 
 	int lightx = command->args[6], lighty = command->args[7];
 	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
 	assert(dst.scale == src.scale);
+	const bool haze = haze_active(target);
+	const int crop_x = viewport.x + crop.x - view.x, crop_y = viewport.y + crop.y - view.y;
 	for (int row = 0; row < view.h; ++row)
 		for (int subrow = 0; subrow < dst.scale; ++subrow)
 		{
+			const bool band = viewport.y + row < crop_y || viewport.y + row >= crop_y + crop.h;
 			const int y = crop.y + crop.h - (view.y + row);
 			Uint8 *d = render_row(dst, viewport.y + row - dst.origin.y, subrow) + (viewport.x - dst.origin.x) * dst.scale;
 			const Uint8 *s = render_row(src, view.y + row - src.origin.y, subrow) + (view.x - src.origin.x) * src.scale;
 			for (int col = 0; col < view.w; ++col)
 			{
+				const bool hazed = haze && (band || viewport.x + col < crop_x || viewport.x + col >= crop_x + crop.w);
 				const int x = crop.x + crop.w - (view.x + col);
 				for (int subpixel = 0; subpixel < dst.scale; ++subpixel, ++d, ++s)
 				{
@@ -132,22 +137,37 @@ static void replay_lighting(const RenderCommand *command, RenderTarget *target, 
 						value = (original & 240) | (((original & 15) + 3 * (5 - (distance - y))) / 4);
 					else
 						value = (original & 240) | ((original & 15) >> 2);
-					*d = value;
+					*d = hazed ? haze_index(value) : value;
 				}
 			}
 		}
 }
 
 // One command copies the camera's view into the display; the flip smoothie mirrors it about the classic crop's centre.
+// In the wide view the margin haze dims each copied row outside the classic crop, before any overlay draws there.
 static void replay_present(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
 	const SDL_Rect view = { command->args[0], command->args[1], command->args[2], command->args[3] };
 	const SDL_Point viewport = { command->args[4], command->args[5] };
 	const bool flip = command->args[6];
 	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	const bool haze = haze_active(target);
+	const int crop_x = viewport.x + crop.x - view.x, crop_y = viewport.y + crop.y - view.y;
 	for (int row = 0; row < view.h; ++row)
+	{
 		render_copy(target->surface, viewport.x, viewport.y + row, source->surface, view.x,
 		            flip ? 2 * crop.y + crop.h - 1 - (view.y + row) : view.y + row, view.w, 1);
+		if (!haze)
+			continue;
+		const int y = viewport.y + row;
+		if (y < crop_y || y >= crop_y + crop.h)
+			haze_span(*target, y, viewport.x, view.w);
+		else
+		{
+			haze_span(*target, y, viewport.x, crop_x - viewport.x);
+			haze_span(*target, y, crop_x + crop.w, viewport.x + view.w - crop_x - crop.w);
+		}
+	}
 }
 
 void JE_starShowVGA(void)
@@ -231,6 +251,19 @@ static void blit_enemy_visible(SDL_Surface *surface, unsigned int i, int x, int 
 
 // Animation frames for enemies outside the classic draw check, which freezes their simulated cycle; display only.
 static JE_byte cosmetic_cycle[COUNTOF(enemy)];
+// Ticks a small enemy has been drawn; it fades in over FADE_TICKS while drawn hidden in the top band. Display only.
+enum { FADE_TICKS = 4, FADE_STEP = 3 };
+static JE_byte fade_age[COUNTOF(enemy)];
+
+static void blit_enemy_faded(SDL_Surface *surface, unsigned int i, int cycle)
+{
+	if (!display_list_recording() || enemy[i].sprite2s == NULL)
+		return;
+	display_list_classic_visible(false);
+	blit_sprite2_shade(surface, enemy[i].ex + tempMapXOfs, enemy[i].ey, *enemy[i].sprite2s, enemy[i].egr[cycle - 1],
+	                   -FADE_STEP * (FADE_TICKS - fade_age[i]));
+	display_list_classic_visible(true);
+}
 
 static int cosmetic_frame(unsigned int i)
 {
@@ -255,7 +288,7 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 	for (int i = enemyOffset - 25; i < enemyOffset; i++)
 	{
 		if (enemyAvail[i] == 1)
-			cosmetic_cycle[i] = 0;
+			cosmetic_cycle[i] = fade_age[i] = 0;
 		else
 		{
 			enemy[i].mapoffset = tempMapXOfs;
@@ -314,8 +347,12 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 					blit_enemy_visible(VGAScreen, i, -6,  7, 19, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 					blit_enemy_visible(VGAScreen, i,  6,  7, 20, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 				}
+				else if (classic_draw && enemy[i].ey <= -13 && fade_age[i] < FADE_TICKS && enemy[i].filter == 0)
+					blit_enemy_faded(VGAScreen, i, cycle);
 				else
 					blit_enemy_visible(VGAScreen, i, 0, 0, 0, cycle, classic_draw && enemy[i].ey > -13);
+				if (enemy[i].size != 1 && fade_age[i] < FADE_TICKS)
+					++fade_age[i];
 			}
 			if (classic_draw) enemy[i].filter = 0;
 
@@ -858,6 +895,7 @@ start_level_first:
 	}
 	
 	view_gameplay_begin();
+	shot_tails_clear();
 	JE_loadPic(VGAScreen, twoPlayerMode ? 6 : 3, false);
 #ifdef OPENTYRIAN_DEV_HARNESS
 	// Crop gates compare playfields without HUD art; the classic picture frames the playfield's last column.
@@ -1922,9 +1960,15 @@ draw_player_shot_loop_end:
 					}
 				}
 
-				if (enemyShot[z].duration-- == 0 || enemyShot[z].sy > 190 || enemyShot[z].sy <= -14 || enemyShot[z].sx > 275 || enemyShot[z].sx <= 0)
+				const bool expired = enemyShot[z].duration-- == 0;
+				if (expired || enemyShot[z].sy > 190 || enemyShot[z].sy <= -14 || enemyShot[z].sx > 275 || enemyShot[z].sx <= 0)
 				{
 					enemyShotAvail[z] = true;
+					// A shot culled outside the classic crop (not expiring) keeps a display-only tail to the camera's edge.
+					if (!expired)
+						shot_tail_add(enemyShot[z].sx, enemyShot[z].sy, enemyShot[z].sxm, enemyShot[z].sym,
+						              enemyShot[z].sgr >= 500 ? &spriteSheet12 : &spriteSheet8,
+						              enemyShot[z].sgr + enemyShot[z].animate - (enemyShot[z].sgr >= 500 ? 500 : 0));
 				}
 				else  // check if shot collided with player
 				{
@@ -1975,6 +2019,8 @@ draw_player_shot_loop_end:
 			}
 		}
 	}
+
+	shot_tails_tick(VGAScreen);
 
 	if (background3over == 1)
 		draw_background_3(VGAScreen);

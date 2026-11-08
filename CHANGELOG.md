@@ -17,6 +17,9 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Widescreen HUD art (`hud2046.hd2`, from `tools/hud`) with layouts for one and two players, a message strip, a top band for boss bars and timers, and a low-armour flash.
 - Map edge columns for the wide view, built from each level's own tiles (`mapedges.bin`, from `tools/levels`).
 - Painted frames in the wide view around menus, the shop, datacubes, pictures and cutscenes, which keep their 320×200 layout (`menu2046.hd2`).
+- Margin haze in the wide view, which draws the playfield outside the classic area two brightness steps darker, with Setup → Graphics → Haze (On or Off, default On).
+- Shot tails in the wide view: shots removed outside the classic playfield carry on to the edge of the wider view instead of vanishing.
+- Small enemies entering at the top of the wide view fade in over four ticks.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
 - Starting 2-player arcade with two joysticks connected gives each player one, unless a player has already chosen a joystick.

@@ -107,8 +107,8 @@ These settings are in Setup → Graphics:
 |---|---|---|---|
 | View | Wide, Classic | Wide | Wide is the 16:9 view with the side HUD. Classic is the original view and HUD. Wide needs `hud2046.hd2`; without it, gameplay uses the classic view even though Setup shows Wide. |
 | Art | HD, Classic | HD | Classic shows the original pixels at 2×. The 2046 logo, HUD and menu frames look the same in both. The change applies immediately. |
+| Haze | On, Off | On | In the wide view, the playfield outside the classic area is drawn two brightness steps darker, so the original field of play stands out. The HUD columns, messages and menu frames stay bright, and the classic view doesn't change. |
 
-<!-- E7 PLACEHOLDER: document the margin-haze toggle here (setting name, values, default). -->
 
 - **V** switches between Wide and Classic during play and updates the View setting. It does nothing while V is bound to a game control, and it only switches to Wide when `hud2046.hd2` has loaded. TV remotes have no V key, so use Setup there.
 - **Display.** The wide canvas always scales by whole multiples of its 384×216 layout, with sharp pixels: 5× fills 1920×1080. In windows smaller than 768×432 it fits the window and is smoothed. The classic 320×200 canvas follows Scaling Mode: Integer keeps pixels sharp, and the Fit modes are smoothed. Scaler only sets the window size. Android always runs fullscreen.

@@ -1,5 +1,6 @@
 #include "hd_assets.h"
 #include "view.h"
+#include "wide_polish.h"
 #include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -181,6 +182,16 @@ static const char *getViewPickerItem(size_t i, char *buffer, size_t bufferSize)
 	return i ? "Classic" : "Wide";
 }
 
+static size_t getHazePickerItemsCount(void)
+{
+	return 2;
+}
+
+static const char *getHazePickerItem(size_t i, char *buffer, size_t bufferSize)
+{
+	return i ? "Off" : "On";
+}
+
 static size_t getScalingModePickerItemsCount(void)
 {
 	return (size_t)ScalingMode_MAX;
@@ -235,6 +246,7 @@ void setupMenu(void)
 		MENU_ITEM_SCALING_MODE,
 		MENU_ITEM_ART,
 		MENU_ITEM_VIEW,
+		MENU_ITEM_HAZE,
 		MENU_ITEM_MUSIC_VOLUME,
 		MENU_ITEM_SOUND_VOLUME,
 		MENU_ITEM_MUSIC_DEVICE,
@@ -285,6 +297,7 @@ void setupMenu(void)
 				{ MENU_ITEM_SCALING_MODE, "Scaling Mode:", "Change the scaling mode.", getScalingModePickerItemsCount, getScalingModePickerItem },
 				{ MENU_ITEM_ART, "Art:", "Choose HD or classic artwork.", getArtPickerItemsCount, getArtPickerItem },
 				{ MENU_ITEM_VIEW, "View:", "Wide shows more of each level; V switches in game.", getViewPickerItemsCount, getViewPickerItem },
+				{ MENU_ITEM_HAZE, "Haze:", "Dims the wide view outside the classic playfield.", getHazePickerItemsCount, getHazePickerItem },
 				{ MENU_ITEM_DONE, "Done", "Return to the previous menu.", NULL, NULL },
 				{ -1, NULL, NULL, NULL, NULL }
 			},
@@ -400,6 +413,10 @@ void setupMenu(void)
 
 			case MENU_ITEM_VIEW:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, view_setting == VIEW_WIDE ? "Wide" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
+				break;
+
+			case MENU_ITEM_HAZE:
+				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, haze_setting ? "On" : "Off", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
 				break;
 
 			case MENU_ITEM_SCALING_MODE:
@@ -747,6 +764,11 @@ void setupMenu(void)
 					currentPicker = selectedMenuItemId;
 					pickerSelectedIndex = view_setting == VIEW_WIDE ? 0 : 1;
 					break;
+				case MENU_ITEM_HAZE:
+					JE_playSampleNum(S_CLICK);
+					currentPicker = selectedMenuItemId;
+					pickerSelectedIndex = haze_setting ? 0 : 1;
+					break;
 				case MENU_ITEM_SCALING_MODE:
 				{
 					JE_playSampleNum(S_CLICK);
@@ -921,6 +943,10 @@ void setupMenu(void)
 				case MENU_ITEM_VIEW:
 					view_setting = pickerSelectedIndex == 0 ? VIEW_WIDE : VIEW_CLASSIC;
 					view_request(view_setting);
+					save_opentyrian_config();
+					break;
+				case MENU_ITEM_HAZE:
+					haze_setting = pickerSelectedIndex == 0;
 					save_opentyrian_config();
 					break;
 				case MENU_ITEM_SCALING_MODE:

@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "shots.h"
+#include "wide_polish.h"
 
 #include "player.h"
 #include "sprite.h"
@@ -223,6 +224,12 @@ bool player_shot_move_and_draw(
 			shot->shotY < -15 || shot->shotY > 190)
 		{
 			shotAvail[shot_id] = 0;
+			// A display-only tail carries the shot to the camera's edge; shots that follow the player, specials and
+			// superpixel shots leave none.
+			const JE_word frame = shot->shotGr + shot->shotAni;
+			if (tmp_shotXM <= 100 && shot->shotYM <= 100 && frame <= 1000)
+				shot_tail_add(shot->shotX + 1, shot->shotY, shot->shotXM, shot->shotYM, frame > 500 ? &spriteSheet12 : &spriteSheet8,
+				              frame > 500 ? frame - 500 : frame);
 			return false;
 		}
 

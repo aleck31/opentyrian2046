@@ -142,6 +142,8 @@ void blit_sprite2_clip(SDL_Surface *, int x, int y, Sprite2_array, unsigned int 
 void blit_sprite2_blend(SDL_Surface *,  int x, int y, Sprite2_array, unsigned int index);
 void blit_sprite2_darken(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);
 void blit_sprite2_filter(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index, Uint8 filter);
+// Each pixel keeps its hue; brightness moves by `value` (RENDER_SHADE).
+void blit_sprite2_shade(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index, Sint8 value);
 void blit_sprite2_filter_clip(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index, Uint8 filter);
 
 void blit_sprite2x2(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);

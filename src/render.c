@@ -324,6 +324,7 @@ static inline __attribute__((always_inline)) Uint8 apply_effect(Uint8 source, Ui
 	case RENDER_DARK: return (destination & 240) | ((destination & 15) / 2);
 	case RENDER_BLACK: return 0;
 	case RENDER_FILTER: return hue | (source & 15);
+	case RENDER_SHADE: return (source & 240) | brightness;
 	}
 	abort();
 }
@@ -359,7 +360,7 @@ static BlitSource blit_source(RenderTarget target, const RenderPlanes *planes, R
 	assert(planes->width % 2 == 0 && planes->height % 2 == 0);
 	BlitSource source = { planes->pixels, planes->pixels + (size_t)planes->width * planes->height, planes->width, planes->height, planes->width / 2, 2, false };
 	source.doubled = !planes->hd && target.scale == 2 && (effect == RENDER_COPY || effect == RENDER_HV ||
-		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER);
+		effect == RENDER_HV_UNSAFE || effect == RENDER_BLACK || effect == RENDER_FILTER || effect == RENDER_SHADE);
 	source.source_step = target.scale == 2 && !source.doubled ? 1 : 2;
 	return source;
 }

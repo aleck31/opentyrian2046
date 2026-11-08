@@ -58,7 +58,9 @@ typedef struct
 typedef enum
 {
 	RENDER_COPY, RENDER_BLEND, RENDER_HV_UNSAFE, RENDER_HV,
-	RENDER_HV_BLEND, RENDER_DARK, RENDER_BLACK, RENDER_FILTER
+	RENDER_HV_BLEND, RENDER_DARK, RENDER_BLACK, RENDER_FILTER,
+	// The source's own hue with its brightness moved by `value`, clamped to 0..15.
+	RENDER_SHADE
 } RenderEffect;
 
 extern RenderContext render_context;
