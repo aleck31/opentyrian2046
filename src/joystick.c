@@ -239,6 +239,14 @@ void poll_joysticks(void)
 		poll_joystick(j);
 }
 
+// A 2-player input device whose joystick isn't connected becomes the keyboard, or the mouse when the other player has the keyboard
+void resolve_input_devices(void)
+{
+	for (uint i = 0; i < COUNTOF(inputDevice); i++)
+		if (inputDevice[i] > 2 + joysticks)
+			inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
+}
+
 // sends SDL KEYDOWN and KEYUP events for a key
 void push_key(SDL_Scancode key)
 {
