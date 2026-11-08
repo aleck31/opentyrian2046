@@ -26,6 +26,7 @@
 #include "mtrand.h"
 #include "opentyr.h"
 #include "varz.h"
+#include "view.h"
 #include "video.h"
 
 /*Special Background 2 and Background 3*/
@@ -624,7 +625,8 @@ void water_filter(SDL_Surface *dst, SDL_Surface *src)
 		wave_filter(render_target(dst), render_target(src), false, smoothie_data[1]);
 }
 
-static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice)
+// Blends the frame in src into the previous frame in dst; a fresh history is the frame itself.
+static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice, bool fresh)
 {
 	assert(dst.scale == src.scale && dst.camera == src.camera);
 	// Pointwise: camera targets blend their whole world surface.
@@ -635,30 +637,30 @@ static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice)
 		const Uint8 *original = src.pixels + y * src.physical_pitch;
 		for (int x = 0; x < columns * dst.scale; ++x, ++pixel, ++original)
 			{
-				*pixel = (((*original & 15) + (*pixel & 15)) / 2) | (ice ? 128 : *original & 240);
+				*pixel = (((*original & 15) + ((fresh ? *original : *pixel) & 15)) / 2) | (ice ? 128 : *original & 240);
 			}
 	}
 }
 
 static void replay_blur(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	temporal_blur(*target, *source, command->args[0]);
+	temporal_blur(*target, *source, command->args[0], command->args[1]);
 }
 
 void iced_blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	const int args[] = { true };
+	const int args[] = { true, view_history_fresh() };
 	if (!display_list_record(RENDER_OP_BLUR, replay_blur, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
-		temporal_blur(render_target(dst), render_target(src), true);
+		temporal_blur(render_target(dst), render_target(src), true, args[1]);
 }
 
 void blur_filter(SDL_Surface *dst, SDL_Surface *src)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	const int args[] = { false };
+	const int args[] = { false, view_history_fresh() };
 	if (!display_list_record(RENDER_OP_BLUR, replay_blur, dst, src, args, COUNTOF(args), true, RENDER_BOX_ALL))
-		temporal_blur(render_target(dst), render_target(src), false);
+		temporal_blur(render_target(dst), render_target(src), false, args[1]);
 }
 
 /* Background Starfield */

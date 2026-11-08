@@ -20,7 +20,7 @@ static const SDL_Point OVERLAY_ORIGIN = { -(32 + 24 + 4), -28 };
 static SDL_Surface *classic_world, *classic_world2, *wide_world, *wide_world2, *wide_scratch;
 static SDL_Surface *saved_seg, *saved_screen, *saved_screen2;
 static ViewMode active = VIEW_CLASSIC, requested;
-static bool gameplay, pending, origin_override;
+static bool gameplay, pending, origin_override, history_fresh;
 static SDL_Point classic_origin_override;
 static SDL_Surface *presented_canvas;
 static unsigned int overlay_depth;
@@ -117,6 +117,7 @@ void view_tick(void)
 	if (dev_harness_view_switch_due())
 		view_request(active == VIEW_WIDE ? VIEW_CLASSIC : VIEW_WIDE);
 #endif
+	history_fresh = false;
 	if (!pending)
 		return;
 	if (requested == VIEW_WIDE && !hud_art_ready())
@@ -128,6 +129,12 @@ void view_tick(void)
 	// A camera switch is a flush point: queued commands replay into the surfaces they were recorded for.
 	display_list_reset();
 	apply(requested);
+	history_fresh = true;
+}
+
+bool view_history_fresh(void)
+{
+	return history_fresh;
 }
 
 void view_overlay_begin(void)

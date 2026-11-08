@@ -3459,9 +3459,10 @@ void JE_mainKeyboardInput(void)
 		bool bound = false;
 		for (size_t i = 0; i < COUNTOF(keySettings); ++i)
 			bound |= keySettings[i] == SDL_SCANCODE_V;
-		if (!bound)
+		// The wide view needs its HUD art; without it V leaves the camera and the setting as they are.
+		if (!bound && (view_wide() || hud_art_ready()))
 		{
-			view_setting = view_setting == VIEW_WIDE ? VIEW_CLASSIC : VIEW_WIDE;
+			view_setting = view_wide() ? VIEW_CLASSIC : VIEW_WIDE;
 			view_request(view_setting);
 		}
 	}

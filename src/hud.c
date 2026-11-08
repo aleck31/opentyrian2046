@@ -86,6 +86,8 @@ bool hud_art_ready(void)
 			assert(piece_named((char[]){ 'd', 'i', 'g', 'i', 't', '_', (char)('0' + d), 0 }) == digit_piece + d);
 		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 &&
 		             hd_ui_load("hud2046.hd2", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
+		if (!art_loaded)
+			SDL_Log("Wide view unavailable: no valid hud2046.hd2; gameplay uses the classic view");
 	}
 	return art_loaded;
 }
@@ -288,7 +290,8 @@ static Uint64 element_state(const HudElement *e)
 	}
 	switch (e->value)
 	{
-	case HUD_VALUE_POWER: return power / 10;
+	// Two-player and arcade games never draw the classic generator bar.
+	case HUD_VALUE_POWER: return twoPlayerMode || onePlayerAction ? 0 : power / 10;
 	case HUD_VALUE_SHIELD: return p->shield | (Uint64)p->shield_max << 16;
 	case HUD_VALUE_ARMOR: return p->armor;
 	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
@@ -536,6 +539,17 @@ void hud_draw_overlays(void)
 
 	if (play_demo)
 		JE_dString(wide_display, (o->insert_coin.x + o->insert_coin.w / 2) / UNIT - JE_textWidth(miscText[7], SMALL_FONT_SHAPES) / 2, o->insert_coin.y / UNIT, miscText[7], SMALL_FONT_SHAPES);
+
+	// Texts with no HUD slot stay where the classic view draws them on the playfield.
+	const int x0 = field.x - VIEW_WIDE_CAMERA.x, y0 = field.y - VIEW_WIDE_CAMERA.y;
+	if (isNetworkGame && two_player_layout)
+		for (unsigned int p = 0; p < 2; ++p)
+		{
+			const char *name = JE_getName(p + 1);
+			JE_textShade(wide_display, x0 + (p == 0 ? 28 : 285 - JE_textWidth(name, TINY_FONT)), y0 + 8, name, 2, 6, FULL_SHADE);
+		}
+	if (youAreCheating)
+		JE_outText(wide_display, x0 + 90, y0 + 170, "Cheaters always prosper.", 3, 4);
 }
 
 void hud_modal_message(const char *text)

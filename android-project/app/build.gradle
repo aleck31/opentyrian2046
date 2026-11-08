@@ -94,6 +94,14 @@ def inHdSet = { String name -> hdDirectory != null && new File(hdDirectory, name
 def hudArt = inHdSet('hud2046.hd2') ? null : remasterFile('hudArt', '../../opentyrian2000-levels/build/hud/hud2046.hd2')
 def mapEdges = inHdSet('mapedges.bin') ? null : remasterFile('mapEdges', '../../opentyrian2000-levels/build/levels/mapedges.bin')
 
+// Release APKs ship the wide view, which needs its HUD art.
+def hudPackaged = inHdSet('hud2046.hd2') || hudArt != null
+tasks.register('requireHudArt') {
+    doLast {
+        if (!hudPackaged) throw new GradleException("Release builds need hud2046.hd2: add it to the AI set or pass -PhudArt=FILE.")
+    }
+}
+
 tasks.register('stageTyrianData', Sync) {
     description = "Stage original data, the selected HD companions and the wide-camera companions into APK assets."
     inputs.file(rootProject.file('../tools/hdassets/integrity.py'))
@@ -112,6 +120,8 @@ tasks.register('stageTyrianData', Sync) {
 }
 
 afterEvaluate {
+    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('ReleaseAssets') }
+        .configureEach { dependsOn requireHudArt }
     tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }
         .configureEach { dependsOn stageTyrianData }
     tasks.matching { it.name.startsWith('generate') && it.name.endsWith('Assets') }

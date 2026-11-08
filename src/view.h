@@ -24,6 +24,8 @@ void view_gameplay_end(void);
 // Applies a changed setting at the start of the next gameplay tick.
 void view_request(ViewMode mode);
 void view_tick(void);
+// True during the tick a camera switch starts: the new camera's world surfaces hold no previous frame.
+bool view_history_fresh(void);
 // Modal and end-of-level drawing in classic playfield coordinates lands on the wide playfield's classic crop.
 void view_overlay_begin(void);
 void view_overlay_end(void);
