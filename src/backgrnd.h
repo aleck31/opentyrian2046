@@ -74,6 +74,7 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed);
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 void backgrnd_test_wave(SDL_Surface *dst, SDL_Surface *src, bool lava, Uint8 water_hue, bool accelerated);
+void backgrnd_test_darken(SDL_Surface *surface, JE_word neat, bool accelerated);
 #endif
 
 #endif /* BACKGRND_H */

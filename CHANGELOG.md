@@ -28,6 +28,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 
 - ARM CPUs select NEON sprite, tile, blend and filter kernels automatically, with scalar fallbacks.
 - Lava and water filters process paired subpixels while preserving their original pixel recurrences.
+- NEON darkening preserves the original ordered recurrence while processing paired subpixels and contiguous row spans.
 - Android uses GPU palette lookup for sharp scaling when supported; smoothed scaling and other renderers retain RGB conversion.
 - The game is named OpenTyrian 2046.
 - Gameplay runs on a fixed timestep at the original tick rates (34.8 ticks/s at Normal). After a late frame, up to four ticks run before the next frame, so the game keeps its speed instead of slowing down.

@@ -46,7 +46,13 @@ JE_byte map1YDelay, map1YDelayMax, map2YDelay, map2YDelayMax;
 JE_boolean  anySmoothies;
 JE_byte     smoothie_data[9]; /* [1..9] */
 
-static void darken_background(RenderTarget target, JE_word neat)
+static inline Uint8 *world_pixel(RenderTarget target, int x, int y, int plane)
+{
+	return render_row(target, y - target.origin.y, target.scale == 2 ? plane >> 1 : 0) + (x - target.origin.x) * target.scale + (plane & 1);
+}
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+static void darken_background_reference(RenderTarget target, JE_word neat)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
@@ -63,13 +69,8 @@ static void darken_background(RenderTarget target, JE_word neat)
 		}
 }
 
-static inline Uint8 *world_pixel(RenderTarget target, int x, int y, int plane)
-{
-	return render_row(target, y - target.origin.y, target.scale == 2 ? plane >> 1 : 0) + (x - target.origin.x) * target.scale + (plane & 1);
-}
-
 // The darkening recurrence over `area`, top-down and left to right, with its phase counted from the classic crop's bottom-right.
-static void darken_pass(RenderTarget target, JE_word neat, SDL_Rect area, const SDL_Rect *skip)
+static void darken_pass_reference(RenderTarget target, JE_word neat, SDL_Rect area, const SDL_Rect *skip)
 {
 	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
@@ -88,19 +89,67 @@ static void darken_pass(RenderTarget target, JE_word neat, SDL_Rect area, const 
 			}
 		}
 }
+#endif
+
+static void darken_span(RenderTarget target, JE_word neat, int plane, int y, int x, int count, int top)
+{
+	if (count <= 0) return;
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	Uint8 *pixel = world_pixel(target, x, y, plane);
+	const Uint8 *above = y == top ? NULL : pixel - target.physical_pitch * target.scale + target.scale;
+	const int phase = crop.x + crop.w - x - neat - (crop.y + crop.h - y);
+	raster_darken_row(pixel, above, count, target.scale, phase);
+}
+
+static void darken_area(RenderTarget target, JE_word neat, SDL_Rect area, const SDL_Rect *skip)
+{
+	for (int vertical = 0; vertical < target.scale; ++vertical)
+		for (int y = area.y; y < area.y + area.h; ++y)
+		{
+			const int plane = target.scale == 2 ? vertical * 2 : 0;
+			if (skip && y >= skip->y && y < skip->y + skip->h)
+			{
+				darken_span(target, neat, plane, y, area.x, MIN(skip->x, area.x + area.w) - area.x, area.y);
+				const int right = MAX(area.x, skip->x + skip->w);
+				darken_span(target, neat, plane, y, right, area.x + area.w - right, area.y);
+			}
+			else darken_span(target, neat, plane, y, area.x, area.w, area.y);
+		}
+}
+
+static void darken_target(RenderTarget target, JE_word neat, bool accelerated)
+{
+	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
+	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
+	const SDL_Rect area = { target.origin.x + 2, target.origin.y, target.width - 2, target.height };
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (!accelerated)
+	{
+		if (target.camera)
+		{
+			darken_pass_reference(target, neat, crop, NULL);
+			darken_pass_reference(target, neat, area, &crop);
+		}
+		else darken_background_reference(target, neat);
+		return;
+	}
+#endif
+	// The classic crop completes before the surrounding world's ordered recurrence.
+	darken_area(target, neat, crop, NULL);
+	if (target.camera) darken_area(target, neat, area, &crop);
+}
 
 static void replay_darken(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	if (target->camera)
-	{
-		// The classic crop keeps the classic recurrence; the rest of the camera continues it afterwards.
-		const SDL_Rect crop = RENDER_CLASSIC_VIEW;
-		darken_pass(*target, (JE_word)command->args[0], crop, NULL);
-		darken_pass(*target, (JE_word)command->args[0], (SDL_Rect){ target->origin.x + 2, target->origin.y, target->width - 2, target->height }, &crop);
-	}
-	else
-		darken_background(*target, (JE_word)command->args[0]);
+	darken_target(*target, (JE_word)command->args[0], true);
 }
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+void backgrnd_test_darken(SDL_Surface *surface, JE_word neat, bool accelerated)
+{
+	darken_target(render_target(surface), neat, accelerated);
+}
+#endif
 
 void JE_darkenBackground(JE_word neat)
 {
