@@ -15,6 +15,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Setup → Graphics → Art (HD or Classic, default HD).
 - Asset pipeline (`tools/hdassets`) that generates HD art, including the Christmas sprites, from your own data with Real-ESRGAN and maps it into the original palettes.
 - Widescreen HUD art (`hud2046.hd2`, from `tools/hud`) with layouts for one and two players, a message strip, a top band for boss bars and timers, and a low-armour flash.
+- The wide HUD's armour bar shows how much armour is left against the ship's maximum: red above half, amber from a quarter to half, and flashing red below a quarter, where the wide low-armour warning now starts.
 - Map edge columns for the wide view, built from each level's own tiles (`mapedges.bin`, from `tools/levels`).
 - Painted frames in the wide view around menus, the shop, datacubes, pictures and cutscenes, which keep their 320×200 layout (`menu2046.hd2`).
 - Margin haze in the wide view, which draws the playfield outside the classic area two brightness steps darker, with Setup → Graphics → Haze (On or Off, default On).
