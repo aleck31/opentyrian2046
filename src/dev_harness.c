@@ -7,6 +7,7 @@
  */
 #include "dev_harness.h"
 #include "view.h"
+#include "wide_polish.h"
 #include "network.h"
 #include "menu_frames.h"
 
