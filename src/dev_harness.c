@@ -142,6 +142,7 @@ static int extra_service_events(bool clear_new);
 #include "dev_extra.inc"
 #include "dev_perf.inc"
 #include "dev_frames.inc"
+#include "dev_kernels.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -940,6 +941,7 @@ static void fixture_integrity(void)
 
 void dev_harness_raster(void)
 {
+	if (getenv("OPENTYRIAN_KERNEL_TEST")) fixture_kernels();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
 	{
 		gameplay_clock_fixture();

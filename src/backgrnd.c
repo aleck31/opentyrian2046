@@ -19,6 +19,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "backgrnd.h"
+#include "raster_kernels.h"
 #include "display_list.h"
 #include "map_edges.h"
 
@@ -395,16 +396,7 @@ static void filter_screen(RenderTarget target, JE_shortint col, JE_shortint int_
 	for (int y = 0; y < 184 * target.scale; ++y)
 	{
 		Uint8 *pixel = target.pixels + y * target.physical_pitch + 24 * target.scale;
-		for (int x = 0; x < 264 * target.scale; ++x, ++pixel)
-		{
-			if (col != -99 && filtration)
-				*pixel = ((Uint8)col << 4) | (*pixel & 15);
-			if (int_ != -99 && transparency)
-			{
-				unsigned int brightness = (*pixel & 15) + int_;
-				*pixel = (*pixel & 240) | (brightness >= 31 ? 0 : MIN(brightness, 15));
-			}
-		}
+		raster_filter_row(pixel, 264 * target.scale, col, int_, filtration, transparency);
 	}
 }
 
@@ -415,16 +407,7 @@ static void filter_world(RenderTarget target, JE_shortint col, JE_shortint int_,
 	for (int y = 0; y < target.height * target.scale; ++y)
 	{
 		Uint8 *pixel = target.pixels + y * target.physical_pitch;
-		for (int x = 0; x < target.width * target.scale; ++x, ++pixel)
-		{
-			if (col != -99 && filtration)
-				*pixel = ((Uint8)col << 4) | (*pixel & 15);
-			if (int_ != -99 && transparency)
-			{
-				unsigned int brightness = (*pixel & 15) + int_;
-				*pixel = (*pixel & 240) | (brightness >= 31 ? 0 : MIN(brightness, 15));
-			}
-		}
+		raster_filter_row(pixel, target.width * target.scale, col, int_, filtration, transparency);
 	}
 }
 
@@ -499,7 +482,7 @@ static inline Uint8 *carry_pixel(Uint8 *const *rows, int x, int scale)
 
 /* On a camera, the classic frame (320x185) runs the classic traversal and row carry first, then the rest of the world
  * surface continues outward with the same phase w = 320 y + x (per 8-unit group) and direct neighbours. */
-static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
+static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue, bool accelerated)
 {
 	assert(dst.scale == src.scale && dst.origin.x == src.origin.x && dst.origin.y == src.origin.y);
 	const int scale = dst.scale;
@@ -518,6 +501,14 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
 				w -= 8;
+				// Carry edges and positive in-place shifts retain the descending recurrence.
+				if (accelerated && y > 0 && x > 7 && x < 319 && (!lava || dst.pixels != src.pixels || waver <= 0))
+				{
+					const int left = x - 7, shifted = left + waver;
+					raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+					             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
+					continue;
+				}
 				for (int i = 0; i < 8; ++i)
 				{
 					const int offset = y * CLASSIC_UI_WIDTH + x - i, shifted_x = x - i + waver;
@@ -551,11 +542,11 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 	}
 }
 
-static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
+static void wave_filter_impl(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue, bool accelerated)
 {
 	if (dst.camera)
 	{
-		wave_camera(dst, src, lava, water_hue);
+		wave_camera(dst, src, lava, water_hue, accelerated);
 		return;
 	}
 	assert(dst.scale == src.scale && dst.pitch == src.pitch && dst.pitch == CLASSIC_UI_WIDTH);
@@ -576,6 +567,14 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
 				w -= 8;
+				// Carry edges and positive in-place shifts retain the descending recurrence.
+				if (accelerated && y > 0 && x > 7 && x < 319 && (!lava || dst.pixels != src.pixels || waver <= 0))
+				{
+					const int left = x - 7, shifted = left + waver;
+					raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+					             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
+					continue;
+				}
 				for (int i = 0; i < 8; ++i)
 				{
 					int offset = y * dst.pitch + x - i;
@@ -603,6 +602,18 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 		}
 	}
 }
+
+static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 water_hue)
+{
+	wave_filter_impl(dst, src, lava, water_hue, true);
+}
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+void backgrnd_test_wave(SDL_Surface *dst, SDL_Surface *src, bool lava, Uint8 water_hue, bool accelerated)
+{
+	wave_filter_impl(render_target(dst), render_target(src), lava, water_hue, accelerated);
+}
+#endif
 
 static void replay_wave(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {

@@ -26,6 +26,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 
 ### Changed
 
+- ARM CPUs select NEON sprite, tile, blend and filter kernels automatically, with scalar fallbacks.
 - Android uses GPU palette lookup for sharp scaling when supported; smoothed scaling and other renderers retain RGB conversion.
 - The game is named OpenTyrian 2046.
 - Gameplay runs on a fixed timestep at the original tick rates (34.8 ticks/s at Normal). After a late frame, up to four ticks run before the next frame, so the game keeps its speed instead of slowing down.

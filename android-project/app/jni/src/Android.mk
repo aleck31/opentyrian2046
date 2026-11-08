@@ -47,6 +47,7 @@ include $(BUILD_SHARED_LIBRARY)
 include $(CLEAR_VARS)
 LOCAL_MODULE := raster_kernels
 LOCAL_ARM_MODE := arm
+LOCAL_STATIC_LIBRARIES := pixel_kernels
 LOCAL_CFLAGS := -DWITH_SDL3=1 -O2
 ifeq ($(DEV_HARNESS),1)
 LOCAL_CFLAGS += -DOPENTYRIAN_DEV_HARNESS
@@ -57,4 +58,34 @@ LOCAL_SRC_FILES := $(subst ../../../../src/gameplay_clock.c,../../../../build/ha
 LOCAL_C_INCLUDES += $(LOCAL_PATH)/../../../../src
 endif
 LOCAL_SHARED_LIBRARIES := SDL3 SDL3_net
+include $(BUILD_STATIC_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := pixel_kernels
+LOCAL_ARM_MODE := arm
+LOCAL_CFLAGS := -DWITH_SDL3=1 -O2
+ifeq ($(DEV_HARNESS),1)
+LOCAL_CFLAGS += -DOPENTYRIAN_DEV_HARNESS
+endif
+ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
+# Runtime dispatch and scalar kernels also run on ARMv7 CPUs without NEON.
+LOCAL_CFLAGS += -mfpu=vfpv3-d16 -fno-vectorize -fno-slp-vectorize
+endif
+LOCAL_SRC_FILES := ../../../../src/raster_kernels.c
+LOCAL_STATIC_LIBRARIES := pixel_neon
+LOCAL_SHARED_LIBRARIES := SDL3
+include $(BUILD_STATIC_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := pixel_neon
+LOCAL_ARM_MODE := arm
+LOCAL_CFLAGS := -DWITH_SDL3=1 -O2
+ifeq ($(DEV_HARNESS),1)
+LOCAL_CFLAGS += -DOPENTYRIAN_DEV_HARNESS
+endif
+ifeq ($(TARGET_ARCH_ABI),armeabi-v7a)
+LOCAL_CFLAGS += -mfpu=neon
+endif
+LOCAL_SRC_FILES := ../../../../src/raster_neon.c
+LOCAL_SHARED_LIBRARIES := SDL3
 include $(BUILD_STATIC_LIBRARY)

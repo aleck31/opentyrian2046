@@ -1,5 +1,6 @@
 #include "diagnostics.h"
 #include "render.h"
+#include "raster_kernels.h"
 #include "display_list.h"
 #include "hd_assets.h"
 
@@ -50,6 +51,7 @@ static void SDLCALL release_target(void *userdata, void *value)
 
 static SDL_Surface *create_target(int width, int height, int scale)
 {
+	raster_init();
 	assert(scale == 1 || scale == 2);
 	SDL_Surface *surface = SDL_CreateSurface(width * scale, height * scale, SDL_PIXELFORMAT_INDEX8);
 	if (!surface)
@@ -336,15 +338,14 @@ static void replay_blit(const RenderCommand *command, RenderTarget *target, Rend
 
 static inline __attribute__((always_inline)) void blit_span(RenderTarget target, Uint8 *d, const Uint8 *s, const Uint8 *coverage, int length, bool doubled, RenderEffect effect, Uint8 hue, Sint8 value)
 {
-	for (int col = 0; col < length; ++col, d += target.scale, s += 2, coverage += 2)
-		if (doubled)
-		{
-			if (*coverage) render_store(target, d, apply_effect(*s, 0, effect, hue, value));
-		}
-		else
-			for (int subpixel = 0; subpixel < target.scale; ++subpixel)
-				if (coverage[subpixel])
-					d[subpixel] = apply_effect(s[subpixel], d[subpixel], effect, hue, value);
+	if (target.scale == 2)
+	{
+		if (doubled) raster_nearest2x_row(d, d + target.physical_pitch, s, coverage, length, effect, hue, value);
+		else raster_masked_row(d, s, coverage, (size_t)length * 2, effect, hue, value);
+		return;
+	}
+	for (int col = 0; col < length; ++col, ++d, s += 2, coverage += 2)
+		if (*coverage) *d = apply_effect(*s, *d, effect, hue, value);
 }
 
 typedef struct
@@ -467,9 +468,8 @@ void render_blit_physical(RenderTarget target, int px, int py, const RenderPlane
 	for (int y = MAX(0, -py); y < MIN(height, physical_height - py); ++y)
 	{
 		Uint8 *d = target.pixels + (size_t)(py + y) * target.physical_pitch + px;
-		for (int x = x0; x < x1; ++x)
-			if (coverage[y * width + x])
-				d[x] = apply_effect(planes->pixels[y * width + x], d[x], effect, hue, value);
+		if (x0 < x1)
+			raster_masked_row(d + x0, planes->pixels + (size_t)y * width + x0, coverage + (size_t)y * width + x0, x1 - x0, effect, hue, value);
 	}
 }
 
