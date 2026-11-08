@@ -1,4 +1,4 @@
-# OpenTyrian2000 for Android
+# OpenTyrian 2046 for Android
 
 Sideload build for Android 9 (API 28) and newer, `armeabi-v7a` and `arm64-v8a`, including 32-bit Android TV and projector boxes.
 
@@ -6,16 +6,16 @@ Sideload build for Android 9 (API 28) and newer, `armeabi-v7a` and `arm64-v8a`, 
 
 Requires JDK 17, Android SDK platform 35, build-tools 35.0.0 and NDK 27.0.12077973. `build.sh` sources `~/.local/share/opentyrian-toolchain/env.sh` (override with `TOOLCHAIN_ENV`), which sets `JAVA_HOME`, `ANDROID_HOME` and `GRADLE_USER_HOME` for an isolated toolchain. Nothing system-wide, no sudo. Where `dl.google.com` is slow, the same SDK archives are on `mirrors.cloud.tencent.com/AndroidSDK/`, and a Gradle init script in `$GRADLE_USER_HOME/init.d/` can route Google Maven to `maven.aliyun.com`. Setting `android.builder.sdkDownload=false` in `$GRADLE_USER_HOME/gradle.properties` stops the Android Gradle plugin from fetching the remote SDK package list, which otherwise stalls the build there.
 
-The Tyrian 2000 data files go in `../data/` (the repo's top-level `data/`, gitignored). They are freeware and also ship inside every released APK under `assets/data/`.
+The Tyrian 2000 data files go in `../data/` (the repo's top-level `data/`, gitignored) and must be unmodified. Every APK you build includes them under `assets/data/`.
 
-Keep `data/` pristine. The locally generated AI companions in `../opentyrian2000-assets/build/hdassets/ai/` supply the 2046 logo and HD art; staging includes them when present. `-PhdAssets=DIR` selects an AI snapshot. Setup → Graphics → Art selects HD or Classic; both retain companion content overrides.
+HD files are generated on your machine from your own data; follow the HD-pack steps in the top-level [README.md](../README.md). Pass the sealed pack with `-PhdAssets=DIR`, using an absolute path. The build packages its `.hd2` files and `mapedges.bin`; only the AI set is packaged, and Setup → Graphics → Art: Classic shows the original pixels. `-PhudArt=FILE` and `-PmapEdges=FILE` supply those files when the pack lacks them. A release build fails without `hud2046.hd2`, because the APK ships the wide view. The game rejects any `.hd2` file without a matching `thd2.index` entry, so every pack needs one; the build writes a fresh index for the files it stages.
 
 ```sh
-./build.sh                  # assembleRelease
-./build.sh assembleDebug    # any other Gradle tasks
+./build.sh -PhdAssets="$PWD/../build/hd"                  # assembleRelease
+./build.sh assembleDebug -PhdAssets="$PWD/../build/hd"    # any other Gradle tasks
 ```
 
-The release APK lands at `app/build/outputs/apk/release/app-release.apk`. It is signed with the local debug key (`~/.android/debug.keystore`), so reinstalls from the same machine keep the same signature.
+The release APK lands at `app/build/outputs/apk/release/app-release.apk`. It is signed with the local debug key (`~/.android/debug.keystore`), so reinstalls from the same machine keep the same signature. The APK contains your data and HD files: install it on your own devices and never distribute it.
 
 ## Install
 
