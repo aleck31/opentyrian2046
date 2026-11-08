@@ -106,7 +106,8 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 			else
 				snprintf(buffer, sizeof(buffer), "%d %s", song_playing + 1, musicTitle[song_playing]);
 			
-			const int x = render_context.ui_width / 2;
+			// Centred on the classic screen; a framed wide canvas is wider than the screen it shows.
+			const int x = render_target(VGAScreen).width / 2;
 			
 			draw_font_hv(VGAScreen, x, 170, "Press ESC to quit the jukebox.",           small_font, centered, 1, 0);
 			draw_font_hv(VGAScreen, x, 180, "Arrow keys change the song being played.", small_font, centered, 1, 0);
