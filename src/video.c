@@ -911,6 +911,19 @@ void scaleWindowDistanceToClassic(Sint32 *const inout_x, Sint32 *const inout_y)
 }
 
 #ifdef OPENTYRIAN_DEV_HARNESS
+void video_harness_window_size(int w, int h)
+{
+	SDL_SetWindowSize(main_window, w, h);
+	SDL_SyncWindow(main_window);
+	int ww, wh;
+	SDL_GetWindowSize(main_window, &ww, &wh);
+	if (ww != w || wh != h)
+	{
+		fprintf(stderr, "harness window is %dx%d, not %dx%d\n", ww, wh, w, h);
+		abort();
+	}
+}
+
 static void test_video_transforms(void)
 {
 	last_output_rect = (SDL_Rect){ 17, 23, 960, 600 };

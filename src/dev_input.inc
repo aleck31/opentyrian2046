@@ -225,6 +225,10 @@ bool dev_harness_start_session(void)
 		inputDevice[0] = 0;
 		has_mouse = true;
 		keyboard_pointer_absolute(true);
+#if !defined(ANDROID) && !defined(__ANDROID__)
+		// Pointer steering's gain follows the window, so desktop replays use the 1920x1080 window Android runs in.
+		video_harness_window_size(1920, 1080);
+#endif
 	}
 	dev_harness_session_configure();
 	gameLoaded = true;

@@ -112,5 +112,9 @@ void mapScreenPointToWindow(Sint32 *inout_x, Sint32 *inout_y);
 void mapWindowPointToScreen(Sint32 *inout_x, Sint32 *inout_y);
 void scaleWindowDistanceToScreen(Sint32 *inout_x, Sint32 *inout_y);
 void scaleWindowDistanceToClassic(Sint32 *inout_x, Sint32 *inout_y);
+#ifdef OPENTYRIAN_DEV_HARNESS
+// Resizes the desktop window and aborts unless it takes exactly that size.
+void video_harness_window_size(int w, int h);
+#endif
 
 #endif /* VIDEO_H */
