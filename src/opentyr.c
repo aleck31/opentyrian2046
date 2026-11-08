@@ -1,7 +1,3 @@
-#include "hd_assets.h"
-#include "view.h"
-#include "wide_polish.h"
-#include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -31,11 +27,13 @@
 
 #include "config.h"
 #include "destruct.h"
+#include "diagnostics.h"
 #include "editship.h"
 #include "episodes.h"
 #include "file.h"
 #include "font.h"
 #include "fonthand.h"
+#include "hd_assets.h"
 #include "helptext.h"
 #include "joystick.h"
 #include "jukebox.h"
@@ -59,6 +57,8 @@
 #include "vga256d.h"
 #include "video.h"
 #include "video_scale.h"
+#include "view.h"
+#include "wide_polish.h"
 #include "xmas.h"
 
 #ifdef WITH_SDL3

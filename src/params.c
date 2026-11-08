@@ -1,5 +1,4 @@
-#include "hd_assets.h"
-/* 
+/*
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
  *
@@ -21,6 +20,7 @@
 
 #include "arg_parse.h"
 #include "file.h"
+#include "hd_assets.h"
 #include "joystick.h"
 #include "loudness.h"
 #include "network.h"
