@@ -18,6 +18,8 @@
 void dev_harness_init(void);
 bool dev_harness_start_demo(void);
 bool dev_harness_start_session(void);
+void dev_harness_network_options(void);
+bool dev_harness_start_network_session(void);
 void dev_harness_session_options(void);
 void dev_harness_session_configure(void);
 bool dev_harness_perf_active(void);
@@ -32,6 +34,7 @@ void dev_harness_record_action(void);
 void dev_harness_modal_begin(const char *name);
 void dev_harness_modal_end(void);
 void dev_harness_menu_poll(const char *name, int menu, int selection);
+void dev_harness_setup_poll(int menu, int selection, int picker, int picker_selection, int picker_count);
 bool dev_harness_service_events(bool clear_new);
 void dev_harness_demo_end(void);
 bool dev_harness_fast(void);

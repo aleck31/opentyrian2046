@@ -7,6 +7,7 @@
  */
 #include "dev_harness.h"
 #include "view.h"
+#include "network.h"
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 
@@ -117,8 +118,18 @@ static bool skip_enabled;
 static Uint32 skip_state;
 static unsigned int skip_remaining;
 
+static void extra_session_start(void);
+static void extra_tick_begin(void);
+static void extra_tick_end(void);
+static void extra_modal_begin(const char *name);
+static void extra_modal_end(void);
+static SDL_Scancode extra_map_key(void);
+static int extra_service_events(bool clear_new);
+
 #include "dev_input.inc"
+#include "dev_network.inc"
 #include "dev_ui.inc"
+#include "dev_extra.inc"
 #include "dev_perf.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)

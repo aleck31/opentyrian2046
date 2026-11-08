@@ -462,6 +462,10 @@ void setupMenu(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_setup_poll(currentMenu, *selectedMenuItemIndex, currentPicker, pickerSelectedIndex,
+		                       currentPicker == MENU_ITEM_NONE ? 0 : menuItems[*selectedMenuItemIndex].getPickerItemsCount());
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -694,6 +698,9 @@ void setupMenu(void)
 
 					fade_black(10);
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+					dev_harness_setup_poll(-1, 0, 0, 0, 0);
+#endif
 					jukebox();
 
 					restart = true;
@@ -1337,6 +1344,9 @@ int main(int argc, char *argv[])
 	if (isNetworkGame)
 	{
 #ifdef WITH_NETWORK
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_network_options();
+#endif
 		if (network_init())
 		{
 			network_tyrian_halt(3, false);
@@ -1370,7 +1380,10 @@ int main(int argc, char *argv[])
 #ifdef WITH_NETWORK
 		if (isNetworkGame)
 		{
-			networkStartScreen();
+#ifdef OPENTYRIAN_DEV_HARNESS
+			if (!dev_harness_start_network_session())
+#endif
+				networkStartScreen();
 		}
 		else
 #endif /* WITH_NETWORK */
