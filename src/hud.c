@@ -71,6 +71,20 @@ static char message[256];
 static unsigned int level_name_ticks;
 static unsigned int boss_count, boss_armor[2], boss_flash[2];
 
+/* Armour against this ship's maximum, initial_armor (ships[].dmg, set by JE_getShipInfo) under JE_drawArmor's cap,
+ * which Nort Ship and The Stalker 21.126 (30) exceed. High above a half (2a > max), low below a quarter (4a < max). */
+enum { ARMOR_CAP = 28 };
+typedef enum { ARMOR_HIGH, ARMOR_MID, ARMOR_LOW } ArmorLevel;
+// draw_bands ramp bases in palette 5: red 66..79, amber 120..126 (a mid bar reaches +8), bright red 118..120 (low, +4).
+enum { ARMOR_RED = 64, ARMOR_AMBER = 118, ARMOR_LOW_RED = 116 };
+// A low bar alternates with black in halves of FLASH_TICKS gameplay ticks (about 1.9 Hz), lit from the tick the first
+// bar goes low; flash_ticks counts those ticks and is 0 while no bar is low.
+enum { FLASH_TICKS = 9 };
+static unsigned int flash_ticks;
+// The WARNING overlay's colour: the classic warningCol cycle (tyrian2.c) run while the wide warning shows.
+static Uint8 strip_colour = 120;
+static int strip_change = 1;
+
 bool hud_art_ready(void)
 {
 	if (!art_tried)
@@ -258,6 +272,9 @@ void hud_begin_level(void)
 	level_name_ticks = LEVEL_NAME_TICKS;
 	boss_count = 0;
 	composed = false;
+	flash_ticks = 0;
+	strip_colour = 120;
+	strip_change = 1;
 	if (!hud_art_ready())
 		return;
 	view_init();
@@ -267,9 +284,26 @@ void hud_begin_level(void)
 
 /* --- dynamic elements: the classic update rules in the wide rectangles, driven by dirty checks --- */
 
+static ArmorLevel armor_level(const Player *p)
+{
+	const int max = MIN((int)p->initial_armor, ARMOR_CAP), armor = (int)p->armor;
+	return 4 * armor < max ? ARMOR_LOW : 2 * armor <= max ? ARMOR_MID : ARMOR_HIGH;
+}
+
+static bool armor_flashing(unsigned int p)
+{
+	return player[p].is_alive && armor_level(&player[p]) == ARMOR_LOW;
+}
+
+static bool flash_lit(void)
+{
+	return flash_ticks == 0 || (flash_ticks - 1) / FLASH_TICKS % 2 == 0;
+}
+
+// The wide warning shows with the low bar; the classic one (tyrian2.c: sound, repair ship) stays at armour below 6.
 static bool warning_for(unsigned int p)
 {
-	const bool low = player[p].is_alive && player[p].armor < 6 && (!isNetworkGame || thisPlayerNum == p + 1);
+	const bool low = armor_flashing(p) && (!isNetworkGame || thisPlayerNum == p + 1);
 	return p == 0 ? low : twoPlayerMode && !galagaMode && low;
 }
 
@@ -279,7 +313,7 @@ static Uint64 element_state(const HudElement *e)
 	switch (e->kind)
 	{
 	case HUD_ART:
-		return e->warning >= 0 && warning_for(e->player) && warningColChange > 0;
+		return e->warning >= 0 && warning_for(e->player) && flash_lit();
 	case HUD_SIDEKICK:
 	{
 		const unsigned int icon = options[p->items.sidekick[e->slot]].icongr;
@@ -293,7 +327,7 @@ static Uint64 element_state(const HudElement *e)
 	// Two-player and arcade games never draw the classic generator bar.
 	case HUD_VALUE_POWER: return twoPlayerMode || onePlayerAction ? 0 : power / 10;
 	case HUD_VALUE_SHIELD: return p->shield | (Uint64)p->shield_max << 16;
-	case HUD_VALUE_ARMOR: return p->armor;
+	case HUD_VALUE_ARMOR: return p->armor | (Uint64)armor_level(p) << 16 | (Uint64)(armor_flashing(e->player) && !flash_lit()) << 24;
 	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
 	case HUD_VALUE_WEAPON_MODE: return player[0].weapon_mode;
 	case HUD_VALUE_CHARGE: return chargeLevel;
@@ -306,14 +340,15 @@ static Uint64 element_state(const HudElement *e)
 	}
 }
 
-// JE_dBar3: value + 1 bands of two units from the bottom, colour + 2 rising every second band after the first two.
-static void draw_bands(const HudElement *e, int value)
+// JE_dBar3: value + 1 bands of two units from the bottom, base + 2 rising every second band after the first two; a
+// negative base draws them black.
+static void draw_bands(const HudElement *e, int value, int base)
 {
-	int colour = e->colour + 2, wait = 2;
+	int colour = base + 2, wait = 2;
 	const int bottom = e->y + e->h, band = 2 * UNIT;
 	for (int z = 0; z <= value && (z + 1) * band <= e->h; ++z)
 	{
-		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, colour);
+		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, base < 0 ? 0 : colour);
 		if (wait > 0)
 			--wait;
 		else
@@ -347,7 +382,13 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 			break;
 		}
 		hud_restore(e->x, e->y, e->w, e->h);
-		draw_bands(e, e->value == HUD_VALUE_SHIELD ? p->shield : p->armor);
+		if (e->value == HUD_VALUE_SHIELD)
+			draw_bands(e, p->shield, e->colour);
+		else
+		{
+			static const int bases[] = { [ARMOR_HIGH] = ARMOR_RED, [ARMOR_MID] = ARMOR_AMBER, [ARMOR_LOW] = ARMOR_LOW_RED };
+			draw_bands(e, p->armor, armor_flashing(e->player) && !flash_lit() ? -1 : bases[armor_level(p)]);
+		}
 		if (e->value == HUD_VALUE_SHIELD && p->shield != p->shield_max && p->shield_max * 2 * UNIT + UNIT <= e->h)
 			hud_fill(e->x, e->y + e->h - UNIT - p->shield_max * 2 * UNIT, e->w, 1, 68);
 		break;
@@ -448,6 +489,19 @@ void hud_update(void)
 		--level_name_ticks;
 	if (two_player_layout != (twoPlayerMode && !galagaMode) || arcade_lives != onePlayerAction)
 		compose();
+	flash_ticks = armor_flashing(0) || (two_player_layout && armor_flashing(1)) ? flash_ticks + 1 : 0;
+	if (warning_for(0) || warning_for(1))
+	{
+		const int top = 113 + 14 - (int)(warning_for(0) ? player[0].armor : player[1].armor) * 2;
+		strip_colour += strip_change;
+		if (strip_colour > top)
+		{
+			strip_change = -strip_change;
+			strip_colour = top;
+		}
+		else if (strip_colour < 113)
+			strip_change = -strip_change;
+	}
 	for (size_t i = 0; i < element_count; ++i)
 	{
 		const HudElement *e = &elements[i];
@@ -508,9 +562,9 @@ void hud_draw_overlays(void)
 
 	if (warning_for(0) || warning_for(1))
 	{
-		fill_rectangle_xy(wide_display, field.x, field.y, field.x + field.w - 1, field.y + 2, warningCol);
-		fill_rectangle_xy(wide_display, field.x, field.y + field.h - 2, field.x + field.w - 1, field.y + field.h - 1, warningCol);
-		JE_outText(wide_display, o->warning_text.x / UNIT, o->warning_text.y / UNIT, "WARNING", 7, (warningCol % 16) / 2);
+		fill_rectangle_xy(wide_display, field.x, field.y, field.x + field.w - 1, field.y + 2, strip_colour);
+		fill_rectangle_xy(wide_display, field.x, field.y + field.h - 2, field.x + field.w - 1, field.y + field.h - 1, strip_colour);
+		JE_outText(wide_display, o->warning_text.x / UNIT, o->warning_text.y / UNIT, "WARNING", 7, (strip_colour % 16) / 2);
 	}
 
 	const bool show_name = level_name_ticks > 0;
