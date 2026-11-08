@@ -110,17 +110,23 @@ static void replay_fill(const RenderCommand *command, RenderTarget *target, Rend
 
 static void hud_fill(int px, int py, int pw, int ph, Uint8 color)
 {
-	if (render_muted || pw <= 0 || ph <= 0)
+	if (pw <= 0 || ph <= 0)
 		return;
 	const int args[] = { px, py, pw, ph, color };
 	if (!display_list_record_layers(RENDER_OP_HUD_FILL, replay_fill, RENDER_LAYER_WIDE, RENDER_LAYER_WIDE, args, COUNTOF(args), false, physical_box(px, py, pw, ph)))
 		fill_now(*render_target_ref(wide_display), px, py, pw, ph, color);
 }
 
+// Copies density-2 pixel rectangle (px, py, pw, ph) between two surfaces of the wide canvas's geometry.
 static void copy_now(RenderTarget target, RenderTarget source, int px, int py, int pw, int ph)
 {
-	for (int y = py; y < py + ph; ++y)
-		memcpy(target.pixels + (size_t)y * target.physical_pitch + px, source.pixels + (size_t)y * source.physical_pitch + px, pw);
+	assert(target.scale == 2 && source.scale == 2 && target.width == source.width && target.height == source.height);
+	px -= target.origin.x * target.scale;
+	py -= target.origin.y * target.scale;
+	const int x0 = MAX(0, px), y0 = MAX(0, py);
+	const int x1 = MIN(px + pw, target.width * target.scale), y1 = MIN(py + ph, target.height * target.scale);
+	for (int y = y0; y < y1; ++y)
+		memcpy(target.pixels + (size_t)y * target.physical_pitch + x0, source.pixels + (size_t)y * source.physical_pitch + x0, x1 - x0);
 }
 
 static void replay_copy(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
@@ -145,7 +151,7 @@ static void replay_blit(const RenderCommand *command, RenderTarget *target, Rend
 
 static void hud_image(int px, int py, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value)
 {
-	if (render_muted || !image->pixels)
+	if (!image->pixels)
 		return;
 	RenderCommand *command = display_list_record_layers(RENDER_OP_HUD_BLIT, replay_blit, RENDER_LAYER_WIDE, RENDER_LAYER_WIDE, NULL, 0, false,
 		physical_box(px, py, image->width, image->height));
@@ -550,7 +556,8 @@ void hud_modal_message(const char *text)
 	target->origin = origin;
 }
 
-static bool muting;
+static unsigned int mute_depth;
+static Uint32 mute_stack;
 
 void hud_classic_overlay_begin(bool banner)
 {
@@ -558,13 +565,18 @@ void hud_classic_overlay_begin(bool banner)
 #ifdef OPENTYRIAN_DEV_HARNESS
 	hide |= dev_harness_hide_hud();
 #endif
-	muting = hide;
-	render_muted = hide;
+	assert(mute_depth < 32);
+	mute_stack = mute_stack << 1 | hide;
+	++mute_depth;
+	if (hide)
+		++render_world_muted;
 }
 
 void hud_classic_overlay_end(void)
 {
-	if (muting)
-		render_muted = false;
-	muting = false;
+	assert(mute_depth > 0);
+	if (mute_stack & 1)
+		--render_world_muted;
+	mute_stack >>= 1;
+	--mute_depth;
 }

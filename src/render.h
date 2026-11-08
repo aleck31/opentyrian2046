@@ -64,8 +64,9 @@ typedef enum
 extern RenderContext render_context;
 // Set while drawing commands the classic camera skips.
 extern bool render_hidden;
-// Set while a camera hides a classic overlay: blits and fills draw and record nothing.
-extern bool render_muted;
+// Nonzero while a camera hides a classic overlay: blits and fills on the camera's world surfaces draw and record nothing.
+extern unsigned int render_world_muted;
+bool render_world_target_muted(SDL_Surface *surface);
 
 SDL_Surface *render_create_surface(int width, int height);
 SDL_Surface *render_create_target(int width, int height, int scale);

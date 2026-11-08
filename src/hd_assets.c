@@ -216,7 +216,9 @@ bool hd_bank_apply(HDBank *bank, unsigned int block, unsigned int slot, RenderIm
 		return true;
 	}
 	// Planes are immutable while queued draws reference them.
-	assert(!render_image_shared(image));
+	reason = "planes referenced by queued draws";
+	if (render_image_shared(image))
+		goto invalid;
 	Uint8 *pixels = malloc(2 * count);
 	reason = "allocation";
 	if (!pixels)

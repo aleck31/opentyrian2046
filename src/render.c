@@ -15,7 +15,16 @@ RenderContext render_context = {
 	.scale = 2,
 };
 
-bool render_hidden, render_muted;
+bool render_hidden;
+unsigned int render_world_muted;
+
+bool render_world_target_muted(SDL_Surface *surface)
+{
+	if (!render_world_muted)
+		return false;
+	const RenderTarget *target = render_target_ref(surface);
+	return target == render_context.game || target == render_context.scratch;
+}
 
 static RenderTarget targets[32], *last_target;
 static Uint64 target_generation, image_generation;
@@ -155,7 +164,7 @@ static void replay_fill(const RenderCommand *command, RenderTarget *target, Rend
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)
 {
-	if (render_muted)
+	if (render_world_target_muted(surface))
 		return;
 	const int args[] = { x, y, width, height, color };
 	if (display_list_record(RENDER_OP_FILL, replay_fill, surface, NULL, args, COUNTOF(args), false, (RenderBox){ x, y, x + width, y + height })) return;
@@ -465,7 +474,7 @@ void render_blit_physical(RenderTarget target, int px, int py, const RenderPlane
 
 void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
 {
-	if (render_muted)
+	if (render_world_target_muted(surface))
 		return;
 	RenderCommand *command = display_list_record(RENDER_OP_BLIT, replay_blit, surface, NULL, NULL, 0, false, render_span_box(surface, x, y, image->width / 2, image->height / 2, clip));
 	if (command)

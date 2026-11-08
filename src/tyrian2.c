@@ -180,7 +180,8 @@ void JE_starShowVGA(void)
 			RenderCommand command = {0};
 			for (unsigned int i = 0; i < COUNTOF(args); ++i)
 				command.args[i] = args[i];
-			replay(&command, render_target_ref(VGAScreenSeg), render_target_ref(game_screen));
+			// Unrecorded composition goes where recording would: the display this camera presents.
+			replay(&command, render_target_ref(view_wide() ? wide_display : VGAScreenSeg), render_target_ref(game_screen));
 		}
 		hud_draw_overlays();
 		display_list_present_scope(false);
