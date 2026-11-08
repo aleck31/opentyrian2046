@@ -50,3 +50,5 @@ tyrian.sav
 /android-project/build/
 /android-project/app/build/
 /android-project/local.properties
+
+/tools/perf/__pycache__/

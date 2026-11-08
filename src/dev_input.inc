@@ -213,6 +213,7 @@ bool dev_harness_start_session(void)
 		inputDevice[i] = 1;
 	}
 	dev_harness_session_configure();
+	dev_harness_perf_configure();
 	gameLoaded = true;
 	session.active = true;
 	printf("dev input: start mode=%s level=%u speed=%u xmas=%u ticks=%llu\n", session.mode, session.level,

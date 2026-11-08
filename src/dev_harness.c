@@ -119,6 +119,7 @@ static unsigned int skip_remaining;
 
 #include "dev_input.inc"
 #include "dev_ui.inc"
+#include "dev_perf.inc"
 
 static Uint64 state_value(Uint64 hash, Uint64 value)
 {
@@ -259,6 +260,7 @@ void dev_harness_init(void)
 		skip_state = seed;
 	}
 	input_session_init();
+	perf_init();
 	view_trace = getenv("OPENTYRIAN_VIEW_TRACE") && atoi(getenv("OPENTYRIAN_VIEW_TRACE"));
 	virtual_ticks = SDL_GetTicks();
 }
@@ -416,12 +418,13 @@ void dev_harness_tick_begin(void)
 {
 	in_tick = true;
 	input_tick_begin();
+	perf_tick_begin();
 }
 
 void dev_harness_tick_end(void)
 {
 	unsigned char state[20], rng[20];
-	tick_state(state, rng);
+	if (dump || golden) tick_state(state, rng);
 	if (dump)
 	{
 		Uint64 ordinal = DUMP_LE64(tick_number);
@@ -450,6 +453,7 @@ void dev_harness_frame(const SDL_Surface *surface)
 	DIAGNOSTIC_SCOPE(DIAG_WAIT);
 	if (fixture_surface)
 		surface = fixture_surface;
+	perf_frame(surface);
 	if (pacing_trace)
 	{
 		if (view_trace)

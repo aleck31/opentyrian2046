@@ -1273,6 +1273,7 @@ int main(int argc, char *argv[])
 	JE_loadConfiguration();
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_session_configure();
+	dev_harness_perf_configure();
 #endif
 
 	JE_scanForEpisodes();
@@ -1347,7 +1348,11 @@ int main(int argc, char *argv[])
 	}
 
 //#ifdef NDEBUG
-	if (!isNetworkGame)
+	if (!isNetworkGame
+#ifdef OPENTYRIAN_DEV_HARNESS
+	    && !dev_harness_perf_active()
+#endif
+	   )
 		intro_logos();
 //#endif
 

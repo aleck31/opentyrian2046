@@ -1,4 +1,7 @@
 #include "diagnostics.h"
+#ifdef OPENTYRIAN_DEV_HARNESS
+#include "dev_harness.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -72,6 +75,9 @@ static void sample(Uint64 elapsed)
 		in_tick && elapsed > excluded ? (elapsed - excluded) * ms : 0,
 		totals[DIAG_COMPOSITION] * ms, totals[DIAG_UPLOAD] * ms, totals[DIAG_PRESENT] * ms
 	};
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (in_tick) dev_harness_profile_tick(current);
+#endif
 	for (int phase = 0; phase < 4; ++phase)
 	{
 		values[phase][cursor] = current[phase];
@@ -117,6 +123,9 @@ void diagnostics_loop(unsigned int ticks, Uint64 dropped_ns)
 	dropped_debt_ns += dropped_ns;
 	if (window_start && SDL_GetPerformanceCounter() - window_start >= 5 * SDL_GetPerformanceFrequency())
 		diagnostics_report();
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_profile_burst(ticks, dropped_ns);
+#endif
 }
 
 void diagnostics_clock_reset(void)
