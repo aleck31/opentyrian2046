@@ -701,11 +701,22 @@ void JE_showVGA(void)
 	scale_and_flip(view_presented(VGAScreen));
 }
 
-// The wide canvas always uses whole multiples of its logical size: 5x, or 2.5 physical pixels per pixel, fills 1920x1080.
-// The classic canvas keeps the selected policy.
+/* The wide canvas uses whole multiples of its logical size with nearest sampling once they reach its physical size: 5x,
+ * or 2.5 physical pixels per pixel, fills 1920x1080. Smaller windows fit its aspect with linear filtering, so no texel
+ * is dropped. The classic canvas keeps the selected policy. */
+static bool wide_canvas(void)
+{
+	return render_context.ui_width == WIDE_UI_WIDTH && render_context.ui_height == WIDE_UI_HEIGHT;
+}
+
 static ScalingMode presentation_mode(void)
 {
-	return render_context.ui_width == WIDE_UI_WIDTH && render_context.ui_height == WIDE_UI_HEIGHT ? SCALE_INTEGER : scaling_mode;
+	return wide_canvas() ? SCALE_INTEGER : scaling_mode;
+}
+
+static bool presentation_minifies(const SDL_Rect *rect)
+{
+	return wide_canvas() && (rect->w < render_context.ui_width * render_context.scale || rect->h < render_context.ui_height * render_context.scale);
 }
 
 // Fits a canvas of logical size ui_w x ui_h (texture tex_w x tex_h) into the window under `mode`.
@@ -775,6 +786,15 @@ static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const
 	float tex_w, tex_h;
 	SDL_GetTextureSize(main_window_texture, &tex_w, &tex_h);
 	fit_rect(render_context.ui_width, render_context.ui_height, (int)tex_w, (int)tex_h, presentation_mode(), dst_rect);
+	if (presentation_minifies(dst_rect))
+	{
+		int win_w, win_h;
+		SDL_GetWindowSize(main_window, &win_w, &win_h);
+		dst_rect->w = MIN(win_w, win_h * render_context.ui_width / render_context.ui_height);
+		dst_rect->h = dst_rect->w * render_context.ui_height / render_context.ui_width;
+		dst_rect->x = (win_w - dst_rect->w) / 2;
+		dst_rect->y = (win_h - dst_rect->h) / 2;
+	}
 }
 
 static bool texture_lost;
@@ -838,7 +858,7 @@ static void scale_and_flip(SDL_Surface *src_surface)
 
 #ifdef WITH_SDL3
     // Integer mode uses nearest sampling; fit modes use linear sampling.
-    SDL_SetTextureScaleMode(main_window_texture, presentation_mode() == SCALE_INTEGER ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    SDL_SetTextureScaleMode(main_window_texture, presentation_mode() == SCALE_INTEGER && !presentation_minifies(&dst_rect) ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #else
 	SDL_RenderCopy(main_window_renderer, main_window_texture, NULL, &dst_rect);
@@ -964,13 +984,34 @@ static void test_video_transforms(void)
 	SDL_SyncWindow(main_window);
 	int ww, wh;
 	SDL_GetWindowSize(main_window, &ww, &wh);
+	if (ww != 1920 || wh != 1080)
+	{
+		fprintf(stderr, "video gate: window is %dx%d, not 1920x1080\n", ww, wh);
+		abort();
+	}
 	for (ScalingMode mode = 0; mode < ScalingMode_MAX; ++mode)
 	{
 		scaling_mode = mode;
 		SDL_Rect rect;
 		calc_dst_render_rect(VGAScreen, &rect);
-		if (ww == 1920 && wh == 1080 && (rect.x || rect.y || rect.w != 1920 || rect.h != 1080)) abort();
+		if (rect.x || rect.y || rect.w != 1920 || rect.h != 1080 || presentation_minifies(&rect)) abort();
 	}
+	// Below the canvas's physical size the wide canvas fits the window's aspect and filters instead of dropping texels.
+	SDL_SetWindowMinimumSize(main_window, 1, 1);
+	SDL_SetWindowSize(main_window, 700, 400);
+	SDL_SyncWindow(main_window);
+	SDL_GetWindowSize(main_window, &ww, &wh);
+	{
+		SDL_Rect rect;
+		calc_dst_render_rect(VGAScreen, &rect);
+		if (ww != 700 || wh != 400 || rect.w != 700 || rect.h != 393 || rect.x != 0 || rect.y != 3 || !presentation_minifies(&rect))
+		{
+			fprintf(stderr, "video gate: %dx%d window presents the wide canvas at %d,%d %dx%d\n", ww, wh, rect.x, rect.y, rect.w, rect.h);
+			abort();
+		}
+	}
+	SDL_SetWindowSize(main_window, 1920, 1080);
+	SDL_SyncWindow(main_window);
 	last_output_rect = (SDL_Rect){ 0, 0, 1920, 1080 };
 	for (int y = 0; y < WIDE_UI_HEIGHT; ++y)
 		for (int x = 0; x < WIDE_UI_WIDTH; ++x)
@@ -983,8 +1024,8 @@ static void test_video_transforms(void)
 		}
 	render_context.ui_width = saved_w;
 	render_context.ui_height = saved_h;
-	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d; the %dx%d wide canvas fills %dx%d\n",
-	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, ww, wh);
+	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d; the %dx%d wide canvas fills a 1920x1080 window and filters below its physical size\n",
+	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT);
 	exit(EXIT_SUCCESS);
 }
 #endif
