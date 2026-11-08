@@ -58,6 +58,7 @@
 #include "video.h"
 #include "video_scale.h"
 #include "view.h"
+#include "hud.h"
 #include "wide_polish.h"
 #include "xmas.h"
 
@@ -412,8 +413,12 @@ void setupMenu(void)
 				break;
 
 			case MENU_ITEM_VIEW:
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, view_setting == VIEW_WIDE ? "Wide" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
+			{
+				// Without its HUD art gameplay uses the classic camera: View shows that, dimmed, and keeps the saved choice.
+				const bool available = hud_art_ready();
+				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, available && view_setting == VIEW_WIDE ? "Wide" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled || !available ? -4 : 0), false, 2);
 				break;
+			}
 
 			case MENU_ITEM_HAZE:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, haze_setting ? "On" : "Off", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
@@ -443,7 +448,8 @@ void setupMenu(void)
 		}
 
 		// Draw status text.
-		JE_textShade(VGAScreen, xMenuItemName, 190, menuItems[*selectedMenuItemIndex].description, 15, 4, PART_SHADE);
+		const bool view_unavailable = menuItems[*selectedMenuItemIndex].id == MENU_ITEM_VIEW && !hud_art_ready();
+		JE_textShade(VGAScreen, xMenuItemName, 190, view_unavailable ? "Wide needs hud2046.hd2; your choice returns with it." : menuItems[*selectedMenuItemIndex].description, 15, 4, PART_SHADE);
 
 		// Draw picker box and items.
 
@@ -760,6 +766,8 @@ void setupMenu(void)
 					pickerSelectedIndex = hd_art_enabled ? 0 : 1;
 					break;
 				case MENU_ITEM_VIEW:
+					if (!hud_art_ready())
+						break;
 					JE_playSampleNum(S_CLICK);
 					currentPicker = selectedMenuItemId;
 					pickerSelectedIndex = view_setting == VIEW_WIDE ? 0 : 1;
