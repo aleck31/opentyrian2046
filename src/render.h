@@ -64,8 +64,8 @@ typedef enum
 } RenderEffect;
 
 extern RenderContext render_context;
-// Set while drawing commands the classic camera skips.
-extern bool render_hidden;
+// Set while drawing commands the classic camera skips; each composition thread has its own.
+extern _Thread_local bool render_hidden;
 // Nonzero while a camera hides a classic overlay: blits and fills on the camera's world surfaces draw and record nothing.
 extern unsigned int render_world_muted;
 bool render_world_target_muted(SDL_Surface *surface);
@@ -95,6 +95,21 @@ void render_blit_physical(RenderTarget target, int px, int py, const RenderPlane
 void render_blit_planes(RenderTarget target, int x, int y, const RenderPlanes *planes, RenderEffect effect, Uint8 hue, Sint8 value, bool clip);
 // Whether a pixel draw at world (x, y) lands on the target under the camera rules.
 bool render_point_visible(RenderTarget target, int x, int y);
+/* Effects that are recurrences over a subpixel plane (the wave, darkening) compute only the planes of the subpixel rows
+ * this composition thread owns: [render_subrow_first, render_subrow_first + render_subrow_count). */
+extern _Thread_local int render_subrow_first, render_subrow_count;
+
+static inline bool render_plane_selected(int plane, int scale)
+{
+	const int subrow = scale == 2 ? plane >> 1 : 0;
+	return subrow >= render_subrow_first && subrow < render_subrow_first + render_subrow_count;
+}
+
+// Fills physical rectangle (px, py, pw, ph) relative to the target's origin, clipped to the target.
+void render_fill_physical(RenderTarget target, int px, int py, int pw, int ph, Uint8 color);
+/* While composing a band, a thread resolves the command's surfaces to band views: lookups of `a` (and `b`, if given)
+ * return those views instead of the registered targets. NULL clears both. */
+void render_override_targets(RenderTarget *a, RenderTarget *b);
 
 static inline __attribute__((always_inline)) Uint8 *render_row(RenderTarget target, int y, int subrow)
 {

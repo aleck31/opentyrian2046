@@ -113,7 +113,9 @@ static void replay_lighting(const RenderCommand *command, RenderTarget *target, 
 	assert(dst.scale == src.scale);
 	const bool haze = haze_active(target);
 	const int crop_x = viewport.x + crop.x - view.x, crop_y = viewport.y + crop.y - view.y;
-	for (int row = 0; row < view.h; ++row)
+	// Rows that land in the destination, which may be a band of the display.
+	const int first = MAX(0, dst.origin.y - viewport.y), last = MIN(view.h, dst.origin.y + dst.height - viewport.y);
+	for (int row = first; row < last; ++row)
 		for (int subrow = 0; subrow < dst.scale; ++subrow)
 		{
 			const bool band = viewport.y + row < crop_y || viewport.y + row >= crop_y + crop.h;
@@ -153,7 +155,9 @@ static void replay_present(const RenderCommand *command, RenderTarget *target, R
 	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
 	const bool haze = haze_active(target);
 	const int crop_x = viewport.x + crop.x - view.x, crop_y = viewport.y + crop.y - view.y;
-	for (int row = 0; row < view.h; ++row)
+	// Rows that land in the destination, which may be a band of the display.
+	const int first = MAX(0, target->origin.y - viewport.y), last = MIN(view.h, target->origin.y + target->height - viewport.y);
+	for (int row = first; row < last; ++row)
 	{
 		render_copy(target->surface, viewport.x, viewport.y + row, source->surface, view.x,
 		            flip ? 2 * crop.y + crop.h - 1 - (view.y + row) : view.y + row, view.w, 1);

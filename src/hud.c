@@ -101,8 +101,7 @@ static RenderBox physical_box(int px, int py, int pw, int ph)
 
 static void fill_now(RenderTarget target, int px, int py, int pw, int ph, Uint8 color)
 {
-	SDL_Rect rect = { px - target.origin.x * target.scale, py - target.origin.y * target.scale, pw, ph };
-	SDL_FillSurfaceRect(target.surface, &rect, color);
+	render_fill_physical(target, px - target.origin.x * target.scale, py - target.origin.y * target.scale, pw, ph, color);
 }
 
 static void replay_fill(const RenderCommand *command, RenderTarget *target, RenderTarget *source)

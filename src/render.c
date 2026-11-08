@@ -15,7 +15,8 @@ RenderContext render_context = {
 	.scale = 2,
 };
 
-bool render_hidden;
+_Thread_local bool render_hidden;
+_Thread_local int render_subrow_first, render_subrow_count = 2;
 unsigned int render_world_muted;
 
 bool render_world_target_muted(SDL_Surface *surface)
@@ -26,7 +27,8 @@ bool render_world_target_muted(SDL_Surface *surface)
 	return target == render_context.game || target == render_context.scratch;
 }
 
-static RenderTarget targets[32], *last_target;
+static RenderTarget targets[32];
+static _Thread_local RenderTarget *last_target, *override_a, *override_b;
 static Uint64 target_generation, image_generation;
 
 struct RenderImageLifetime
@@ -83,9 +85,21 @@ SDL_Surface *render_create_target(int width, int height, int scale)
 	return create_target(width, height, scale);
 }
 
+void render_override_targets(RenderTarget *a, RenderTarget *b)
+{
+	override_a = a;
+	override_b = b;
+}
+
 RenderTarget *render_target_ref(SDL_Surface *surface)
 {
 	if (!surface) abort();
+	if (override_a)
+	{
+		if (override_a->surface == surface) return override_a;
+		if (override_b && override_b->surface == surface) return override_b;
+	}
+	// Released slots stay in the registry, so a cached slot that now holds another surface simply misses.
 	if (last_target && last_target->surface == surface)
 		return last_target;
 	for (unsigned int i = 0; i < COUNTOF(targets); ++i)
@@ -157,9 +171,19 @@ RenderBox render_span_box(SDL_Surface *surface, int x, int y, int width, int hei
 	return (RenderBox){ x, y, x + width, y + height };
 }
 
+void render_fill_physical(RenderTarget target, int px, int py, int pw, int ph, Uint8 color)
+{
+	const int x0 = MAX(0, px), y0 = MAX(0, py);
+	const int x1 = MIN(px + pw, target.width * target.scale), y1 = MIN(py + ph, target.height * target.scale);
+	for (int y = y0; y < y1; ++y)
+		memset(target.pixels + (size_t)y * target.physical_pitch + x0, color, x1 - x0);
+}
+
 static void replay_fill(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
 {
-	render_fill(target->surface, command->args[0], command->args[1], command->args[2], command->args[3], (Uint8)command->args[4]);
+	const int s = target->scale;
+	render_fill_physical(*target, (command->args[0] - target->origin.x) * s, (command->args[1] - target->origin.y) * s,
+	                     command->args[2] * s, command->args[3] * s, (Uint8)command->args[4]);
 }
 
 void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint8 color)

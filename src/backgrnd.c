@@ -49,6 +49,7 @@ static void darken_background(RenderTarget target, JE_word neat)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
+		if (render_plane_selected(plane, target.scale))
 		for (int y = 184; y; --y)
 		{
 			Uint8 *pixel = render_row(target, 184 - y, (target.scale == 2 ? plane >> 1 : 0)) + 24 * target.scale + (plane & 1);
@@ -72,6 +73,7 @@ static void darken_pass(RenderTarget target, JE_word neat, SDL_Rect area, const 
 {
 	const SDL_Rect crop = RENDER_CLASSIC_VIEW;
 	for (int plane = 0; plane < target.scale * target.scale; ++plane)
+		if (render_plane_selected(plane, target.scale))
 		for (int wy = area.y; wy < area.y + area.h; ++wy)
 		{
 			const int y = crop.y + crop.h - wy;
@@ -392,7 +394,9 @@ void IRATTR draw_background_3(SDL_Surface *surface)
 static void filter_screen(RenderTarget target, JE_shortint col, JE_shortint int_, bool filtration, bool transparency)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	for (int y = 0; y < 184 * target.scale; ++y)
+	// Classic rows 0..183 that lie in the target, which may be a band starting at row origin.y.
+	const int rows = MIN(184 - target.origin.y, target.height);
+	for (int y = 0; y < rows * target.scale; ++y)
 	{
 		Uint8 *pixel = target.pixels + y * target.physical_pitch + 24 * target.scale;
 		for (int x = 0; x < 264 * target.scale; ++x, ++pixel)
@@ -505,6 +509,8 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 	const int scale = dst.scale;
 	for (int plane = 0; plane < scale * scale; ++plane)
 	{
+		if (!render_plane_selected(plane, scale))
+			continue;
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
@@ -564,6 +570,8 @@ static void wave_filter(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 	const int scale = dst.scale;
 	for (int plane = 0; plane < scale * scale; ++plane)
 	{
+		if (!render_plane_selected(plane, scale))
+			continue;
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
@@ -630,7 +638,8 @@ static void temporal_blur(RenderTarget dst, RenderTarget src, bool ice, bool fre
 {
 	assert(dst.scale == src.scale && dst.camera == src.camera);
 	// Pointwise: camera targets blend their whole world surface.
-	const int rows = dst.camera ? dst.height : 184, columns = dst.camera ? dst.width : 320;
+	// Classic targets blend classic rows 0..183 that lie in the target, which may be a band starting at row origin.y.
+	const int rows = dst.camera ? dst.height : MIN(184 - dst.origin.y, dst.height), columns = dst.camera ? dst.width : 320;
 	for (int y = 0; y < rows * dst.scale; ++y)
 	{
 		Uint8 *pixel = dst.pixels + y * dst.physical_pitch;

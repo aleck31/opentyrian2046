@@ -1,4 +1,5 @@
 #include "diagnostics.h"
+#include "display_list.h"
 #ifdef OPENTYRIAN_DEV_HARNESS
 #include "dev_harness.h"
 #endif
@@ -7,6 +8,8 @@
 #include <string.h>
 
 bool diagnostics_enabled;
+// Composition workers run inside the main thread's composition scope, which measures them.
+static _Thread_local bool excluded_thread;
 static unsigned int depth[DIAG_PHASES], samples, cursor;
 static Uint64 totals[DIAG_PHASES], tick_start, window_start;
 static double values[4][256], sums[4], maxima[4];
@@ -14,9 +17,14 @@ static bool in_tick;
 static Uint64 cadence_start, cadence_ticks, bursts, catchups, dropped_debt_ns;
 static unsigned int max_burst;
 
+void diagnostics_exclude_thread(void)
+{
+	excluded_thread = true;
+}
+
 DiagnosticScope diagnostics_begin(int phase)
 {
-	if (!diagnostics_enabled)
+	if (!diagnostics_enabled || excluded_thread)
 		return (DiagnosticScope){0};
 	bool outer = depth[phase]++ == 0;
 	return (DiagnosticScope){ outer ? SDL_GetPerformanceCounter() : 0, phase, outer };
@@ -24,7 +32,7 @@ DiagnosticScope diagnostics_begin(int phase)
 
 void diagnostics_end(DiagnosticScope *scope)
 {
-	if (!diagnostics_enabled)
+	if (!diagnostics_enabled || excluded_thread)
 		return;
 	if (scope->outer)
 		totals[scope->phase] += SDL_GetPerformanceCounter() - scope->start;
@@ -51,6 +59,7 @@ void diagnostics_report(void)
 		SDL_Log("timing %s: mean %.3f ms p95 %.3f ms max %.3f ms (%u samples; p95 last %u)",
 		        names[phase], sums[phase] / samples, sorted[(95 * n + 99) / 100 - 1], maxima[phase], samples, n);
 	}
+	SDL_Log("timing composition threads: %d", display_list_participants());
 	if (cadence_start && cadence_ticks)
 	{
 		double seconds = (double)(SDL_GetPerformanceCounter() - cadence_start) / SDL_GetPerformanceFrequency();
