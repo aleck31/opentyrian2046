@@ -22,6 +22,21 @@ void raster_wave8(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const
 void raster_wave8_scalar(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, int stride, bool lava, Uint8 water_hue);
 void raster_wave8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, int stride, bool lava, Uint8 water_hue);
 
+// Descending in-place lava, shifts 1..7; neighbours are shifted, dst has 8 + shift samples, and stride 2 owns all 16 output bytes.
+void raster_lava_inplace8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift);
+void raster_lava_inplace8_scalar(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift);
+void raster_lava_inplace8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift);
+
+// Eight density2 pairs occupy 16 contiguous bytes; the inputs have no intra-group dependency.
+void raster_wave_pairs8(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue);
+void raster_wave_pairs8_scalar(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue);
+void raster_wave_pairs8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue);
+
+// Descending in-place density2 lava, shifts 1..7; neighbours are shifted and dst has 16 + 2 * shift readable bytes.
+void raster_lava_inplace_pairs8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
+void raster_lava_inplace_pairs8_scalar(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
+void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
+
 void raster_filter_row(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency);
 void raster_filter_row_scalar(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency);
 void raster_filter_row_neon(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency);

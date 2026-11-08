@@ -124,6 +124,70 @@ static void fixture_kernels(void)
 			mismatches += memcmp(a,b,sizeof(a)) != 0 || memcmp(a,expected,sizeof(a)) != 0;
 			++cases[family]; bytes[family] += sizeof(a);
 		}
+	for (unsigned trial=0; trial<2000; ++trial)
+	{
+		kernel_fill(a,sizeof(a),&seed); kernel_fill(below,sizeof(below),&seed); kernel_fill(above,sizeof(above),&seed);
+		memcpy(b,a,sizeof(a)); memcpy(expected,a,sizeof(a));
+		const int stride=trial%2+1, shift=trial%7+1, offset=16+kernel_random(&seed)%16;
+		for (int i=7; i>=0; --i)
+		{
+			const int x=offset+i*stride;
+			expected[x]=((expected[x+shift*stride]&15)*2+(below[x]&15)+(above[x]&15))/4|112;
+		}
+		raster_lava_inplace8_scalar(a+offset,below+offset,above+offset,stride,shift);
+		raster_lava_inplace8_neon(b+offset,below+offset,above+offset,stride,shift);
+		mismatches+=memcmp(a,b,sizeof(a))!=0 || memcmp(a,expected,sizeof(a))!=0;
+		++cases[2]; bytes[2]+=sizeof(a);
+	}
+	for (unsigned trial=0; trial<4000; ++trial)
+	{
+		kernel_fill(a,sizeof(a),&seed); kernel_fill(src,sizeof(src),&seed);
+		kernel_fill(below,sizeof(below),&seed); kernel_fill(above,sizeof(above),&seed);
+		memcpy(b,a,sizeof(a)); memcpy(expected,a,sizeof(a));
+		const int offset=32+kernel_random(&seed)%16, shift=trial%7+1;
+		const bool inplace=trial>=2000, alias=trial&1, lava=inplace || (trial&2), has_above=trial&4;
+		const Uint8 hue=kernel_random(&seed);
+		for (int i=15; i>=0; --i)
+		{
+			const int x=offset+i;
+			const Uint8 original=(inplace || alias) ? expected[x] : src[x];
+			const Uint8 shifted=inplace ? expected[x+2*shift] : alias ? expected[x-2*shift] : src[x];
+			expected[x]=wave_value_fixture(lava,hue,original,shifted,below[x],has_above ? above[x] : 0);
+		}
+		if (inplace)
+		{
+			raster_lava_inplace_pairs8_scalar(a+offset,below+offset,has_above ? above+offset : NULL,shift);
+			raster_lava_inplace_pairs8_neon(b+offset,below+offset,has_above ? above+offset : NULL,shift);
+		}
+		else
+		{
+			raster_wave_pairs8_scalar(a+offset,alias ? a+offset : src+offset,alias ? a+offset-2*shift : src+offset,
+			                          below+offset,has_above ? above+offset : NULL,lava,hue);
+			raster_wave_pairs8_neon(b+offset,alias ? b+offset : src+offset,alias ? b+offset-2*shift : src+offset,
+			                        below+offset,has_above ? above+offset : NULL,lava,hue);
+		}
+		mismatches+=memcmp(a,b,sizeof(a))!=0 || memcmp(a,expected,sizeof(a))!=0;
+		++cases[2]; bytes[2]+=sizeof(a);
+	}
+	for (int shift=0; shift<=7; ++shift)
+	{
+		const size_t size=16+2*shift;
+		Uint8 *scalar=malloc(size), *vector=malloc(size), *lo=malloc(16), *hi=malloc(16);
+		if (!scalar || !vector || !lo || !hi) abort();
+		kernel_fill(scalar,size,&seed); kernel_fill(lo,16,&seed); kernel_fill(hi,16,&seed); memcpy(vector,scalar,size);
+		if (shift)
+		{
+			raster_lava_inplace_pairs8_scalar(scalar,lo,hi,shift);
+			raster_lava_inplace_pairs8_neon(vector,lo,hi,shift);
+		}
+		else
+		{
+			raster_wave_pairs8_scalar(scalar,lo,lo,lo,hi,true,7);
+			raster_wave_pairs8_neon(vector,lo,lo,lo,hi,true,7);
+		}
+		mismatches+=memcmp(scalar,vector,size)!=0; ++cases[2]; bytes[2]+=size;
+		free(scalar); free(vector); free(lo); free(hi);
+	}
 	const size_t tail_counts[] = {7,8,9,15,16,17};
 	for (unsigned family=0; family<3; ++family)
 		for (unsigned n=0; n<COUNTOF(tail_counts); ++n)
@@ -165,6 +229,18 @@ static void fixture_kernels(void)
 		mismatches+=memcmp(scalar,vector,size)!=0; ++cases[2]; bytes[2]+=size;
 		free(source); free(scalar); free(vector);
 	}
+	for (int stride=1; stride<=2; ++stride)
+		for (int shift=1; shift<=7; ++shift)
+		{
+			const size_t size=(8+shift)*stride, input=8*stride;
+			Uint8 *scalar=malloc(size), *vector=malloc(size), *lo=malloc(input), *hi=malloc(input);
+			if (!scalar || !vector || !lo || !hi) abort();
+			kernel_fill(scalar,size,&seed); kernel_fill(lo,input,&seed); kernel_fill(hi,input,&seed); memcpy(vector,scalar,size);
+			raster_lava_inplace8_scalar(scalar,lo,hi,stride,shift);
+			raster_lava_inplace8_neon(vector,lo,hi,stride,shift);
+			mismatches+=memcmp(scalar,vector,size)!=0; ++cases[2]; bytes[2]+=size;
+			free(scalar); free(vector); free(lo); free(hi);
+		}
 	for (unsigned effect = 0; effect <= RENDER_SHADE; ++effect)
 		for (unsigned value = 0; value < COUNTOF(values); ++value)
 			for (unsigned destination = 0; destination < 256; ++destination)

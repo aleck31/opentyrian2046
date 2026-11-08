@@ -486,8 +486,10 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 {
 	assert(dst.scale == src.scale && dst.origin.x == src.origin.x && dst.origin.y == src.origin.y);
 	const int scale = dst.scale;
+	const bool paired = accelerated && scale == 2;
 	for (int plane = 0; plane < scale * scale; ++plane)
 	{
+		if (paired && (plane & 1)) continue;
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
@@ -501,21 +503,35 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
 				w -= 8;
-				// Carry edges and positive in-place shifts retain the descending recurrence.
-				if (accelerated && y > 0 && x > 7 && x < 319 && (!lava || dst.pixels != src.pixels || waver <= 0))
+				// Carried edges retain the scalar traversal; interior groups preserve the same recurrence.
+				if (accelerated && y > 0 && x > 7 && x < 319)
 				{
 					const int left = x - 7, shifted = left + waver;
-					raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
-					             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
+					if (paired)
+					{
+						if (lava && dst.surface == src.surface && waver > 0)
+							raster_lava_inplace_pairs8(d[2] + left * scale, d[3] + shifted * scale, d[1] + shifted * scale, waver);
+						else
+							raster_wave_pairs8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+							                   d[3] + shifted * scale, d[1] + shifted * scale, lava, water_hue);
+					}
+					else if (lava && dst.surface == src.surface && waver > 0)
+						raster_lava_inplace8(d[2] + left * scale, d[3] + shifted * scale, d[1] + shifted * scale, scale, waver);
+					else
+						raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+						             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
 					continue;
 				}
 				for (int i = 0; i < 8; ++i)
 				{
 					const int offset = y * CLASSIC_UI_WIDTH + x - i, shifted_x = x - i + waver;
-					Uint8 *pixel = d[2] + (x - i) * scale;
-					*pixel = wave_value(lava, water_hue, s[1][(x - i) * scale], *carry_pixel(s, shifted_x, scale),
-						*carry_pixel(d + 2, shifted_x, scale), *carry_pixel(d, shifted_x, scale),
-						offset + waver >= 0, offset + waver - CLASSIC_UI_WIDTH >= 0);
+					for (int horizontal = 0; horizontal < (paired ? 2 : 1); ++horizontal)
+					{
+						Uint8 *pixel = d[2] + (x - i) * scale + horizontal;
+						*pixel = wave_value(lava, water_hue, s[1][(x - i) * scale + horizontal], carry_pixel(s, shifted_x, scale)[horizontal],
+							carry_pixel(d + 2, shifted_x, scale)[horizontal], carry_pixel(d, shifted_x, scale)[horizontal],
+							offset + waver >= 0, offset + waver - CLASSIC_UI_WIDTH >= 0);
+					}
 				}
 			}
 		}
@@ -535,8 +551,28 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 				}
 				const int phase = CLASSIC_UI_WIDTH * y + (x | 7);
 				const int waver = lava ? abs(((phase >> 9) & 15) - 8) - 1 : abs(((phase >> 10) & 7) - 4) - 1;
-				row[x * scale] = wave_value(lava, water_hue, source[x * scale], source[(x + waver) * scale],
-					below[(x + waver) * scale], above[(x + waver) * scale], true, true);
+				if (accelerated && (x & 7) == 7 && x - 7 >= x0 && (!classic_row || x < 0 || x - 7 >= CLASSIC_UI_WIDTH))
+				{
+					const int left = x - 7, shifted = left + waver;
+					if (paired)
+					{
+						if (lava && dst.surface == src.surface && waver > 0)
+							raster_lava_inplace_pairs8(row + left * scale, below + shifted * scale, above + shifted * scale, waver);
+						else
+							raster_wave_pairs8(row + left * scale, source + left * scale, source + shifted * scale,
+							                   below + shifted * scale, above + shifted * scale, lava, water_hue);
+					}
+					else if (lava && dst.surface == src.surface && waver > 0)
+						raster_lava_inplace8(row + left * scale, below + shifted * scale, above + shifted * scale, scale, waver);
+					else
+						raster_wave8(row + left * scale, source + left * scale, source + shifted * scale,
+						             below + shifted * scale, above + shifted * scale, scale, lava, water_hue);
+					x -= 7;
+					continue;
+				}
+				for (int horizontal = 0; horizontal < (paired ? 2 : 1); ++horizontal)
+					row[x * scale + horizontal] = wave_value(lava, water_hue, source[x * scale + horizontal], source[(x + waver) * scale + horizontal],
+						below[(x + waver) * scale + horizontal], above[(x + waver) * scale + horizontal], true, true);
 			}
 		}
 	}
@@ -553,8 +589,10 @@ static void wave_filter_impl(RenderTarget dst, RenderTarget src, bool lava, Uint
 	assert(!dst.origin.x && !dst.origin.y && !src.origin.x && !src.origin.y);
 	// Each subpixel plane retains the logical phase and reverse traversal; row bases make every read base + x * scale.
 	const int scale = dst.scale;
+	const bool paired = accelerated && scale == 2;
 	for (int plane = 0; plane < scale * scale; ++plane)
 	{
+		if (paired && (plane & 1)) continue;
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
@@ -567,36 +605,50 @@ static void wave_filter_impl(RenderTarget dst, RenderTarget src, bool lava, Uint
 			{
 				int waver = lava ? abs(((w >> 9) & 15) - 8) - 1 : abs(((w >> 10) & 7) - 4) - 1;
 				w -= 8;
-				// Carry edges and positive in-place shifts retain the descending recurrence.
-				if (accelerated && y > 0 && x > 7 && x < 319 && (!lava || dst.pixels != src.pixels || waver <= 0))
+				// Carried edges retain the scalar traversal; interior groups preserve the same recurrence.
+				if (accelerated && y > 0 && x > 7 && x < 319)
 				{
 					const int left = x - 7, shifted = left + waver;
-					raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
-					             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
+					if (paired)
+					{
+						if (lava && dst.surface == src.surface && waver > 0)
+							raster_lava_inplace_pairs8(d[2] + left * scale, d[3] + shifted * scale, d[1] + shifted * scale, waver);
+						else
+							raster_wave_pairs8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+							                   d[3] + shifted * scale, d[1] + shifted * scale, lava, water_hue);
+					}
+					else if (lava && dst.surface == src.surface && waver > 0)
+						raster_lava_inplace8(d[2] + left * scale, d[3] + shifted * scale, d[1] + shifted * scale, scale, waver);
+					else
+						raster_wave8(d[2] + left * scale, s[1] + left * scale, s[1] + shifted * scale,
+						             d[3] + shifted * scale, d[1] + shifted * scale, scale, lava, water_hue);
 					continue;
 				}
 				for (int i = 0; i < 8; ++i)
 				{
 					int offset = y * dst.pitch + x - i;
 					int source_offset = y * src.pitch + x - i;
-					Uint8 *pixel = d[2] + (x - i) * scale;
-					Uint8 original = s[1][(x - i) * scale];
-					int shifted_x = x - i + waver;
-					Uint8 *below = carry_pixel(d + 2, shifted_x, scale);
-					if (lava)
+					for (int horizontal = 0; horizontal < (paired ? 2 : 1); ++horizontal)
 					{
-						Uint8 value = 0;
-						if (source_offset + waver >= 0)
-							value += (*carry_pixel(s, shifted_x, scale) & 15) * 2;
-						value += *below & 15;
-						if (offset + waver - dst.pitch >= 0)
-							value += *carry_pixel(d, shifted_x, scale) & 15;
-						*pixel = value / 4 | 112;
+						Uint8 *pixel = d[2] + (x - i) * scale + horizontal;
+						Uint8 original = s[1][(x - i) * scale + horizontal];
+						int shifted_x = x - i + waver;
+						Uint8 *below = carry_pixel(d + 2, shifted_x, scale) + horizontal;
+						if (lava)
+						{
+							Uint8 value = 0;
+							if (source_offset + waver >= 0)
+								value += (carry_pixel(s, shifted_x, scale)[horizontal] & 15) * 2;
+							value += *below & 15;
+							if (offset + waver - dst.pitch >= 0)
+								value += carry_pixel(d, shifted_x, scale)[horizontal] & 15;
+							*pixel = value / 4 | 112;
+						}
+						else if ((original & 48) == 0)
+							*pixel = original;
+						else
+							*pixel = (((original & 15) + (*below & 15)) / 2) | (water_hue << 4);
 					}
-					else if ((original & 48) == 0)
-						*pixel = original;
-					else
-						*pixel = (((original & 15) + (*below & 15)) / 2) | (water_hue << 4);
 				}
 			}
 		}

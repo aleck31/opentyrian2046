@@ -103,6 +103,94 @@ void raster_wave8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, 
 	}
 }
 
+void raster_lava_inplace8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift)
+{
+	assert((stride == 1 || stride == 2) && shift >= 1 && shift <= 7);
+	const uint8x8_t nibble = vdup_n_u8(15);
+	const uint8x8_t initial = vand_u8(load_wave(dst + shift * stride, stride), nibble);
+	const uint8x8_t above_low = above ? vand_u8(load_wave(above, stride), nibble) : vdup_n_u8(0);
+	const uint8x8_t half = vhadd_u8(vand_u8(load_wave(below, stride), nibble), above_low);
+	uint8x8_t output = vhadd_u8(initial, half);
+	// Each stage propagates the descending recurrence by shift lanes; two halving adds equal the lava division.
+#define LAVA_CASE(distance, stages) \
+	case distance: { \
+		const uint8x8_t tail = vext_u8(initial, initial, 8 - distance); \
+		for (int stage = 1; stage < stages; ++stage) output = vhadd_u8(vext_u8(output, tail, distance), half); \
+		break; \
+	}
+	switch (shift)
+	{
+	LAVA_CASE(1, 8)
+	LAVA_CASE(2, 4)
+	LAVA_CASE(3, 3)
+	LAVA_CASE(4, 2)
+	LAVA_CASE(5, 2)
+	LAVA_CASE(6, 2)
+	LAVA_CASE(7, 2)
+	default: abort();
+	}
+#undef LAVA_CASE
+	output = vorr_u8(output, vdup_n_u8(112));
+	if (stride == 1) vst1_u8(dst, output);
+	else
+	{
+		uint8x8x2_t pair = vld2_u8(dst);
+		pair.val[0] = output;
+		vst2_u8(dst, pair);
+	}
+}
+
+void raster_wave_pairs8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue)
+{
+	const uint8x16_t nibble = vdupq_n_u8(15);
+	const uint8x16_t below_low = vandq_u8(vld1q_u8(below), nibble);
+	uint8x16_t result;
+	if (lava)
+	{
+		const uint8x16_t source_low = vandq_u8(vld1q_u8(shifted), nibble);
+		const uint8x16_t above_low = above ? vandq_u8(vld1q_u8(above), nibble) : vdupq_n_u8(0);
+		result = vorrq_u8(vhaddq_u8(source_low, vhaddq_u8(below_low, above_low)), vdupq_n_u8(112));
+	}
+	else
+	{
+		const uint8x16_t source = vld1q_u8(original);
+		const uint8x16_t water = vorrq_u8(vhaddq_u8(vandq_u8(source, nibble), below_low), vdupq_n_u8((Uint8)(water_hue << 4)));
+		const uint8x16_t unchanged = vceqq_u8(vandq_u8(source, vdupq_n_u8(48)), vdupq_n_u8(0));
+		result = vbslq_u8(unchanged, source, water);
+	}
+	vst1q_u8(dst, result);
+}
+
+void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
+{
+	assert(shift >= 1 && shift <= 7);
+	const uint8x16_t nibble = vdupq_n_u8(15);
+	const uint8x16_t initial = vandq_u8(vld1q_u8(dst + shift * 2), nibble);
+	const uint8x16_t above_low = above ? vandq_u8(vld1q_u8(above), nibble) : vdupq_n_u8(0);
+	const uint8x16_t half = vhaddq_u8(vandq_u8(vld1q_u8(below), nibble), above_low);
+	uint8x16_t output = vhaddq_u8(initial, half);
+	// Even byte shifts retain the independent horizontal planes while propagating their descending recurrence.
+#define LAVA_PAIR_CASE(distance, stages) \
+	case distance: { \
+		const uint8x16_t tail = vextq_u8(initial, initial, 16 - distance * 2); \
+		for (int stage = 1; stage < stages; ++stage) output = vhaddq_u8(vextq_u8(output, tail, distance * 2), half); \
+		break; \
+	}
+	switch (shift)
+	{
+	LAVA_PAIR_CASE(1, 8)
+	LAVA_PAIR_CASE(2, 4)
+	LAVA_PAIR_CASE(3, 3)
+	LAVA_PAIR_CASE(4, 2)
+	LAVA_PAIR_CASE(5, 2)
+	LAVA_PAIR_CASE(6, 2)
+	LAVA_PAIR_CASE(7, 2)
+	default: abort();
+	}
+#undef LAVA_PAIR_CASE
+	vst1q_u8(dst, vorrq_u8(output, vdupq_n_u8(112)));
+}
+
 void raster_filter_row_neon(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
 {
 	const bool set_hue = col != -99 && filtration, set_brightness = intensity != -99 && transparency;
@@ -140,6 +228,21 @@ void raster_nearest2x_row_neon(Uint8 *dst0, Uint8 *dst1, const Uint8 *src, const
 void raster_wave8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, int stride, bool lava, Uint8 water_hue)
 {
 	raster_wave8_scalar(dst, original, shifted, below, above, stride, lava, water_hue);
+}
+
+void raster_lava_inplace8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift)
+{
+	raster_lava_inplace8_scalar(dst, below, above, stride, shift);
+}
+
+void raster_wave_pairs8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue)
+{
+	raster_wave_pairs8_scalar(dst, original, shifted, below, above, lava, water_hue);
+}
+
+void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
+{
+	raster_lava_inplace_pairs8_scalar(dst, below, above, shift);
 }
 
 void raster_filter_row_neon(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)

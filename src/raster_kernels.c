@@ -8,11 +8,17 @@ bool raster_neon_compiled(void);
 typedef void (*MaskedRow)(Uint8 *, const Uint8 *, const Uint8 *, size_t, RenderEffect, Uint8, Sint8);
 typedef void (*NearestRow)(Uint8 *, Uint8 *, const Uint8 *, const Uint8 *, size_t, RenderEffect, Uint8, Sint8);
 typedef void (*WaveGroup)(Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, int, bool, Uint8);
+typedef void (*InplaceLava)(Uint8 *, const Uint8 *, const Uint8 *, int, int);
+typedef void (*PairWave)(Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, bool, Uint8);
+typedef void (*InplaceLavaPairs)(Uint8 *, const Uint8 *, const Uint8 *, int);
 typedef void (*FilterRow)(Uint8 *, size_t, Sint8, Sint8, bool, bool);
 
 static MaskedRow masked_row = raster_masked_row_scalar;
 static NearestRow nearest_row = raster_nearest2x_row_scalar;
 static WaveGroup wave_group = raster_wave8_scalar;
+static InplaceLava inplace_lava = raster_lava_inplace8_scalar;
+static PairWave pair_wave = raster_wave_pairs8_scalar;
+static InplaceLavaPairs inplace_lava_pairs = raster_lava_inplace_pairs8_scalar;
 static FilterRow filter_row = raster_filter_row_scalar;
 static bool initialised, use_neon;
 
@@ -29,6 +35,9 @@ void raster_init(void)
 		masked_row = raster_masked_row_neon;
 		nearest_row = raster_nearest2x_row_neon;
 		wave_group = raster_wave8_neon;
+		inplace_lava = raster_lava_inplace8_neon;
+		pair_wave = raster_wave_pairs8_neon;
+		inplace_lava_pairs = raster_lava_inplace_pairs8_neon;
 		filter_row = raster_filter_row_neon;
 	}
 	initialised = true;
@@ -91,6 +100,41 @@ void raster_wave8_scalar(Uint8 *dst, const Uint8 *original, const Uint8 *shifted
 	}
 }
 
+void raster_lava_inplace8_scalar(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift)
+{
+	assert((stride == 1 || stride == 2) && shift >= 1 && shift <= 7);
+	for (int i = 7; i >= 0; --i)
+	{
+		const int x = i * stride;
+		const unsigned int brightness = (dst[(i + shift) * stride] & 15) * 2 + (below[x] & 15) + (above ? above[x] & 15 : 0);
+		dst[x] = (brightness / 4) | 112;
+	}
+}
+
+void raster_wave_pairs8_scalar(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue)
+{
+	for (int x = 15; x >= 0; --x)
+	{
+		if (lava)
+		{
+			const unsigned int brightness = (shifted[x] & 15) * 2 + (below[x] & 15) + (above ? above[x] & 15 : 0);
+			dst[x] = (brightness / 4) | 112;
+		}
+		else if ((original[x] & 48) == 0) dst[x] = original[x];
+		else dst[x] = (((original[x] & 15) + (below[x] & 15)) / 2) | (water_hue << 4);
+	}
+}
+
+void raster_lava_inplace_pairs8_scalar(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
+{
+	assert(shift >= 1 && shift <= 7);
+	for (int x = 15; x >= 0; --x)
+	{
+		const unsigned int brightness = (dst[x + shift * 2] & 15) * 2 + (below[x] & 15) + (above ? above[x] & 15 : 0);
+		dst[x] = (brightness / 4) | 112;
+	}
+}
+
 void raster_filter_row_scalar(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
 {
 	for (size_t i = 0; i < count; ++i)
@@ -117,6 +161,21 @@ void raster_nearest2x_row(Uint8 *dst0, Uint8 *dst1, const Uint8 *src, const Uint
 void raster_wave8(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, int stride, bool lava, Uint8 water_hue)
 {
 	wave_group(dst, original, shifted, below, above, stride, lava, water_hue);
+}
+
+void raster_lava_inplace8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int stride, int shift)
+{
+	inplace_lava(dst, below, above, stride, shift);
+}
+
+void raster_wave_pairs8(Uint8 *dst, const Uint8 *original, const Uint8 *shifted, const Uint8 *below, const Uint8 *above, bool lava, Uint8 water_hue)
+{
+	pair_wave(dst, original, shifted, below, above, lava, water_hue);
+}
+
+void raster_lava_inplace_pairs8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
+{
+	inplace_lava_pairs(dst, below, above, shift);
 }
 
 void raster_filter_row(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
