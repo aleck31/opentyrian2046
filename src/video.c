@@ -74,7 +74,78 @@ static SDL_Texture *main_window_texture = NULL;
 #endif
 
 static ScalerFunction scaler_function;
-static Uint32 texture_format;
+static Uint32 texture_format, texture_rgb_format;
+static SDL_Palette *texture_palette;
+
+#ifndef WITH_SDL
+static bool texture_linear;
+
+static SDL_Texture *create_output_texture(int width, int height, bool linear)
+{
+	SDL_Texture *texture = NULL;
+	texture_format = texture_rgb_format;
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+	// Palette shader interpolation rounds differently from RGB hardware filtering.
+	bool indexed = !linear, required = false;
+	texture_linear = linear;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	const char *upload = getenv("OPENTYRIAN_TEXTURE_UPLOAD");
+	if (upload && strcmp(upload, "auto") && strcmp(upload, "rgb") && strcmp(upload, "indexed")) abort();
+	indexed = !linear && (!upload || strcmp(upload, "rgb"));
+	required = upload && !strcmp(upload, "indexed");
+	if (getenv("OPENTYRIAN_VIDEO_TEST")) indexed = false;
+#endif
+	const SDL_PixelFormat *formats = SDL_GetPointerProperty(SDL_GetRendererProperties(main_window_renderer), SDL_PROP_RENDERER_TEXTURE_FORMATS_POINTER, NULL);
+	bool supported = false;
+	if (formats)
+		for (; *formats; ++formats) supported |= *formats == SDL_PIXELFORMAT_INDEX8;
+	if (indexed && supported)
+	{
+		texture = SDL_CreateTexture(main_window_renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, width, height);
+		texture_palette = SDL_CreatePalette(256);
+		if (!texture || !texture_palette || !SDL_SetTexturePalette(texture, texture_palette))
+		{
+			SDL_DestroyTexture(texture);
+			SDL_DestroyPalette(texture_palette);
+			texture = NULL;
+			texture_palette = NULL;
+		}
+		else texture_format = SDL_PIXELFORMAT_INDEX8;
+	}
+	if (required && !texture)
+	{
+		SDL_Log("Indexed texture required but unavailable: %s", SDL_GetError());
+		exit(EXIT_FAILURE);
+	}
+#endif
+	if (!texture) texture = SDL_CreateTexture(main_window_renderer, texture_rgb_format, SDL_TEXTUREACCESS_STREAMING, width, height);
+	if (texture) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+	SDL_Log("Canvas upload: %s (%s)", texture_palette ? "indexed palette" : "RGB", SDL_GetPixelFormatName(texture_format));
+	return texture;
+}
+
+static void upload_canvas(SDL_Surface *surface, SDL_Texture *texture, SDL_Palette *palette)
+{
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+	if (palette)
+	{
+		SDL_Color colors[256];
+		memcpy(colors, current_palette(), sizeof(colors));
+		for (unsigned i = 0; i < 256; ++i) colors[i].a = 255;
+		if (memcmp(colors, palette->colors, sizeof(colors)) && !SDL_SetPaletteColors(palette, colors, 0, 256))
+		{
+			SDL_Log("Palette upload skipped: %s", SDL_GetError());
+			return;
+		}
+		if (!SDL_UpdateTexture(texture, NULL, surface->pixels, surface->pitch))
+			SDL_Log("Indexed upload skipped: %s", SDL_GetError());
+		return;
+	}
+#endif
+	nn_32(surface, texture);
+}
+
+#endif
 
 #ifndef WITH_SDL
 static void init_renderer(void);
@@ -87,6 +158,9 @@ static void window_center_in_display(int display_index);
 static void calc_dst_render_rect(SDL_Surface *src_surface, SDL_Rect *dst_rect);
 #ifdef OPENTYRIAN_DEV_HARNESS
 static void test_video_transforms(void);
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+static void test_palette_upload(void);
+#endif
 #endif
 #endif
 
@@ -397,6 +471,9 @@ void init_video(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 	if (getenv("OPENTYRIAN_VIDEO_TEST"))
 		test_video_transforms();
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+	if (getenv("OPENTYRIAN_PALETTE_TEST")) test_palette_upload();
+#endif
 	int window_w, window_h;
 	const char *window = getenv("OPENTYRIAN_WINDOW");
 	if (window && sscanf(window, "%dx%d", &window_w, &window_h) == 2)
@@ -492,8 +569,8 @@ static void init_texture(void)
 	main_window_tex_format = SDL_AllocFormat(format);
 #endif
 
-	main_window_texture = SDL_CreateTexture(main_window_renderer, format, SDL_TEXTUREACCESS_STREAMING, scaler_w, scaler_h);
-	texture_format = format;
+	texture_rgb_format = format;
+	main_window_texture = create_output_texture(scaler_w, scaler_h, false);
 
 	if (main_window_texture == NULL)
 	{
@@ -510,6 +587,10 @@ static void deinit_texture(void)
 		main_window_texture = NULL;
 	}
 
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+	SDL_DestroyPalette(texture_palette);
+	texture_palette = NULL;
+#endif
 	if (main_window_tex_format != NULL)
     {
 #ifndef WITH_SDL3
@@ -833,16 +914,20 @@ void video_render_device_reset(void)
 }
 
 // The texture follows the presented canvas: 320x200 classic UI or the 384x216 wide canvas, both at render density.
-static void match_texture(SDL_Surface *src_surface)
+static void match_texture(SDL_Surface *src_surface, bool linear)
 {
 	const RenderTarget target = render_target(src_surface);
-	if (target.width == render_context.ui_width && target.height == render_context.ui_height && !texture_lost)
+	if (target.width == render_context.ui_width && target.height == render_context.ui_height && !texture_lost && texture_linear == linear)
 		return;
 	render_context.ui_width = target.width;
 	render_context.ui_height = target.height;
 	texture_lost = false;
 	SDL_DestroyTexture(main_window_texture);
-	main_window_texture = SDL_CreateTexture(main_window_renderer, texture_format, SDL_TEXTUREACCESS_STREAMING, src_surface->w, src_surface->h);
+#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+	SDL_DestroyPalette(texture_palette);
+	texture_palette = NULL;
+#endif
+	main_window_texture = create_output_texture(src_surface->w, src_surface->h, linear);
 	if (main_window_texture == NULL)
 	{
 		_fprintf(stderr, "error: failed to create scaler texture %dx%d: %s\n", src_surface->w, src_surface->h, SDL_GetError());
@@ -856,21 +941,22 @@ static void scale_and_flip(SDL_Surface *src_surface)
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_frame(src_surface);
 #endif
-	match_texture(src_surface);
+	match_texture(src_surface, texture_linear);
+	SDL_Rect dst_rect;
+	calc_dst_render_rect(src_surface, &dst_rect);
+	const SDL_ScaleMode mode = presentation_scale_mode(&dst_rect);
+	match_texture(src_surface, mode == SDL_SCALEMODE_LINEAR);
 	view_presented_canvas(src_surface);
 
 	{
 	DIAGNOSTIC_SCOPE(DIAG_UPLOAD);
-	nn_32(src_surface, main_window_texture);
+	upload_canvas(src_surface, main_window_texture, texture_palette);
 	}
 	DiagnosticScope present_scope = diagnostics_begin(DIAG_PRESENT);
 
 #ifdef WITH_SDL3
 	SDL_FRect dst_frect;
 #endif
-
-    SDL_Rect dst_rect;
-	calc_dst_render_rect(src_surface, &dst_rect);
 
 #ifdef WITH_SDL3
     dst_frect.x = (float)dst_rect.x;
@@ -884,7 +970,7 @@ static void scale_and_flip(SDL_Surface *src_surface)
     SDL_RenderClear(main_window_renderer);
 
 #ifdef WITH_SDL3
-    SDL_SetTextureScaleMode(main_window_texture, presentation_scale_mode(&dst_rect));
+    SDL_SetTextureScaleMode(main_window_texture, mode);
     SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #ifdef OPENTYRIAN_DEV_HARNESS
 	char shot[512];
@@ -1097,5 +1183,7 @@ static void test_video_transforms(void)
 	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, whole == SDL_SCALEMODE_NEAREST ? "nearest" : "pixel-art");
 	exit(EXIT_SUCCESS);
 }
+#include "dev_palette.inc"
+
 #endif
 

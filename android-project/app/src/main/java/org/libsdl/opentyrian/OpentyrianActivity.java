@@ -33,7 +33,7 @@ public class OpentyrianActivity extends SDLActivity
             nativeSetenv("OPENTYRIAN_PROFILE", "1");
         }
         if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene") || getIntent().hasExtra("input"))) {
-            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "view", "view_switch", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops"};
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "view", "view_switch", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops", "texture_upload", "palette_test", "window"};
             for (String key : keys) {
                 String value = getIntent().getStringExtra(key);
                 if (value != null) {

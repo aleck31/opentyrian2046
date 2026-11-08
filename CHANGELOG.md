@@ -26,6 +26,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 
 ### Changed
 
+- Android uses GPU palette lookup for sharp scaling when supported; smoothed scaling and other renderers retain RGB conversion.
 - The game is named OpenTyrian 2046.
 - Gameplay runs on a fixed timestep at the original tick rates (34.8 ticks/s at Normal). After a late frame, up to four ticks run before the next frame, so the game keeps its speed instead of slowing down.
 - The fastest step of the Backspace+1 speed cycle runs at a fixed 72.8 ticks/s. It used to run as fast as the machine allowed.

@@ -36,6 +36,11 @@ int palette_count;
 static Palette palette;
 EXTATTR Uint32 rgb_palette[256], yuv_palette[256];
 
+const SDL_Color *current_palette(void)
+{
+	return palette;
+}
+
 Palette colors;
 
 void JE_loadPals(void)
