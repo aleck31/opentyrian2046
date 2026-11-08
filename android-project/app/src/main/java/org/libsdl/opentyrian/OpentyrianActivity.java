@@ -1,12 +1,14 @@
 
 package org.libsdl.opentyrian;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.AssetManager;
 import android.os.Bundle;
 import android.util.Log;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -46,6 +48,11 @@ public class OpentyrianActivity extends SDLActivity
                 new String[] {"--no-xmas", "--no-sound", "--no-joystick", view};
         }
         return new String[0];
+    }
+
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new OpentyrianSurface(context);
     }
 
     @Override
