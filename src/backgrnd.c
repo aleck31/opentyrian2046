@@ -740,8 +740,10 @@ void update_and_draw_starfield(SDL_Surface* surface, int move_speed)
 					continue;
 				// The field wraps every 65536 offsets; a camera also shows each star where it re-enters above row 0, and beside the left edge.
 				if (offset >= 65536 - 28 * CLASSIC_UI_WIDTH)
-					star_pixel(surface, target, floor_div(offset - 65536, 1) - CLASSIC_UI_WIDTH * floor_div(offset - 65536, CLASSIC_UI_WIDTH),
-					           floor_div(offset - 65536, CLASSIC_UI_WIDTH), color, false);
+				{
+					const int above = offset - 65536, row = floor_div(above, CLASSIC_UI_WIDTH);
+					star_pixel(surface, target, above - CLASSIC_UI_WIDTH * row, row, color, false);
+				}
 				if (x >= CLASSIC_UI_WIDTH - 4)
 					star_pixel(surface, target, x - CLASSIC_UI_WIDTH, y, color, false);
 			}

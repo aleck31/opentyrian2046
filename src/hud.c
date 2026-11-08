@@ -42,7 +42,7 @@ typedef struct { Sint16 x, y, w, h; } HudRect;
 typedef struct
 {
 	HudRect strip_cap_left, strip_cap_right, message_strip, message_text, level_name, warning_text,
-	        insert_coin, boss_bar, level_timer, banners;
+	        insert_coin, boss_bar, level_timer;
 } HudOverlays;
 
 #include "hud_layout.h"

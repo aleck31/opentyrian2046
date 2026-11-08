@@ -53,11 +53,6 @@ bool view_wide(void)
 	return gameplay && active == VIEW_WIDE;
 }
 
-bool view_in_gameplay(void)
-{
-	return gameplay;
-}
-
 static void apply(ViewMode mode)
 {
 	view_init();
@@ -161,11 +156,6 @@ void view_overlay_end(void)
 	VGAScreenSeg = saved_seg;
 	VGAScreen = saved_screen;
 	VGAScreen2 = saved_screen2;
-}
-
-SDL_Surface *view_display(void)
-{
-	return view_wide() ? wide_display : VGAScreenSeg;
 }
 
 SDL_Surface *view_presented(SDL_Surface *surface)

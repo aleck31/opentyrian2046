@@ -18,7 +18,6 @@ extern SDL_Surface *wide_display;
 
 void view_init(void);
 bool view_wide(void);
-bool view_in_gameplay(void);
 void view_gameplay_begin(void);
 void view_gameplay_end(void);
 // Applies a changed setting at the start of the next gameplay tick.
@@ -40,8 +39,7 @@ void view_canvas_to_classic(Sint32 *x, Sint32 *y);
 void view_classic_to_canvas(Sint32 *x, Sint32 *y);
 // Records the canvas each presentation shows.
 void view_presented_canvas(SDL_Surface *surface);
-// The display the camera copies into and the surface a presentation of `surface` shows.
-SDL_Surface *view_display(void);
+// The surface a presentation of `surface` shows.
 SDL_Surface *view_presented(SDL_Surface *surface);
 
 #endif
