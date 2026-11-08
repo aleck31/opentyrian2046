@@ -71,7 +71,7 @@ The first run takes a few minutes. Later runs reuse the cached upscaler output. 
 
 ### The 2046 logo
 
-The title logo is part of the HD art. [tools/logo2046/glyphs.svg](tools/logo2046/glyphs.svg) draws the new 4 and 6. `tools/hdassets/build.py` renders them into the title sprite and keeps the original 2, 0 and ™. To render only the logo images for review, run `uv run tools/hdassets/make_logo.py`. Don't use `tools/logo2046/make_logo.py`: it rewrites `tyrian.shp` and `tyrianc.shp` in place, and the HD files need the unmodified originals.
+The title logo is part of the HD art. [tools/logo2046/glyphs.svg](tools/logo2046/glyphs.svg) draws the new 4 and 6. `tools/hdassets/build.py` renders them into the title sprite and keeps the original 2, 0 and ™. To render only the logo images for review, run `uv run tools/hdassets/make_logo.py`.
 
 ## Building
 
