@@ -536,6 +536,11 @@ void hud_modal_message(const char *text)
 {
 	if (!art_loaded || !composed)
 		return;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	// Like the gameplay message strip, it overlaps the classic crop's bottom rows, which crop gates compare without HUD.
+	if (dev_harness_hide_hud())
+		return;
+#endif
 	RenderTarget *target = render_target_ref(wide_display);
 	const SDL_Point origin = target->origin;
 	target->origin = (SDL_Point){ 0, 0 };
