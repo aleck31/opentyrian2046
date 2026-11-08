@@ -19,6 +19,7 @@ void dev_harness_modal_begin(const char *name)
 	ui_start_speed = gameSpeed;
 	ui_start_power = player[0].items.weapon[FRONT_WEAPON].power;
 	ui_start_cash = player[0].cash;
+	extra_modal_begin(name);
 	fprintf(stderr, "coverage: begin modal=%s frame=%llu\n", name, (unsigned long long)ui_frame_base);
 }
 
@@ -27,7 +28,8 @@ void dev_harness_modal_end(void)
 	if (!ui_modal) return;
 	Uint64 frames = dev_harness_frame_number() - ui_frame_base;
 	if (!strcmp(ui_modal, "help") && frames < 3) abort();
-	if (!strcmp(ui_modal, "setup") && (ui_step != 7 || gameSpeed != ui_start_speed)) abort();
+	if (!strcmp(ui_modal, "setup") && strcmp(session.menu, "setup-all") && strcmp(session.menu, "controller") &&
+	    (ui_step != 7 || gameSpeed != ui_start_speed)) abort();
 	if (!strcmp(ui_modal, "pause") && frames < 1) abort();
 	if (!strcmp(ui_modal, "shop"))
 	{
@@ -36,6 +38,7 @@ void dev_harness_modal_end(void)
 		    (ui_step != 14 || player[0].items.weapon[FRONT_WEAPON].power <= ui_start_power || player[0].cash >= ui_start_cash)) abort();
 		if (!strcmp(recipe, "datacube") && (ui_reader_frames < 60 || ui_scroll <= 0)) abort();
 	}
+	extra_modal_end();
 	fprintf(stderr, "coverage: end modal=%s frames=%llu inputs=%u cash=%lu power=%u speed=%u reader_frames=%u scroll=%d\n",
 	        ui_modal, (unsigned long long)frames, ui_step, player[0].cash,
 	        player[0].items.weapon[FRONT_WEAPON].power, gameSpeed, ui_reader_frames, ui_scroll);
@@ -62,6 +65,7 @@ void dev_harness_menu_poll(const char *name, int menu, int selection)
 static SDL_Scancode ui_shop_key(void)
 {
 	const char *recipe = dev_harness_session_menu();
+	if (!strcmp(recipe, "map")) return extra_map_key();
 	if (!strcmp(recipe, "shop"))
 	{
 		static const SDL_Scancode keys[] = {
@@ -103,6 +107,8 @@ static SDL_Scancode ui_shop_key(void)
 
 bool dev_harness_service_events(bool clear_new)
 {
+	int handled = extra_service_events(clear_new);
+	if (handled >= 0) return handled != 0;
 	if (!ui_modal) return false;
 	if (clear_new)
 	{

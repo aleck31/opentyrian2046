@@ -136,7 +136,8 @@ static void input_session_init(void)
 		input_fail("incomplete or invalid header");
 	if (strcmp(session.mode, "story") && strcmp(session.mode, "arcade") && strcmp(session.mode, "two-player") &&
 	    strcmp(session.mode, "galaga") && strcmp(session.mode, "timed")) input_fail("unknown mode");
-	if (strcmp(session.menu, "none") && strcmp(session.menu, "shop") && strcmp(session.menu, "datacube")) input_fail("unknown menu");
+	if (strcmp(session.menu, "none") && strcmp(session.menu, "shop") && strcmp(session.menu, "datacube") &&
+	    strcmp(session.menu, "map") && strcmp(session.menu, "setup-all") && strcmp(session.menu, "controller")) input_fail("unknown menu");
 	if (strcmp(session.art, "hd") && strcmp(session.art, "classic")) input_fail("unknown art selection");
 	long header_size = ftell(file);
 	session.header = malloc(header_size + 1);
@@ -231,8 +232,10 @@ bool dev_harness_start_session(void)
 #endif
 	}
 	dev_harness_session_configure();
+	dev_harness_perf_configure();
 	gameLoaded = true;
 	session.active = true;
+	extra_session_start();
 	printf("dev input: start mode=%s level=%u speed=%u xmas=%u ticks=%llu\n", session.mode, session.level,
 	       session.speed, session.christmas, (unsigned long long)session.count);
 	return true;
@@ -248,6 +251,7 @@ static void input_tick_begin(void)
 	if (tick_number >= session.count) input_fail("extra simulation tick");
 	session.current = session.ticks[tick_number];
 	if (session.live) session.current = (InputTick){0};
+	extra_tick_begin();
 	if (!session.live)
 	{
 		memset(keysactive, 0, sizeof(keysactive));
@@ -302,6 +306,7 @@ void dev_harness_record_action(void)
 static void input_tick_end(void)
 {
 	if (!session.active) return;
+	extra_tick_end();
 	if (session.record && session.pointer)
 		fprintf(session.record, "I %llu %u %u %u %u %u %u\n", (unsigned long long)(tick_number - 1),
 		        session.current.keys[0], session.current.keys[1], session.current.action,
