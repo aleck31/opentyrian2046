@@ -46,6 +46,9 @@ bool dev_harness_hide_hud(void);
 void dev_harness_tick_begin(void);
 void dev_harness_tick_end(void);
 void dev_harness_frame(const SDL_Surface *surface);
+// OPENTYRIAN_SCREENSHOT=DIR with OPENTYRIAN_SCREENSHOT_FRAMES=LIST: the path for the window output of the presentation
+// just recorded, if listed.
+bool dev_harness_screenshot(char *path, size_t size);
 void dev_harness_raster(void);
 
 #endif

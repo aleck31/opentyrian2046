@@ -71,8 +71,10 @@ static Uint64 virtual_remainder_ns;
 static unsigned int render_stall_ms, replay_stall_ms;
 static bool force_history, golden_crop, hide_hud, view_trace;
 static int dump_width, dump_height;
-static Uint64 *dump_frames, *view_switches;
-static size_t dump_frame_count, view_switch_count;
+static Uint64 *dump_frames, *view_switches, *screenshot_frames;
+static size_t dump_frame_count, view_switch_count, screenshot_frame_count;
+static const char *screenshot_dir;
+static bool screenshot_due;
 
 // Parses "a,b,c-d" into a sorted list of ordinals.
 static Uint64 *parse_ordinals(const char *text, size_t *count)
@@ -246,6 +248,9 @@ void dev_harness_init(void)
 		dump_frames = parse_ordinals(v, &dump_frame_count);
 	if ((v = getenv("OPENTYRIAN_VIEW_SWITCH")) != NULL)
 		view_switches = parse_ordinals(v, &view_switch_count);
+	screenshot_dir = getenv("OPENTYRIAN_SCREENSHOT");
+	if (screenshot_dir && (v = getenv("OPENTYRIAN_SCREENSHOT_FRAMES")) != NULL)
+		screenshot_frames = parse_ordinals(v, &screenshot_frame_count);
 	if ((v = getenv("OPENTYRIAN_GOLDEN_CROP")) != NULL)
 		golden_crop = atoi(v) != 0;
 	if ((v = getenv("OPENTYRIAN_NO_OVERLAYS")) != NULL)
@@ -344,6 +349,15 @@ void dev_harness_render_stall(void)
 bool dev_harness_hide_hud(void)
 {
 	return hide_hud;
+}
+
+bool dev_harness_screenshot(char *path, size_t size)
+{
+	if (!screenshot_due)
+		return false;
+	screenshot_due = false;
+	snprintf(path, size, "%s/%06llu.bmp", screenshot_dir, (unsigned long long)(frame_number - 1));
+	return true;
 }
 
 bool dev_harness_view_switch_due(void)
@@ -538,6 +552,7 @@ void dev_harness_frame(const SDL_Surface *surface)
 		digest_final(&digest, bytes); digest_hex(bytes, 20, text);
 		fprintf(golden, "F %llu %s %016llx\n", (unsigned long long)frame_number, text, (unsigned long long)frame_state());
 	}
+	screenshot_due = screenshot_frames && listed(screenshot_frames, screenshot_frame_count, frame_number);
 	frame_number++;
 
 	if (frames_left > 0 && --frames_left == 0)
