@@ -47,6 +47,7 @@
 #include "varz.h"
 #include "video.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <errno.h>
 #include <ctype.h>

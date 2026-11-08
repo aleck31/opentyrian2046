@@ -298,6 +298,14 @@ void service_SDL_events(JE_boolean clear_new)
 #ifndef WITH_SDL
 	while (SDL_PollEvent(&ev))
 	{
+#if defined(OPENTYRIAN_DEV_HARNESS) && defined(WITH_SDL3)
+		// Captures retain window/renderer events while ignoring physical input.
+		if (dev_harness_perf_active() &&
+		    ((ev.type >= SDL_EVENT_KEY_DOWN && ev.type < SDL_EVENT_MOUSE_MOTION) ||
+		     (ev.type >= SDL_EVENT_MOUSE_MOTION && ev.type < SDL_EVENT_JOYSTICK_AXIS_MOTION) ||
+		     (ev.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && ev.type < SDL_EVENT_FINGER_DOWN) ||
+		     (ev.type >= SDL_EVENT_FINGER_DOWN && ev.type <= SDL_EVENT_FINGER_CANCELED))) continue;
+#endif
 		switch (ev.type)
 		{
 #ifndef WITH_SDL3

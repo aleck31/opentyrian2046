@@ -2,6 +2,33 @@
 static FILE *perf_trace;
 static Uint64 perf_started, perf_duration_ns, perf_ticks, perf_bursts, perf_frames;
 static bool perf_cheat;
+bool dev_harness_profile_ops;
+enum { PERF_LAYERS = RENDER_LAYER_SLOT + 1, PERF_KERNELS = RENDER_SHADE + 4 };
+static struct { _Atomic Uint32 calls, ns; } perf_ops[RENDER_OP_COUNT][PERF_LAYERS][PERF_KERNELS];
+static Uint64 perf_frequency;
+
+void dev_harness_profile_op(unsigned op, unsigned layer, unsigned kernel, Uint64 started)
+{
+	Uint64 elapsed = SDL_GetPerformanceCounter() - started;
+	if (layer >= RENDER_LAYER_SLOT) layer = RENDER_LAYER_SLOT;
+	atomic_fetch_add_explicit(&perf_ops[op][layer][kernel].calls, 1, memory_order_relaxed);
+	atomic_fetch_add_explicit(&perf_ops[op][layer][kernel].ns,
+	                         (Uint32)(elapsed * 1000000000 / perf_frequency), memory_order_relaxed);
+}
+
+static void perf_write_ops(void)
+{
+	if (!dev_harness_profile_ops) return;
+	for (unsigned op = 0; op < RENDER_OP_COUNT; ++op)
+		for (unsigned layer = 0; layer < PERF_LAYERS; ++layer)
+			for (unsigned kernel = 0; kernel < PERF_KERNELS; ++kernel)
+			{
+				Uint32 calls = atomic_exchange_explicit(&perf_ops[op][layer][kernel].calls, 0, memory_order_relaxed);
+				Uint32 ns = atomic_exchange_explicit(&perf_ops[op][layer][kernel].ns, 0, memory_order_relaxed);
+				if (calls) fprintf(perf_trace, "O %llu %u %u %u %u %u\n",
+				                   (unsigned long long)tick_number, op, layer, kernel, calls, ns);
+			}
+}
 
 static void perf_close(void)
 {
@@ -35,6 +62,8 @@ static void perf_init(void)
 	setvbuf(stderr, NULL, _IONBF, 0);
 	free(stdio_path);
 #endif
+	perf_frequency = SDL_GetPerformanceFrequency();
+	dev_harness_profile_ops = getenv("OPENTYRIAN_PROFILE_OPS") && atoi(getenv("OPENTYRIAN_PROFILE_OPS"));
 	perf_cheat = getenv("OPENTYRIAN_PERF_CHEAT") && atoi(getenv("OPENTYRIAN_PERF_CHEAT"));
 	SDL_Log("performance runtime: %u-bit pointers", (unsigned)(sizeof(void *) * 8));
 }
@@ -81,6 +110,7 @@ void dev_harness_profile_tick(const double phases[4])
 	fprintf(perf_trace, "T %llu %llu %.6f %.6f %.6f %.6f %u %u %u %u\n",
 	        (unsigned long long)tick_number, (unsigned long long)now,
 	        phases[0], phases[1], phases[2], phases[3], enemies, player_shots, enemy_shots, effects);
+	perf_write_ops();
 	++perf_ticks;
 }
 

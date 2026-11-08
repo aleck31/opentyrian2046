@@ -108,7 +108,17 @@ static void replay_command(const RenderCommand *command)
 		if (command->op == RENDER_OP_WAVE || command->op == RENDER_OP_DARKEN)
 			++neighbour_effects;
 		render_hidden = !visible;
+#ifdef OPENTYRIAN_DEV_HARNESS
+		Uint64 op_started = dev_harness_profile_ops ? SDL_GetPerformanceCounter() : 0;
+#endif
 		replays[command->op](command, target, source);
+#ifdef OPENTYRIAN_DEV_HARNESS
+		if (dev_harness_profile_ops)
+			dev_harness_profile_op(command->op, command->layer,
+			                       command->op == RENDER_OP_BLIT || command->op == RENDER_OP_HUD_BLIT ? command->blit.effect + 1 :
+			                       command->op == RENDER_OP_WAVE ? (command->args[0] ? 10 : 11) : 0,
+			                       op_started);
+#endif
 		render_hidden = false;
 	}
 	target->origin = target_origin;

@@ -24,6 +24,9 @@ void dev_harness_session_options(void);
 void dev_harness_session_configure(void);
 bool dev_harness_perf_active(void);
 void dev_harness_perf_configure(void);
+// Opt-in replay counters accept concurrent calls from disjoint rendering bands.
+extern bool dev_harness_profile_ops;
+void dev_harness_profile_op(unsigned op, unsigned layer, unsigned kernel, Uint64 started);
 void dev_harness_profile_tick(const double phases[4]);
 void dev_harness_profile_burst(unsigned int ticks, Uint64 dropped_ns);
 bool dev_harness_session_active(void);
