@@ -113,7 +113,7 @@ These settings are in Setup → Graphics:
 - **V** switches between Wide and Classic during play and updates the View setting. It does nothing while V is bound to a game control, and it only switches to Wide when `hud2046.hd2` has loaded. TV remotes have no V key, so use Setup there.
 - **Display.** The wide canvas always scales by whole multiples of its 384×216 layout, with sharp pixels: 5× fills 1920×1080. In windows smaller than 768×432 it fits the window and is smoothed. The classic 320×200 canvas follows Scaling Mode: Integer keeps pixels sharp, and the Fit modes are smoothed. Scaler only sets the window size. Android always runs fullscreen.
 - **Pointer.** Mouse, touch and air-mouse steering work the same in both views. The pointer hides while you use keys, a remote or a gamepad, and comes back when the mouse moves.
-- **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. If two joysticks are connected when you start a 2-player arcade game, each player gets one, unless a player has already chosen a joystick.
+- **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. Gamepads use A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause; in menus, A and Start confirm and B and Back go back. If two joysticks are connected when you start a 2-player arcade game, each player gets one, unless a player has already chosen a joystick.
 
 ## Credits and licences
 
