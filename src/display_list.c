@@ -2,8 +2,12 @@
 #include "diagnostics.h"
 #include "dev_harness.h"
 
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 typedef struct
 {
@@ -86,13 +90,20 @@ static bool box_misses(RenderBox box, const RenderTarget *target)
 	       box.x0 >= target->origin.x + target->width || box.y0 >= target->origin.y + target->height;
 }
 
-static void replay_command(const RenderCommand *command)
+// Whether a command draws at all: wide cameras show what the classic camera skips, and the box must meet the target.
+static bool command_draws(const RenderCommand *command, const RenderTarget *target)
 {
-	RenderTarget *target = render_layer_target(command->layer), *source = NULL;
-	const bool visible = command->flags & RENDER_COMMAND_CLASSIC_VISIBLE;
-	// Wide cameras show what the classic camera skips; classic targets drop those commands.
-	if (!(visible || target->camera))
-		return;
+	if (!(command->flags & RENDER_COMMAND_CLASSIC_VISIBLE || target->camera))
+		return false;
+	RenderTarget captured = *target;
+	captured.origin = (SDL_Point){ command->origin[0], command->origin[1] };
+	return !box_misses(command->box, &captured);
+}
+
+// Replays a command on its whole target, with the origins it was recorded with.
+static void replay_full(const RenderCommand *command)
+{
+	RenderTarget *target = render_layer_target(command->layer), *source = target;
 	SDL_Point target_origin = target->origin, source_origin = {0};
 	target->origin = (SDL_Point){ command->origin[0], command->origin[1] };
 	if (command->source != command->layer)
@@ -101,28 +112,406 @@ static void replay_command(const RenderCommand *command)
 		source_origin = source->origin;
 		source->origin = (SDL_Point){ command->source_origin[0], command->source_origin[1] };
 	}
-	else
-		source = target;
-	if (!box_misses(command->box, target))
-	{
-		if (command->op == RENDER_OP_WAVE || command->op == RENDER_OP_DARKEN)
-			++neighbour_effects;
-		render_hidden = !visible;
+	render_hidden = !(command->flags & RENDER_COMMAND_CLASSIC_VISIBLE);
 #ifdef OPENTYRIAN_DEV_HARNESS
-		Uint64 op_started = dev_harness_profile_ops ? SDL_GetPerformanceCounter() : 0;
+	Uint64 op_started = dev_harness_profile_ops ? SDL_GetPerformanceCounter() : 0;
 #endif
-		replays[command->op](command, target, source);
+	replays[command->op](command, target, source);
 #ifdef OPENTYRIAN_DEV_HARNESS
-		if (dev_harness_profile_ops)
-			dev_harness_profile_op(command->op, command->layer,
-			                       command->op == RENDER_OP_BLIT || command->op == RENDER_OP_HUD_BLIT ? command->blit.effect + 1 :
-			                       command->op == RENDER_OP_WAVE ? (command->args[0] ? 10 : 11) : 0,
-			                       op_started);
+	if (dev_harness_profile_ops)
+		dev_harness_profile_op(command->op, command->layer,
+		                       command->op == RENDER_OP_BLIT || command->op == RENDER_OP_HUD_BLIT ? command->blit.effect + 1 :
+		                       command->op == RENDER_OP_WAVE ? (command->args[0] ? 10 : 11) : 0,
+		                       op_started);
 #endif
-		render_hidden = false;
-	}
+	render_hidden = false;
 	target->origin = target_origin;
 	if (source != target) source->origin = source_origin;
+}
+
+static void count_effect(const RenderCommand *command)
+{
+	if (command->op == RENDER_OP_WAVE || command->op == RENDER_OP_DARKEN)
+		++neighbour_effects;
+}
+
+static void replay_command(const RenderCommand *command)
+{
+	if (!command_draws(command, render_layer_target(command->layer)))
+		return;
+	count_effect(command);
+	replay_full(command);
+}
+
+/* --- Parallel composition ---
+ * Up to MAX_PARTICIPANTS threads, the main thread and persistent workers, replay a frame's commands together. The plan
+ * is a sequence of phases separated by barriers: a run of band-local commands, or one cross, subrow or lone command.
+ * A phase splits into tasks that the participants pull from the phase's atomic counter:
+ *  - band-local runs and cross commands split every target into `chunks` row chunks [c h / C, (c + 1) h / C); a task
+ *    replays the phase's commands on one chunk in command order. Band-local commands write and read only their chunk's
+ *    rows of targets of one geometry; cross commands (present, lighting) write their chunk of the destination from any
+ *    rows of a source that earlier phases completed;
+ *  - subrow commands (the wave, darkening) are recurrences within each subpixel plane; a task computes the planes of one
+ *    subpixel row on the whole target, so threads never share a cache line;
+ *  - every other command is one task.
+ * Which thread runs which task never changes the bytes, so every participant count gives the same frame. */
+enum { MAX_PARTICIPANTS = 4, DEFAULT_CHUNKS_PER_PARTICIPANT = 3, ADAPT_FRAMES = 35, TRY_WINDOWS = 8, MAX_TRY_WINDOWS = 256 };
+typedef enum { PHASE_BAND, PHASE_CROSS, PHASE_SUBROWS, PHASE_ALONE } PhaseKind;
+typedef struct { Uint8 kind; Uint32 first, count; int tasks; atomic_int next; } Phase;
+
+static const RenderCommand **plan;
+static Phase *phases;
+static size_t plan_count, plan_capacity, phase_count, phase_capacity;
+static int participants = 1, max_participants, workers, chunks_per_participant;
+static bool fixed_participants;
+static double budget_ms = 7.0;
+static Uint64 frame_composition_ns, window_ns;
+static unsigned int window_frames, try_wait = TRY_WINDOWS, windows_until_try;
+static double trial_baseline_ms;
+static SDL_Semaphore *wake[MAX_PARTICIPANTS];
+// C11 atomics, which thread sanitizers see; SDL's live in the SDL library. Each has its own cache line.
+static _Alignas(64) atomic_int barrier_arrived;
+static _Alignas(64) atomic_int barrier_generation;
+static _Alignas(64) atomic_int frames_published;
+static SDL_Mutex *barrier_mutex;
+static SDL_Condition *barrier_released;
+// Published before the workers wake; read-only until the frame's last barrier.
+static const RenderCommand *const *frame_plan;
+static Phase *frame_phases;
+static size_t frame_phase_count;
+static int frame_participants, frame_chunks;
+
+static bool same_geometry(const RenderTarget *a, const RenderTarget *b)
+{
+	return a->width == b->width && a->height == b->height && a->scale == b->scale;
+}
+
+static PhaseKind phase_kind(const RenderCommand *command, const RenderTarget *target)
+{
+	switch (command->op)
+	{
+	case RENDER_OP_FILL: case RENDER_OP_BLIT: case RENDER_OP_PIXEL: case RENDER_OP_STAR: case RENDER_OP_SUPERPIXEL:
+	case RENDER_OP_HUD_FILL: case RENDER_OP_HUD_BLIT:
+		// The kernels clip to the target and read only the pixels they write.
+		return PHASE_BAND;
+	case RENDER_OP_FILTER:
+		// Pointwise over a camera's world surface; other targets keep the fixed classic rows.
+		return target->camera ? PHASE_BAND : PHASE_ALONE;
+	case RENDER_OP_HUD_COPY: case RENDER_OP_BLUR:
+		// Pointwise between two surfaces of one geometry, which share their chunks.
+		return same_geometry(target, render_layer_target(command->source)) ? PHASE_BAND : PHASE_ALONE;
+	case RENDER_OP_PRESENT: case RENDER_OP_LIGHTING:
+		return PHASE_CROSS;
+	case RENDER_OP_WAVE: case RENDER_OP_DARKEN:
+		return target->camera ? PHASE_SUBROWS : PHASE_ALONE;
+	default:
+		// Copies, rectangles and shading test or address the whole target.
+		return PHASE_ALONE;
+	}
+}
+
+static void chunk_view(RenderTarget *view, const RenderTarget *target, SDL_Point origin, int chunk)
+{
+	const int y0 = target->height * chunk / frame_chunks, y1 = target->height * (chunk + 1) / frame_chunks;
+	*view = *target;
+	view->pixels += (size_t)y0 * target->scale * target->physical_pitch;
+	view->height = y1 - y0;
+	view->origin = (SDL_Point){ origin.x, origin.y + y0 };
+}
+
+// Replays a command on row chunk `chunk` of its target; the source is the same chunk, or the whole surface when `whole_source`.
+static void replay_chunk(const RenderCommand *command, int chunk, bool whole_source)
+{
+	RenderTarget view, source_view;
+	chunk_view(&view, render_layer_target(command->layer), (SDL_Point){ command->origin[0], command->origin[1] }, chunk);
+	if (view.height <= 0 || command->box.y1 <= view.origin.y || command->box.y0 >= view.origin.y + view.height)
+		return;
+	RenderTarget *source = &view;
+	if (command->source != command->layer)
+	{
+		const RenderTarget *target = render_layer_target(command->source);
+		const SDL_Point origin = { command->source_origin[0], command->source_origin[1] };
+		if (whole_source)
+		{
+			source_view = *target;
+			source_view.origin = origin;
+		}
+		else
+			chunk_view(&source_view, target, origin, chunk);
+		source = &source_view;
+	}
+	render_hidden = !(command->flags & RENDER_COMMAND_CLASSIC_VISIBLE);
+	render_override_targets(&view, source == &view ? NULL : source);
+	replays[command->op](command, &view, source);
+	render_override_targets(NULL, NULL);
+	render_hidden = false;
+}
+
+// Replays a command on its whole target and source with their captured origins, leaving the registry unchanged.
+static void replay_whole(const RenderCommand *command)
+{
+	RenderTarget view = *render_layer_target(command->layer), source_view;
+	view.origin = (SDL_Point){ command->origin[0], command->origin[1] };
+	RenderTarget *source = &view;
+	if (command->source != command->layer)
+	{
+		source_view = *render_layer_target(command->source);
+		source_view.origin = (SDL_Point){ command->source_origin[0], command->source_origin[1] };
+		source = &source_view;
+	}
+	render_hidden = !(command->flags & RENDER_COMMAND_CLASSIC_VISIBLE);
+	render_override_targets(&view, source == &view ? NULL : source);
+	replays[command->op](command, &view, source);
+	render_override_targets(NULL, NULL);
+	render_hidden = false;
+}
+
+// Replays a recurrence over the planes of subpixel row `subrow` on the whole target.
+static void replay_subrow(const RenderCommand *command, int subrow)
+{
+	render_subrow_first = subrow;
+	render_subrow_count = 1;
+	replay_whole(command);
+	render_subrow_first = 0;
+	render_subrow_count = 2;
+}
+
+static void run_task(const Phase *phase, int task)
+{
+	const RenderCommand *const *commands = frame_plan + phase->first;
+	switch (phase->kind)
+	{
+	case PHASE_BAND:
+		for (Uint32 i = 0; i < phase->count; ++i)
+			replay_chunk(commands[i], task, false);
+		break;
+	case PHASE_CROSS: replay_chunk(commands[0], task, true); break;
+	case PHASE_SUBROWS: replay_subrow(commands[0], task); break;
+	default: replay_full(commands[0]); break;
+	}
+}
+
+/* The last participant to arrive releases the others. Waiters spin briefly, which covers balanced tasks, then sleep so
+ * that idle workers leave their cores to the main and audio threads; the main thread spins longer, as it has nothing
+ * else to run and its wake-up delays the frame. */
+static void phase_barrier(bool main_thread)
+{
+	// Read before arriving: once the last participant arrives, the main thread may publish the next frame.
+	const int count = frame_participants, generation = atomic_load(&barrier_generation);
+	if (atomic_fetch_add(&barrier_arrived, 1) == count - 1)
+	{
+		atomic_store(&barrier_arrived, 0);
+		SDL_LockMutex(barrier_mutex);
+		atomic_fetch_add(&barrier_generation, 1);
+		SDL_BroadcastCondition(barrier_released);
+		SDL_UnlockMutex(barrier_mutex);
+		return;
+	}
+	const unsigned int spins = main_thread ? 1u << 16 : 1u << 10;
+	for (unsigned int spin = 0; spin < spins; ++spin)
+	{
+		if (atomic_load_explicit(&barrier_generation, memory_order_acquire) != generation)
+			return;
+		SDL_CPUPauseInstruction();
+	}
+	SDL_LockMutex(barrier_mutex);
+	while (atomic_load(&barrier_generation) == generation)
+		SDL_WaitCondition(barrier_released, barrier_mutex);
+	SDL_UnlockMutex(barrier_mutex);
+}
+
+// Every participant pulls tasks and takes every barrier; after the last barrier it reads no shared state.
+static void participate(int index)
+{
+	Phase *const phase = frame_phases;
+	const size_t count = frame_phase_count;
+	for (size_t p = 0; p < count; ++p)
+	{
+		for (int task; (task = atomic_fetch_add(&phase[p].next, 1)) < phase[p].tasks; )
+			run_task(&phase[p], task);
+		phase_barrier(index == 0);
+	}
+}
+
+static int SDLCALL composition_worker(void *data)
+{
+	const int index = (int)(intptr_t)data;
+	diagnostics_exclude_thread();
+	for (;;)
+	{
+		SDL_WaitSemaphore(wake[index]);
+		// Pairs with the release in replay_plan, so the published plan happens before this frame's work.
+		(void)atomic_load_explicit(&frames_published, memory_order_acquire);
+		participate(index);
+	}
+	return 0;
+}
+
+static int start_workers(int count);
+
+static const char *test_override(const char *variable, const char *property, char *buffer)
+{
+	const char *value = SDL_getenv(variable);
+#ifdef __ANDROID__
+	if (!value && __system_property_get(property, buffer) > 0)
+		value = buffer;
+#endif
+	return value && *value ? value : NULL;
+}
+
+/* Participants adapt: composition starts on one thread. When the mean over ADAPT_FRAMES presented frames exceeds the
+ * budget it tries one more thread, up to one fewer than the logical cores (at most four), which leaves the audio thread
+ * room. A try that does not cut the mean by a tenth is undone, and the next try waits twice as long as the last (from
+ * TRY_WINDOWS windows): scenes that threads do not speed up stay on fewer threads. A thread is released when the mean
+ * projected onto one thread fewer stays under 60% of the budget.
+ * OPENTYRIAN_BANDS (Android: debug.opentyrian.bands) fixes the count; OPENTYRIAN_BAND_CHUNKS (debug.opentyrian.chunks)
+ * sets the row chunks per participant. */
+static void composition_init(void)
+{
+	if (max_participants)
+		return;
+	char buffer[92];
+	max_participants = SDL_clamp(SDL_GetNumLogicalCPUCores() - 1, 1, MAX_PARTICIPANTS);
+	const char *value = test_override("OPENTYRIAN_BANDS", "debug.opentyrian.bands", buffer);
+	if (value)
+	{
+		fixed_participants = true;
+		max_participants = participants = SDL_clamp(SDL_atoi(value), 1, MAX_PARTICIPANTS);
+	}
+	barrier_mutex = SDL_CreateMutex();
+	barrier_released = SDL_CreateCondition();
+	if (!barrier_mutex || !barrier_released)
+		max_participants = 1;
+	participants = start_workers(MIN(participants, max_participants));
+#ifdef OPENTYRIAN_DEV_HARNESS
+	// Per-op profiles time single-threaded replay.
+	if (dev_harness_profile_ops)
+	{
+		fixed_participants = true;
+		max_participants = participants = 1;
+	}
+#endif
+	value = test_override("OPENTYRIAN_BAND_CHUNKS", "debug.opentyrian.chunks", buffer);
+	chunks_per_participant = value ? SDL_clamp(SDL_atoi(value), 1, 16) : DEFAULT_CHUNKS_PER_PARTICIPANT;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if ((value = SDL_getenv("OPENTYRIAN_BANDS_BUDGET_MS")) != NULL)
+		budget_ms = SDL_atof(value);
+#endif
+	SDL_Log("Composition: %s %d of up to %d threads, %d row chunks per thread", fixed_participants ? "fixed at" : "adaptive from",
+	        participants, max_participants, chunks_per_participant);
+}
+
+// Starts workers so that `count` participants can run; returns how many can.
+static int start_workers(int count)
+{
+	while (workers + 1 < count)
+	{
+		const int index = workers + 1;
+		wake[index] = SDL_CreateSemaphore(0);
+		SDL_Thread *thread = wake[index] ? SDL_CreateThread(composition_worker, "compose", (void *)(intptr_t)index) : NULL;
+		if (!thread)
+		{
+			SDL_Log("Composition worker: %s; composing on %d threads", SDL_GetError(), index);
+			max_participants = index;
+			return max_participants;
+		}
+		SDL_DetachThread(thread);
+		workers = index;
+	}
+	return count;
+}
+
+static void set_participants(int next, double mean, const char *why)
+{
+	next = start_workers(next);
+	if (next != participants)
+		SDL_Log("Composition threads: %d -> %d (mean %.2f ms over %d frames; %s)", participants, next, mean, ADAPT_FRAMES, why);
+	participants = next;
+}
+
+static void adapt_participants(void)
+{
+	window_ns += frame_composition_ns;
+	frame_composition_ns = 0;
+	if (fixed_participants || ++window_frames < ADAPT_FRAMES)
+		return;
+	const double mean = window_ns / 1e6 / window_frames;
+	window_ns = 0;
+	window_frames = 0;
+	if (windows_until_try)
+		--windows_until_try;
+	if (trial_baseline_ms > 0)
+	{
+		const double baseline = trial_baseline_ms;
+		trial_baseline_ms = 0;
+		if (mean > 0.9 * baseline)
+		{
+			windows_until_try = try_wait;
+			try_wait = MIN(2 * try_wait, MAX_TRY_WINDOWS);
+			set_participants(participants - 1, mean, "no gain");
+			return;
+		}
+		try_wait = TRY_WINDOWS;
+	}
+	if (mean > budget_ms && participants < max_participants && !windows_until_try)
+	{
+		trial_baseline_ms = mean;
+		set_participants(participants + 1, mean, "over budget");
+	}
+	else if (participants > 1 && mean * participants / (participants - 1) < 0.6 * budget_ms)
+		set_participants(participants - 1, mean, "under budget");
+}
+
+int display_list_participants(void)
+{
+	return participants;
+}
+
+static void add_command(const RenderCommand *command)
+{
+	const RenderTarget *target = render_layer_target(command->layer);
+	if (!command_draws(command, target))
+		return;
+	count_effect(command);
+	if (plan_count == plan_capacity)
+	{
+		plan_capacity = plan_capacity ? plan_capacity * 2 : 1024;
+		plan = realloc(plan, plan_capacity * sizeof(*plan));
+		if (!plan) abort();
+	}
+	const PhaseKind kind = phase_kind(command, target);
+	if (!(kind == PHASE_BAND && phase_count && phases[phase_count - 1].kind == PHASE_BAND))
+	{
+		if (phase_count == phase_capacity)
+		{
+			phase_capacity = phase_capacity ? phase_capacity * 2 : 64;
+			phases = realloc(phases, phase_capacity * sizeof(*phases));
+			if (!phases) abort();
+		}
+		phases[phase_count++] = (Phase){ .kind = kind, .first = plan_count };
+	}
+	++phases[phase_count - 1].count;
+	plan[plan_count++] = command;
+}
+
+static void replay_plan(void)
+{
+	frame_participants = participants;
+	frame_chunks = participants * chunks_per_participant;
+	for (size_t p = 0; p < phase_count; ++p)
+	{
+		Phase *phase = &phases[p];
+		phase->tasks = phase->kind == PHASE_BAND || phase->kind == PHASE_CROSS ? frame_chunks : phase->kind == PHASE_SUBROWS ? 2 : 1;
+		atomic_store(&phase->next, 0);
+	}
+	frame_plan = plan;
+	frame_phases = phases;
+	frame_phase_count = phase_count;
+	atomic_fetch_add_explicit(&frames_published, 1, memory_order_release);
+	for (int worker = 1; worker < frame_participants; ++worker)
+		SDL_SignalSemaphore(wake[worker]);
+	participate(0);
+	plan_count = phase_count = 0;
 }
 
 // Replays `field` merged with HUD patches up to `limit`; history-only replays skip the frame's present-scope commands.
@@ -134,6 +523,9 @@ static void replay_streams(CommandStream *field, bool bounded, Uint32 limit, boo
 #endif
 	bool was_recording = recording;
 	recording = false;
+	composition_init();
+	const Uint64 started = SDL_GetTicksNS();
+	const bool banded = participants > 1;
 	size_t p = 0, h = 0;
 	while (p < field->count || (h < hud.count && (!bounded || !order_before(limit, hud.commands[h].order))))
 	{
@@ -141,8 +533,16 @@ static void replay_streams(CommandStream *field, bool bounded, Uint32 limit, boo
 		                        (p < field->count && order_before(field->commands[p].order, hud.commands[h].order)));
 		const RenderCommand *command = take_hud ? &hud.commands[h++] : &field->commands[p++];
 		if (presented || !(command->flags & RENDER_COMMAND_PRESENT))
-			replay_command(command);
+		{
+			if (banded)
+				add_command(command);
+			else
+				replay_command(command);
+		}
 	}
+	if (banded && plan_count)
+		replay_plan();
+	frame_composition_ns += SDL_GetTicksNS() - started;
 	clear_stream(field);
 	consume_stream(&hud, h);
 	recording = was_recording;
@@ -231,6 +631,7 @@ void display_list_replay(void)
 	replay_streams(&playfield, false, 0, true);
 	clear_stream(&previous);
 	history_pending = false;
+	adapt_participants();
 }
 
 void display_list_begin_tick(void)

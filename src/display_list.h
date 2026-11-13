@@ -69,6 +69,8 @@ bool display_list_recording(void);
 bool display_list_history_pending(void);
 // Whether a wave or darkening command replayed since the last call: their wide crop reads wide neighbours.
 bool display_list_take_neighbour_effects(void);
+// Threads composing frames now; see the policy in display_list.c.
+int display_list_participants(void);
 Uint8 render_layer_of(SDL_Surface *surface);
 RenderTarget *render_layer_target(Uint8 layer);
 RenderCommand *display_list_record(RenderOp op, RenderReplay replay, SDL_Surface *target, SDL_Surface *source, const int *args, unsigned int count, bool history, RenderBox box);

@@ -104,6 +104,7 @@ static void darken_span(RenderTarget target, JE_word neat, int plane, int y, int
 static void darken_area(RenderTarget target, JE_word neat, SDL_Rect area, const SDL_Rect *skip)
 {
 	for (int vertical = 0; vertical < target.scale; ++vertical)
+		if (render_plane_selected(target.scale == 2 ? vertical * 2 : 0, target.scale))
 		for (int y = area.y; y < area.y + area.h; ++y)
 		{
 			const int plane = target.scale == 2 ? vertical * 2 : 0;
@@ -538,7 +539,8 @@ static void wave_camera(RenderTarget dst, RenderTarget src, bool lava, Uint8 wat
 	const bool paired = accelerated && scale == 2;
 	for (int plane = 0; plane < scale * scale; ++plane)
 	{
-		if (paired && (plane & 1)) continue;
+		if ((paired && (plane & 1)) || !render_plane_selected(plane, scale))
+			continue;
 		int w = 320 * 185 - 1;
 		for (int y = 184; y >= 0; --y)
 		{
