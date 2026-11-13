@@ -1,1 +1,0 @@
-../../src/helptext.h

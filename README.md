@@ -15,7 +15,7 @@ Keyboard controls, network play and the other upstream notes are in [README](REA
 | Android 9 and newer (armeabi-v7a, arm64-v8a) | The product, including 32-bit Android TV boxes and projectors |
 | macOS (SDL3) | A development and regression bench only, built with `tools/desktop/build.sh` |
 
-All other ports in this tree are frozen at the upstream OpenTyrian2000 base: DOS, ESP32, PSP, PS Vita, PS2, Nintendo DS, 3DS, GameCube, Wii and Switch, iOS and tvOS, classic Mac OS and older Mac OS X, SDL1 builds, and the Visual Studio project. Linux and Windows SDL3 builds aren't supported either. None of these are built, and new code doesn't have to compile for them.
+No other platform is supported. The upstream OpenTyrian2000 ports (DOS, ESP32, PSP, PS Vita, PS2, Nintendo DS, 3DS, GameCube, Wii, Switch, iOS, tvOS, visionOS, classic Mac OS, older Mac OS X, SDL1, Visual Studio, and the Linux, Windows and macOS app builds) and their build files are not part of this tree; they remain in the upstream project and in this repository's history.
 
 ## Game data
 
