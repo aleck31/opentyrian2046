@@ -18,7 +18,7 @@ typedef enum
 {
 	RENDER_OP_FILL, RENDER_OP_COPY, RENDER_OP_BLIT, RENDER_OP_PIXEL, RENDER_OP_RECTANGLE, RENDER_OP_SHADE,
 	RENDER_OP_STAR, RENDER_OP_SUPERPIXEL, RENDER_OP_DARKEN, RENDER_OP_FILTER, RENDER_OP_WAVE, RENDER_OP_BLUR,
-	RENDER_OP_PRESENT, RENDER_OP_LIGHTING, RENDER_OP_HUD_FILL, RENDER_OP_HUD_BLIT, RENDER_OP_HUD_COPY,
+	RENDER_OP_PRESENT, RENDER_OP_LIGHTING, RENDER_OP_HUD_FILL, RENDER_OP_HUD_BLIT, RENDER_OP_HUD_COPY, RENDER_OP_GLOW,
 	RENDER_OP_COUNT
 } RenderOp;
 
@@ -32,6 +32,7 @@ RenderBox render_span_box(SDL_Surface *surface, int x, int y, int width, int hei
 enum { RENDER_COMMAND_CLASSIC_VISIBLE = 1, RENDER_COMMAND_PRESENT = 2 };
 
 typedef struct RenderCommand RenderCommand;
+typedef struct GlowMask GlowMask;
 typedef void (*RenderReplay)(const RenderCommand *command, RenderTarget *target, RenderTarget *source);
 
 struct RenderCommand
@@ -51,6 +52,12 @@ struct RenderCommand
 			bool clip;
 			RenderPlanes planes;
 		} blit;
+		struct
+		{
+			Sint16 x, y;
+			Uint8 category, phase;
+			GlowMask *mask;  // a cached field the command references until it is consumed
+		} glow;
 	};
 };
 

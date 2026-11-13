@@ -20,6 +20,8 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Margin haze in the wide view, which draws the playfield outside the classic area two brightness steps darker, with Setup → Graphics → Haze (On or Off, default On).
 - Shot tails in the wide view: shots removed outside the classic playfield carry on to the edge of the wider view instead of vanishing.
 - Small enemies entering at the top of the wide view fade in over four ticks.
+- Pickup glows: a pulsing tight rim around static pickups in their category's colour (armour repair red, weapon and sidekick capsules blue, special weapons and purple balls purple, static treasure gold), and a pulsing orange glow under superbombs and the HOT DOG. The pickups' own art is unchanged, and pickups that already animate get none.
+- In two-player games, a weapon capsule only one player can collect shows a small "1P" or "2P" above it: front weapons and specials for player 1, rear weapons and sidekicks for player 2.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
 

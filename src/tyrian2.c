@@ -265,6 +265,39 @@ static void blit_enemy_faded(SDL_Surface *surface, unsigned int i, int cycle)
 	display_list_classic_visible(true);
 }
 
+// A static pickup's glow draws just before its sprite, with the sprite's visibility; display only.
+static void draw_pickup_glow(unsigned int i, int cycle, bool visible)
+{
+	if (!enemy[i].scoreitem || enemy[i].sprite2s == NULL || (!visible && !display_list_recording()))
+		return;
+	display_list_classic_visible(visible);
+	pickup_glow_draw(VGAScreen, enemy[i].ex + tempMapXOfs, enemy[i].ey, enemy[i].enemytype, enemy[i].size == 1,
+	                 enemy[i].sprite2s, enemy[i].egr[cycle - 1]);
+	display_list_classic_visible(true);
+}
+
+/* In two-player games a capsule only one player can collect carries a static "1P" or "2P" label centred just above it,
+ * by JE_playerCollide's ownership: front weapons and specials player 1, rear weapons and sidekicks player 2. Super
+ * Arcade and Galaga collect capsules their own way and get none. Display only. */
+static void draw_capsule_owner(unsigned int i, bool visible)
+{
+	if (!twoPlayerMode || galagaMode || superArcadeMode != SA_NONE || !enemy[i].scoreitem || (!visible && !display_list_recording()))
+		return;
+	const int value = enemy[i].evalue;
+	const char *owner = value > 32100 || (value > 30000 && value <= 31000) ? "1P" : value > 31000 && value <= 32100 ? "2P" : NULL;
+	if (!owner)
+		return;
+	const bool large = enemy[i].size == 1;
+	const int x = enemy[i].ex + tempMapXOfs + 6 - JE_textWidth(owner, TINY_FONT) / 2, y = enemy[i].ey - (large ? 7 : 0) - 8;
+	display_list_classic_visible(visible);
+	// A dark outline one unit around, then light text: the clamped hue effect keeps every glyph pixel white.
+	static const int outline[4][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+	for (unsigned int k = 0; k < 4; ++k)
+		JE_outText(VGAScreen, x + outline[k][0], y + outline[k][1], owner, 0, -1);
+	JE_outTextAdjust(VGAScreen, x, y, owner, 0, 15, TINY_FONT, false);
+	display_list_classic_visible(true);
+}
+
 static int cosmetic_frame(unsigned int i)
 {
 	const struct JE_SingleEnemyType *e = &enemy[i];
@@ -342,15 +375,24 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 			{
 				if (enemy[i].size == 1)
 				{
+					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 					blit_enemy_visible(VGAScreen, i, -6, -7, 0, cycle, classic_draw && enemy[i].ey > -13);
 					blit_enemy_visible(VGAScreen, i,  6, -7, 1, cycle, classic_draw && enemy[i].ey > -13);
 					blit_enemy_visible(VGAScreen, i, -6,  7, 19, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 					blit_enemy_visible(VGAScreen, i,  6,  7, 20, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
+					draw_capsule_owner(i, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 				}
 				else if (classic_draw && enemy[i].ey <= -13 && fade_age[i] < FADE_TICKS && enemy[i].filter == 0)
+				{
+					draw_pickup_glow(i, cycle, false);
 					blit_enemy_faded(VGAScreen, i, cycle);
+				}
 				else
+				{
+					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -13);
 					blit_enemy_visible(VGAScreen, i, 0, 0, 0, cycle, classic_draw && enemy[i].ey > -13);
+					draw_capsule_owner(i, classic_draw && enemy[i].ey > -13);
+				}
 				if (enemy[i].size != 1 && fade_age[i] < FADE_TICKS)
 					++fade_age[i];
 			}
@@ -896,6 +938,7 @@ start_level_first:
 	
 	view_gameplay_begin();
 	shot_tails_clear();
+	pickup_glows_classify();
 	// The classic HUD picture's palette and frame choice; the wide camera draws its own HUD.
 	const unsigned int hud_picture = twoPlayerMode ? 6 : 3;
 	menu_frames_picture(hud_picture);
@@ -1988,6 +2031,7 @@ draw_player_shot_loop_end:
 	}
 
 	shot_tails_tick(VGAScreen);
+	pickup_glows_tick();
 
 	if (background3over == 1)
 		draw_background_3(VGAScreen);
