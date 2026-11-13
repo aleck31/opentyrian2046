@@ -105,6 +105,7 @@ void JE_paramCheck(int argc, char *argv[])
 			       "  -j, --no-joystick            Disable joystick/gamepad input\n"
 			       "  -x, --no-xmas                Disable Christmas mode\n\n"
 			       "  -t, --data=DIR               Set Tyrian data directory\n"
+			       "      --i18n=DIR               Set the local story catalog/font directory\n"
                    "  --hd=DIR                    Overlay HD companions from DIR\n\n"
 			       "  -n, --net=HOST               Start a networked game\n"
 			       "  --net-player-name=NAME       Sets local player name in a networked game\n"

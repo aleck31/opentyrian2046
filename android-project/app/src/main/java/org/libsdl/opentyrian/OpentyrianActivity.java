@@ -33,7 +33,7 @@ public class OpentyrianActivity extends SDLActivity
             nativeSetenv("OPENTYRIAN_PROFILE", "1");
         }
         if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene") || getIntent().hasExtra("input"))) {
-            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops", "texture_upload", "palette_test", "kernel_test", "raster_scalar", "window"};
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops", "texture_upload", "palette_test", "kernel_test", "raster_test", "raster_scale", "raster_scalar", "window"};
             for (String key : keys) {
                 String value = getIntent().getStringExtra(key);
                 if (value != null) {
@@ -106,7 +106,7 @@ public class OpentyrianActivity extends SDLActivity
             File[] installed = outDir.listFiles();
             if (installed != null) {
                 for (File old : installed) {
-                    if (old.isFile() && old.getName().endsWith(".hd2") && !bundled.contains(old.getName()) && !old.delete()) {
+                    if (old.isFile() && (old.getName().endsWith(".hd2") || (assetPath.equals("data/i18n") && (old.getName().equals("story.zh.tsv") || old.getName().equals("story-font.bin")))) && !bundled.contains(old.getName()) && !old.delete()) {
                         throw new IOException("Cannot remove obsolete companion " + old);
                     }
                 }

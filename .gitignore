@@ -52,3 +52,7 @@ tyrian.sav
 /android-project/local.properties
 
 /tools/perf/__pycache__/
+
+# Local derivative story translations
+story.zh.json
+story.zh.tsv
