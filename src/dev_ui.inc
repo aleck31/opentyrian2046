@@ -107,6 +107,13 @@ static SDL_Scancode ui_shop_key(void)
 
 bool dev_harness_service_events(bool clear_new)
 {
+	if (i18n_fixture_input)
+	{
+		newkey = keydown = true;
+		lastkey_scan = SDL_SCANCODE_RETURN;
+		return true;
+	}
+
 	int handled = extra_service_events(clear_new);
 	if (handled >= 0) return handled != 0;
 	if (!ui_modal) return false;

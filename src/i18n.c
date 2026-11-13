@@ -8,6 +8,7 @@
 #include <string.h>
 
 bool i18n_chinese;
+bool i18n_story_screen;
 const char *i18n_directory;
 
 static struct {
@@ -158,6 +159,10 @@ const char *i18n_story(unsigned episode, unsigned record, const char *context, c
 	for (size_t i = 0; i < strings_count; ++i)
 		if (strings[i].episode == episode && strings[i].record == record &&
 		    strings[i].hint == !strcmp(context, "hint"))
-			return cjk_font_supports(strings[i].text) ? strings[i].text : english;
+		{
+			if (!cjk_font_supports(strings[i].text)) return english;
+			i18n_story_screen = true;
+			return strings[i].text;
+		}
 	return english;
 }

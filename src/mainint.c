@@ -17,6 +17,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "mainint.h"
+#include "cjk_layout.h"
+#include "cjk_font.h"
 #include "dev_harness.h"
 #include "display_list.h"
 #include "view.h"
@@ -102,6 +104,12 @@ void JE_drawTextWindow(const char *text)
 
 void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 {
+	if (cjk_font_handles(s))
+	{
+		cjk_out_char_glow(x, y, s);
+		return;
+	}
+
 	JE_integer maxloc, loc, z;
 	JE_shortint glowcol[60]; /* [1..60] */
 	JE_shortint glowcolc[60]; /* [1..60] */

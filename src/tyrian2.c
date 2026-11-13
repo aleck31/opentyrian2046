@@ -21,6 +21,7 @@
 #include "dev_harness.h"
 #include "tyrian2.h"
 #include "i18n.h"
+#include "cjk_layout.h"
 #include "display_list.h"
 #include "gameplay_clock.h"
 #include "view.h"
@@ -2853,6 +2854,7 @@ new_game:
 						break;
 
 					case 'Q':
+						i18n_story_screen = false;
 						ESCPressed = false;
 						temp = secretHint + (mt_rand() % 3) * 3;
 
@@ -3014,6 +3016,7 @@ new_game:
 						break;
 
 					case 'W':
+						i18n_story_screen = false;
 						if (!constantPlay)
 						{
 							if (!ESCPressed)
@@ -3944,6 +3947,12 @@ void JE_readTextSync(void)
 
 void JE_displayText(void)
 {
+	if (i18n_chinese && i18n_story_screen)
+	{
+		cjk_story_display();
+		return;
+	}
+
 	/* Display Warning Text */
 	JE_word tempY = 55;
 	if (warningRed)

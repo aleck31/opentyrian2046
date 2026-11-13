@@ -37,6 +37,7 @@
 #include "font.h"
 #include "fonthand.h"
 #include "cjk_font.h"
+#include "cjk_layout.h"
 #include "i18n.h"
 #include "sprite.h"
 #include "vga256d.h"
@@ -64,6 +65,7 @@
 #define DUMP_LE64 SDL_SwapLE64
 #endif
 
+static bool i18n_fixture_input;
 static bool fast = false;
 static int demo = 0;
 static bool selected_demo;
@@ -939,6 +941,7 @@ static void fixture_integrity(void)
 void dev_harness_raster(void)
 {
 	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-font")) fixture_i18n_font();
+	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-story")) fixture_i18n_story();
 	if (getenv("OPENTYRIAN_KERNEL_TEST")) fixture_kernels();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
 	{

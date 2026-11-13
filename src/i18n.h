@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 extern bool i18n_chinese;
+extern bool i18n_story_screen;
 extern const char *i18n_directory;
 
 // Original reads and record ordinals stay independent of the selected language.
