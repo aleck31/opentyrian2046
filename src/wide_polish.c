@@ -238,10 +238,23 @@ static Uint32 glow_uses;
 
 static const int cells[4][3] = { { 0, 0, 0 }, { 1, 0, 1 }, { 0, 1, 19 }, { 1, 1, 20 } };
 
-static bool silhouette(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, Uint64 rows[2 * CELL_H])
+// A pickup art piece (pickup_art.h) is a whole 2x2-sized silhouette of its own.
+static bool silhouette(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, const RenderImage *piece,
+                       Uint64 rows[2 * CELL_H])
 {
 	bool any = false;
 	memset(rows, 0, sizeof(rows[0]) * 2 * CELL_H);
+	if (piece)
+	{
+		for (int r = 0; r < 2 * CELL_H; ++r)
+			for (int c = 0; c < 2 * CELL_W; ++c)
+				if (piece->hd_coverage[r * 2 * CELL_W + c])
+				{
+					rows[r] |= (Uint64)1 << c;
+					any = true;
+				}
+		return any;
+	}
 	for (unsigned int k = 0; k < (large ? 4u : 1u); ++k)
 	{
 		const unsigned int cell = index + cells[k][2];
@@ -383,9 +396,10 @@ static void build_under(GlowMask *mask, const Uint64 *rows)
 }
 
 // The cached field of a sprite, built when first drawn; NULL when every slot is still referenced.
-static GlowMask *glow_field(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, GlowCategory category)
+static GlowMask *glow_field(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, const RenderImage *piece,
+                            GlowCategory category)
 {
-	const RenderImage *image = &sheet->images[index - 1];
+	const RenderImage *image = piece ? piece : &sheet->images[index - 1];
 	GlowMask **empty = NULL, **oldest = NULL;
 	for (unsigned int i = 0; i < GLOW_CACHE; ++i)
 	{
@@ -420,7 +434,7 @@ static GlowMask *glow_field(const Sprite2_array *sheet, unsigned int index, bool
 	mask->width = large ? 2 * CELL_W : CELL_W;
 	mask->height = large ? 2 * CELL_H : CELL_H;
 	mask->last_use = ++glow_uses;
-	if (!silhouette(sheet, index, large, hd, rows))
+	if (!silhouette(sheet, index, large, hd, piece, rows))
 		mask->width = 0;  // nothing to glow around
 	else if (category == GLOW_ORANGE)
 		build_under(mask, rows);
@@ -550,7 +564,7 @@ static void replay_glow(const RenderCommand *command, RenderTarget *target, Rend
 }
 
 void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_type, bool large, const Sprite2_array *sheet,
-                      unsigned int index)
+                      unsigned int index, const RenderImage *piece)
 {
 	if (enemy_type > ENEMY_NUM || glow_category[enemy_type] == GLOW_NONE || index == 0 || index > sheet->count ||
 	    render_world_target_muted(surface))
@@ -560,7 +574,10 @@ void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_typ
 		return;
 	const GlowCategory category = glow_category[enemy_type];
 	const RenderImage *image = &sheet->images[index - 1];
-	GlowMask *mask = glow_field(sheet, index, large, image->hd_pixels && (image->content_override || hd_art_enabled), category);
+	if (piece)
+		large = true;
+	GlowMask *mask = glow_field(sheet, index, large, piece || (image->hd_pixels && (image->content_override || hd_art_enabled)),
+	                            piece, category);
 	if (!mask || mask->width == 0)
 		return;
 	const unsigned int phase = glow_clock % GLOW_PERIOD;

@@ -26,6 +26,7 @@
 #include "gameplay_clock.h"
 #include "view.h"
 #include "hud.h"
+#include "pickup_art.h"
 #include "wide_polish.h"
 #include "map_edges.h"
 
@@ -271,14 +272,41 @@ static void blit_enemy_faded(SDL_Surface *surface, unsigned int i, int cycle)
 	display_list_classic_visible(true);
 }
 
-// A static pickup's glow draws just before its sprite, with the sprite's visibility; display only.
-static void draw_pickup_glow(unsigned int i, int cycle, bool visible)
+// A static pickup's glow draws just before its sprite or art piece, with its visibility; display only.
+static void draw_pickup_glow(unsigned int i, int cycle, bool visible, const RenderImage *piece)
 {
 	if (!enemy[i].scoreitem || enemy[i].sprite2s == NULL || (!visible && !display_list_recording()))
 		return;
 	display_list_classic_visible(visible);
 	pickup_glow_draw(VGAScreen, enemy[i].ex + tempMapXOfs, enemy[i].ey, enemy[i].enemytype, enemy[i].size == 1,
-	                 enemy[i].sprite2s, enemy[i].egr[cycle - 1]);
+	                 enemy[i].sprite2s, enemy[i].egr[cycle - 1], piece);
+	display_list_classic_visible(true);
+}
+
+// The cash pickup art for enemy i's frame, when the piece replaces as many cells as the enemy draws.
+static const RenderImage *pickup_piece(unsigned int i, int cycle)
+{
+	bool large = false;
+	const RenderImage *piece = enemy[i].sprite2s ? pickup_art_piece(enemy[i].sprite2s, enemy[i].egr[cycle - 1], &large) : NULL;
+	return piece && large == (enemy[i].size == 1) ? piece : NULL;
+}
+
+/* A piece draws centred on the cells it replaces, after the glow and with their effects: the hit filter, or a small
+ * enemy's fade-in at the top. It shows wherever classic would draw any of its cells, so it is never cut at the crop's
+ * edge; display only. */
+static void draw_pickup_piece(unsigned int i, int cycle, const RenderImage *piece, bool classic_draw, bool fade)
+{
+	if (!classic_draw && !display_list_recording())
+		return;
+	draw_pickup_glow(i, cycle, classic_draw, piece);
+	const int x = enemy[i].ex + tempMapXOfs - 6, y = enemy[i].ey - 7;
+	display_list_classic_visible(classic_draw);
+	if (enemy[i].filter != 0)
+		render_blit(VGAScreen, x, y, piece, RENDER_FILTER, enemy[i].filter, 0, false);
+	else if (fade)
+		render_blit(VGAScreen, x, y, piece, RENDER_SHADE, 0, -FADE_STEP * (FADE_TICKS - fade_age[i]), false);
+	else
+		render_blit(VGAScreen, x, y, piece, RENDER_COPY, 0, 0, false);
 	display_list_classic_visible(true);
 }
 
@@ -379,23 +407,28 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				cosmetic_cycle[i] = 0;
 			if ((classic_draw || (cycle > 0 && cycle <= (int)COUNTOF(enemy[i].egr))) && enemy[i].egr[cycle - 1] != 999)
 			{
-				if (enemy[i].size == 1)
+				const RenderImage *piece = pickup_piece(i, cycle);
+				const bool fade = enemy[i].size != 1 && classic_draw && enemy[i].ey <= -13 && fade_age[i] < FADE_TICKS &&
+				                  enemy[i].filter == 0;
+				if (piece)
+					draw_pickup_piece(i, cycle, piece, classic_draw, fade);
+				else if (enemy[i].size == 1)
 				{
-					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
+					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182, NULL);
 					blit_enemy_visible(VGAScreen, i, -6, -7, 0, cycle, classic_draw && enemy[i].ey > -13);
 					blit_enemy_visible(VGAScreen, i,  6, -7, 1, cycle, classic_draw && enemy[i].ey > -13);
 					blit_enemy_visible(VGAScreen, i, -6,  7, 19, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 					blit_enemy_visible(VGAScreen, i,  6,  7, 20, cycle, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 					draw_capsule_owner(i, classic_draw && enemy[i].ey > -26 && enemy[i].ey < 182);
 				}
-				else if (classic_draw && enemy[i].ey <= -13 && fade_age[i] < FADE_TICKS && enemy[i].filter == 0)
+				else if (fade)
 				{
-					draw_pickup_glow(i, cycle, false);
+					draw_pickup_glow(i, cycle, false, NULL);
 					blit_enemy_faded(VGAScreen, i, cycle);
 				}
 				else
 				{
-					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -13);
+					draw_pickup_glow(i, cycle, classic_draw && enemy[i].ey > -13, NULL);
 					blit_enemy_visible(VGAScreen, i, 0, 0, 0, cycle, classic_draw && enemy[i].ey > -13);
 					draw_capsule_owner(i, classic_draw && enemy[i].ey > -13);
 				}

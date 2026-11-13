@@ -27,11 +27,12 @@ void shot_tails_clear(void);
 // repair gets a round red halo, static cash a gold glow, superbombs and the HOT DOG an orange under-glow. The light
 // only lightens what lies behind it. Pickups whose graphics animate get none.
 // pickup_glows_classify reads the level's enemy data at level start; pickup_glows_tick advances the display-only
-// pulse once per gameplay tick; pickup_glow_draw records the glow of one cell or of a 2x2 enemy's four cells.
+// pulse once per gameplay tick; pickup_glow_draw records the glow of one cell, of a 2x2 enemy's four cells, or of the
+// pickup art `piece` drawn in their place (pickup_art.h).
 void pickup_glows_classify(void);
 void pickup_glows_tick(void);
 void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_type, bool large, const Sprite2_array *sheet,
-                      unsigned int index);
+                      unsigned int index, const RenderImage *piece);
 // Drops a consumed glow command's reference to its cached field.
 typedef struct GlowMask GlowMask;
 void pickup_glow_release(GlowMask *mask);
