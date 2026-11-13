@@ -75,8 +75,6 @@ static unsigned int boss_count, boss_armor[2], boss_flash[2];
  * which Nort Ship and The Stalker 21.126 (30) exceed. High above a half (2a > max), low below a quarter (4a < max). */
 enum { ARMOR_CAP = 28 };
 typedef enum { ARMOR_HIGH, ARMOR_MID, ARMOR_LOW } ArmorLevel;
-// draw_bands ramp bases in palette 5: red 66..79, amber 120..126 (a mid bar reaches +8), bright red 118..120 (low, +4).
-enum { ARMOR_RED = 64, ARMOR_AMBER = 118, ARMOR_LOW_RED = 116 };
 // A low bar alternates with black in halves of FLASH_TICKS gameplay ticks (about 1.9 Hz), lit from the tick the first
 // bar goes low; flash_ticks counts those ticks and is 0 while no bar is low.
 enum { FLASH_TICKS = 9 };
@@ -325,7 +323,8 @@ static Uint64 element_state(const HudElement *e)
 	// Two-player and arcade games never draw the classic generator bar.
 	case HUD_VALUE_POWER: return twoPlayerMode || onePlayerAction ? 0 : power / 10;
 	case HUD_VALUE_SHIELD: return p->shield | (Uint64)p->shield_max << 16;
-	case HUD_VALUE_ARMOR: return p->armor | (Uint64)armor_level(p) << 16 | (Uint64)(armor_flashing(e->player) && !flash_lit()) << 24;
+	case HUD_VALUE_ARMOR: return p->armor | (Uint64)armor_level(p) << 16 | (Uint64)(armor_flashing(e->player) && !flash_lit()) << 24 |
+	                             (Uint64)MIN(p->initial_armor, ARMOR_CAP) << 32;
 	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
 	case HUD_VALUE_WEAPON_MODE: return player[0].weapon_mode;
 	case HUD_VALUE_CHARGE: return chargeLevel;
@@ -338,15 +337,14 @@ static Uint64 element_state(const HudElement *e)
 	}
 }
 
-// The classic bar rule: value + 1 bands of two units from the bottom, base + 2 rising every second band after the first two; a
-// negative base draws them black.
+// The classic bar rule: value + 1 bands of two units from the bottom, base + 2 rising every second band after the first two.
 static void draw_bands(const HudElement *e, int value, int base)
 {
 	int colour = base + 2, wait = 2;
 	const int bottom = e->y + e->h, band = 2 * UNIT;
 	for (int z = 0; z <= value && (z + 1) * band <= e->h; ++z)
 	{
-		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, base < 0 ? 0 : colour);
+		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, colour);
 		if (wait > 0)
 			--wait;
 		else
@@ -355,6 +353,24 @@ static void draw_bands(const HudElement *e, int value, int base)
 			wait = 1;
 		}
 	}
+}
+
+/* The armour bar in one palette-5 index chosen by f = armour / max, never brighter as f falls (L* 44.7 to 7.6): red 119
+ * (f >= 3/4) or 118 above a half; amber 247 (f >= 0.42), 22 (f >= 0.30) or 21 from a quarter to a half; below a
+ * quarter 114 (f >= 0.12) or 113, alternating with black on the low-armour flash. */
+static void draw_armor(const HudElement *e, const Player *p)
+{
+	const int max = MAX(1, MIN((int)p->initial_armor, ARMOR_CAP)), a = (int)p->armor;
+	int colour;
+	switch (armor_level(p))
+	{
+	case ARMOR_HIGH: colour = 4 * a >= 3 * max ? 119 : 118; break;
+	case ARMOR_MID: colour = 100 * a >= 42 * max ? 247 : 10 * a >= 3 * max ? 22 : 21; break;
+	default: colour = armor_flashing(e->player) && !flash_lit() ? 0 : 100 * a >= 12 * max ? 114 : 113; break;
+	}
+	const int bottom = e->y + e->h, band = 2 * UNIT;
+	for (int z = 0; z <= (int)p->armor && (z + 1) * band <= e->h; ++z)
+		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, colour);
 }
 
 static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
@@ -383,10 +399,7 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 		if (e->value == HUD_VALUE_SHIELD)
 			draw_bands(e, p->shield, e->colour);
 		else
-		{
-			static const int bases[] = { [ARMOR_HIGH] = ARMOR_RED, [ARMOR_MID] = ARMOR_AMBER, [ARMOR_LOW] = ARMOR_LOW_RED };
-			draw_bands(e, p->armor, armor_flashing(e->player) && !flash_lit() ? -1 : bases[armor_level(p)]);
-		}
+			draw_armor(e, p);
 		if (e->value == HUD_VALUE_SHIELD && p->shield != p->shield_max && p->shield_max * 2 * UNIT + UNIT <= e->h)
 			hud_fill(e->x, e->y + e->h - UNIT - p->shield_max * 2 * UNIT, e->w, 1, 68);
 		break;
