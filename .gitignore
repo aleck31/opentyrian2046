@@ -56,3 +56,7 @@ tyrian.sav
 # Local derivative story translations
 story.zh.json
 story.zh.tsv
+
+# Local derivative datacube translations
+datacubes.zh*.json
+datacubes.zh.tsv

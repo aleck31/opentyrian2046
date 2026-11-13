@@ -106,7 +106,7 @@ public class OpentyrianActivity extends SDLActivity
             File[] installed = outDir.listFiles();
             if (installed != null) {
                 for (File old : installed) {
-                    if (old.isFile() && (old.getName().endsWith(".hd2") || (assetPath.equals("data/i18n") && (old.getName().equals("story.zh.tsv") || old.getName().equals("story-font.bin")))) && !bundled.contains(old.getName()) && !old.delete()) {
+                    if (old.isFile() && (old.getName().endsWith(".hd2") || (assetPath.equals("data/i18n") && (old.getName().equals("story.zh.tsv") || old.getName().equals("datacubes.zh.tsv") || old.getName().equals("story-font.bin")))) && !bundled.contains(old.getName()) && !old.delete()) {
                         throw new IOException("Cannot remove obsolete companion " + old);
                     }
                 }
