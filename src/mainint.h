@@ -66,7 +66,6 @@ ulong JE_getCost(JE_byte itemType, JE_word itemNum);
 JE_longint JE_getValue(JE_byte itemType, JE_word itemNum);
 ulong JE_totalScore(const Player *);
 
-void JE_drawPortConfigButtons(void);
 void JE_outCharGlow(JE_word x, JE_word y, const char *s);
 
 void JE_playCredits(void);
@@ -76,7 +75,6 @@ void JE_handleChat(void);
 bool str_pop_int(char *str, int *val);
 bool JE_loadScreen(void);
 void JE_operation(JE_byte slot);
-void JE_inGameDisplays(void);
 void JE_mainKeyboardInput(void);
 void JE_pauseGame(void);
 

@@ -328,36 +328,28 @@ extern JE_boolean linkToPlayer;
 extern JE_word shipGr, shipGr2;
 extern Sprite2_array *shipGrPtr, *shipGr2ptr;
 
-static const int hud_sidekick_y[2][2] =
-{
-	{  64,  82 }, // one player HUD
-	{ 108, 126 }, // two player HUD
-};
-
 void JE_getShipInfo(void);
 JE_word JE_SGr(JE_word ship, Sprite2_array **ptr);
 
-void JE_drawOptions(void);
+// Resets the active player's sidekicks (ammo, refill, charge, animation) from their option data.
+void JE_initOptions(void);
 
 void JE_tyrianHalt(JE_byte code); /* This ends the game */
 void JE_specialComplete(JE_byte playernum, JE_byte specialType);
 void JE_doSpecialShot(JE_byte playernum, uint *armor, uint *shield);
 
-void JE_wipeShieldArmorBars(void);
 JE_byte JE_playerDamage(JE_byte temp, Player *);
 
 void JE_setupExplosion(JE_integer x, JE_integer y, JE_integer deltaY, JE_integer type, bool fixedPosition, bool followPlayer);
 void JE_setupExplosionLarge(JE_boolean enemyground, JE_byte explonum, JE_integer x, JE_integer y);
 
-void JE_drawShield(void);
-void JE_drawArmor(void);
+// Armour never exceeds 28; the original applied this where it redrew the armour bar.
+void clamp_armor(void);
 
 JE_word JE_portConfigs(void);
 
 /*SuperPixels*/
 void JE_doSP(JE_word x, JE_word y, JE_word num, JE_byte explowidth, JE_byte color);
 void JE_drawSP(void);
-
-void JE_drawOptionLevel(void);
 
 #endif /* VARZ_H */

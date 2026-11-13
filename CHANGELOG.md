@@ -8,13 +8,12 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 
 ### Added
 
-- Wide view: a 16:9 camera that shows 28 more original pixels on the left, right and top of the playfield. The HUD sits in side columns, and gameplay doesn't change.
-- Setup → Graphics → View (Wide or Classic, default Wide), plus the V key to switch views during play.
-- Rendering at twice the original resolution in 256 colours with the original palettes: 640×400 in the classic view and 768×432 in the wide view, which fills 1920×1080.
+- Wide view: a 16:9 camera that shows 28 more original pixels on the left, right and top of the playfield. The HUD sits in side columns, and gameplay doesn't change. It is the only view.
+- Rendering at twice the original resolution in 256 colours with the original palettes, on a 768×432 canvas that fills 1920×1080.
 - HD companion files (`.hd2`), loaded from `--hd=DIR`, `data/hd/` or the data directory and checked against a CRC-32 index (`thd2.index`). Art that is missing, rejected or damaged falls back to the original pixels at 2×.
 - Setup → Graphics → Art (HD or Classic, default HD).
 - Asset pipeline (`tools/hdassets`) that generates HD art, including the Christmas sprites, from your own data with Real-ESRGAN and maps it into the original palettes.
-- Widescreen HUD art (`hud2046.hd2`, from `tools/hud`) with layouts for one and two players, a message strip, a top band for boss bars and timers, and a low-armour flash.
+- Widescreen HUD art (`hud2046.hd2`, from `tools/hud`) with layouts for one and two players, a message strip, a top band for boss bars and timers, and a low-armour flash. The game needs it and stops at startup with an error without it.
 - The wide HUD's armour bar shows how much armour is left against the ship's maximum: red above half, amber from a quarter to half, and flashing red below a quarter, where the wide low-armour warning now starts.
 - Map edge columns for the wide view, built from each level's own tiles (`mapedges.bin`, from `tools/levels`).
 - Painted frames in the wide view around menus, the shop, datacubes, pictures and cutscenes, which keep their 320×200 layout (`menu2046.hd2`).
@@ -35,10 +34,10 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Gameplay runs on a fixed timestep at the original tick rates (34.8 ticks/s at Normal). After a late frame, up to four ticks run before the next frame, so the game keeps its speed instead of slowing down.
 - The fastest step of the Backspace+1 speed cycle runs at a fixed 72.8 ticks/s. It used to run as fast as the machine allowed.
 - Scaler only sets the window size. The picture is drawn at 2× directly, so Scale2x and hqNx no longer filter it.
-- Integer scaling keeps pixels sharp, and the Fit modes are smoothed.
+- Setup → Graphics → Scaling Mode is gone: the picture always scales by whole multiples with sharp pixels. A saved scaling mode is ignored.
 - The Android app needs Android 9 or newer and ships armeabi-v7a and arm64-v8a only. The APK bundles your HD files along with the data.
-- Android defaults to Integer scaling instead of Fit 4:3 and always runs fullscreen.
-- Only SDL3 desktop and Android are supported. The other ports are frozen at the upstream base and are no longer built.
+- Android always runs fullscreen.
+- Only Android is supported. The macOS SDL3 build is a development and regression bench, and the other ports are frozen at the upstream base and are no longer built.
 - Gamepads default to A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause. The old default, buttons 1–6, put pause on the Guide button, which Android TV keeps for itself. Assignments saved with the old default switch to the new one; custom assignments stay.
 - In menus, a gamepad's A and Start confirm, and B and Back go back.
 - A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2 instead of the keyboard and mouse. A player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard. Saved games that hold the old keyboard-and-mouse default switch to the joysticks.

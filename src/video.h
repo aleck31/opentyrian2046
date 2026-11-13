@@ -36,27 +36,7 @@
 #define vga_width CLASSIC_UI_WIDTH
 #define vga_height CLASSIC_UI_HEIGHT
 
-#ifdef VITA
-typedef enum {
-    SCALE_INTEGER,
-    SCALE_FIT,
-    SCALE_FULLSCREEN,
-    ScalingMode_MAX
-} ScalingMode;
-#else
-typedef enum {
-	SCALE_CENTER,
-	SCALE_INTEGER,
-	SCALE_ASPECT_8_5,
-	SCALE_ASPECT_4_3,
-	ScalingMode_MAX
-} ScalingMode;
-#endif
-
-extern const char *const scaling_mode_names[ScalingMode_MAX];
-
 extern int fullscreen_display; // -1 means windowed
-extern ScalingMode scaling_mode;
 
 extern SDL_Surface *VGAScreen, *VGAScreenSeg;
 extern SDL_Surface *game_screen;
@@ -84,7 +64,6 @@ int can_init_scaler( unsigned int new_scaler, bool fullscreen );
 bool init_scaler( unsigned int new_scaler, bool fullscreen );
 bool can_init_any_scaler( bool fullscreen );
 bool init_any_scaler( bool fullscreen );
-bool set_scaling_mode_by_name(const char *name);
 
 void deinit_video( void );
 
@@ -98,7 +77,6 @@ void video_on_win_resize(void);
 void reinit_fullscreen(int new_display);
 void toggle_fullscreen(void);
 bool init_scaler(unsigned int new_scaler);
-bool set_scaling_mode_by_name(const char *name);
 
 void deinit_video(void);
 

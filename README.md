@@ -1,10 +1,10 @@
 # OpenTyrian 2046
 
-OpenTyrian 2046 is a remaster of [OpenTyrian2000](https://github.com/andyvand/opentyrian2000), the open-source port of the DOS shooter Tyrian 2000, for SDL3 desktops and Android TV. It follows one rule: see more, play the same.
+OpenTyrian 2046 is a remaster of [OpenTyrian2000](https://github.com/andyvand/opentyrian2000), the open-source port of the DOS shooter Tyrian 2000, for Android TV. It follows one rule: see more, play the same.
 
-- **Wider view.** A 16:9 camera shows about 40% more of each level: 28 original pixels more on the left, right and top. Enemies show up before they reach the classic screen and stay visible as they leave it. The HUD moves into columns beside the playfield.
+- **Wider view.** A 16:9 camera shows about 40% more of each level: 28 original pixels more on the left, right and top. Enemies show up before they reach the classic screen and stay visible as they leave it. The HUD moves into columns beside the playfield. This is the only view: menus, the shop, datacubes and cutscenes keep their original 320×200 layout inside a frame.
 - **2× detail.** Everything is drawn at twice the original resolution, in 256 colours with the original palettes, so the game's palette effects work as before. Optional HD art, upscaled from the original sprites, tiles and pictures, replaces the doubled pixels. Faces, lettering and other art that upscaling would distort keep their original pixels.
-- **Same game.** The simulation is bit-identical to OpenTyrian2000: enemy patterns, weapons, collisions, spawns, random numbers, music and controls. The ship stays inside the classic playfield. The five bundled demos replay tick for tick in both views.
+- **Same game.** The simulation is bit-identical to OpenTyrian2000: enemy patterns, weapons, collisions, spawns, random numbers, music and controls. The ship stays inside the classic playfield. The five bundled demos replay tick for tick against the original.
 
 Keyboard controls, network play and the other upstream notes are in [README](README).
 
@@ -12,11 +12,10 @@ Keyboard controls, network play and the other upstream notes are in [README](REA
 
 | Platform | Status |
 |---|---|
-| macOS (SDL3) | Built and tested with `tools/desktop/build.sh` |
-| Linux, Windows (SDL3) | Same code, untested in this release; the upstream `Makefile.linux` and `Makefile.mingw64` are the starting points |
-| Android 9 and newer (armeabi-v7a, arm64-v8a) | Supported, including 32-bit Android TV boxes and projectors |
+| Android 9 and newer (armeabi-v7a, arm64-v8a) | The product, including 32-bit Android TV boxes and projectors |
+| macOS (SDL3) | A development and regression bench only, built with `tools/desktop/build.sh` |
 
-All other ports in this tree are frozen at the upstream OpenTyrian2000 base: DOS, ESP32, PSP, PS Vita, PS2, Nintendo DS, 3DS, GameCube, Wii and Switch, iOS and tvOS, classic Mac OS and older Mac OS X, SDL1 builds, and the Visual Studio project. They aren't built or supported, and new code doesn't have to compile for them.
+All other ports in this tree are frozen at the upstream OpenTyrian2000 base: DOS, ESP32, PSP, PS Vita, PS2, Nintendo DS, 3DS, GameCube, Wii and Switch, iOS and tvOS, classic Mac OS and older Mac OS X, SDL1 builds, and the Visual Studio project. Linux and Windows SDL3 builds aren't supported either. None of these are built, and new code doesn't have to compile for them.
 
 ## Game data
 
@@ -29,7 +28,7 @@ HD art lives in companion files next to the original data:
 | File | Contents | Without it |
 |---|---|---|
 | `<original>.hd2` | sprites, tiles and pictures at 2×, mapped into the original palettes; the 2046™ title logo | the original pixels at 2× and the original "2000" logo |
-| `hud2046.hd2` | the widescreen HUD | gameplay uses the classic view |
+| `hud2046.hd2` | the widescreen HUD | the game stops with an error at startup |
 | `menu2046.hd2` | frames around menus and pictures in the wide view | empty margins |
 | `mapedges.bin` | extra tile columns where the wide view reaches past a level's map | nothing past the map |
 
@@ -75,14 +74,16 @@ The title logo is part of the HD art. [tools/logo2046/glyphs.svg](tools/logo2046
 
 ## Building
 
-### Desktop (macOS)
+### Desktop (macOS, development only)
 
-You need the Xcode command-line tools and Homebrew SDL3 (`brew install sdl3`).
+The desktop build runs the regression gates and development tools; it isn't a product. You need the Xcode command-line tools and Homebrew SDL3 (`brew install sdl3`).
 
 ```sh
 tools/desktop/build.sh
 build/desktop/opentyrian2000 --data=data --hd=build/hd
 ```
+
+The pack given with `--hd` must contain `hud2046.hd2`.
 
 To include network play, run `OPENTYRIAN_NETWORK=1 tools/desktop/build.sh`; the binary goes to `build/desktop-network/`. The build includes the replay harness that the regression gates use. It does nothing unless its `OPENTYRIAN_*` environment variables are set. [tools/desktop/README.md](tools/desktop/README.md) describes the gates.
 
@@ -105,14 +106,12 @@ These settings are in Setup → Graphics:
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
-| View | Wide, Classic | Wide | Wide is the 16:9 view with the side HUD. Classic is the original view and HUD. Wide needs `hud2046.hd2`; without it, gameplay uses the classic view even though Setup shows Wide. |
 | Art | HD, Classic | HD | Classic shows the original pixels at 2×. The 2046 logo, HUD and menu frames look the same in both. The change applies immediately. |
-| Haze | On, Off | On | In the wide view, the playfield outside the classic area is drawn two brightness steps darker, so the original field of play stands out. The HUD columns, messages and menu frames stay bright, and the classic view doesn't change. |
+| Haze | On, Off | On | The playfield outside the classic area is drawn two brightness steps darker, so the original field of play stands out. The HUD columns, messages and menu frames stay bright. |
 
 
-- **V** switches between Wide and Classic during play and updates the View setting. It does nothing while V is bound to a game control, and it only switches to Wide when `hud2046.hd2` has loaded. TV remotes have no V key, so use Setup there.
-- **Display.** The wide canvas always scales by whole multiples of its 384×216 layout, with sharp pixels: 5× fills 1920×1080. In windows smaller than 768×432 it fits the window and is smoothed. The classic 320×200 canvas follows Scaling Mode: Integer keeps pixels sharp, and the Fit modes are smoothed. Scaler only sets the window size. Android always runs fullscreen.
-- **Pointer.** Mouse, touch and air-mouse steering work the same in both views. The pointer hides while you use keys, a remote or a gamepad, and comes back when the mouse moves.
+- **Display.** The 384×216 canvas always scales by whole multiples, with sharp pixels: 5× fills 1920×1080. Android always runs fullscreen. On the desktop bench, windows smaller than 768×432 fit the canvas and smooth it, and Scaler only sets the window size.
+- **Pointer.** Mouse, touch and air-mouse steering keep the original gain. The pointer hides while you use keys, a remote or a gamepad, and comes back when the mouse moves.
 - **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. Gamepads use A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause; in menus, A and Start confirm and B and Back go back. A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2; a player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard.
 
 ## Credits and licences

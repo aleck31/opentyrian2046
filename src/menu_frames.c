@@ -88,22 +88,11 @@ void menu_frames_palette_upload(void)
 	choice_pending = false;
 }
 
-// The 16:9 canvas is in use when the wide view is selected and its HUD art loaded, as gameplay requires.
-static bool framed_view(void)
-{
-	ViewMode mode = view_setting;
-#ifdef OPENTYRIAN_DEV_HARNESS
-	const char *forced = getenv("OPENTYRIAN_VIEW");
-	if (forced)
-		mode = strcmp(forced, "classic") == 0 ? VIEW_CLASSIC : VIEW_WIDE;
-#endif
-	return mode == VIEW_WIDE && hud_art_ready();
-}
-
 SDL_Surface *menu_frames_present(SDL_Surface *screen)
 {
 	const RenderTarget source = render_target(screen);
-	if (source.width != CLASSIC_UI_WIDTH || source.height != CLASSIC_UI_HEIGHT || !framed_view())
+	// Startup requires the HUD art; only dev fixtures that run before that check present unframed.
+	if (source.width != CLASSIC_UI_WIDTH || source.height != CLASSIC_UI_HEIGHT || !hud_art_ready())
 		return screen;
 	assert(source.scale == 1 || source.scale == 2);
 	const int density = source.scale - 1;

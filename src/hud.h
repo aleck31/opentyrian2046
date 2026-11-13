@@ -15,8 +15,8 @@ void hud_message(const char *text);
 // A centred message in the wide message strip while a modal screen draws over the wide display.
 void hud_modal_message(const char *text);
 void hud_boss_bars(unsigned int bars, const unsigned int *armor, const unsigned int *flash);
-// Classic playfield overlays a camera hides: the wide camera draws its own; crop gates hide every overlay.
-void hud_classic_overlay_begin(bool banner);
-void hud_classic_overlay_end(void);
+// Banners the playfield draws at classic coordinates in the world; crop gates hide them with every overlay.
+void hud_banner_begin(void);
+void hud_banner_end(void);
 
 #endif

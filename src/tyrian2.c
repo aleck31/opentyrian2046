@@ -202,7 +202,7 @@ void JE_starShowVGA(void)
 			for (unsigned int i = 0; i < COUNTOF(args); ++i)
 				command.args[i] = args[i];
 			// Unrecorded composition goes where recording would: the display this camera presents.
-			replay(&command, render_target_ref(view_wide() ? wide_display : VGAScreenSeg), render_target_ref(game_screen));
+			replay(&command, render_target_ref(wide_display), render_target_ref(game_screen));
 		}
 		hud_draw_overlays();
 		display_list_present_scope(false);
@@ -896,16 +896,13 @@ start_level_first:
 	
 	view_gameplay_begin();
 	shot_tails_clear();
-	JE_loadPic(VGAScreen, twoPlayerMode ? 6 : 3, false);
-#ifdef OPENTYRIAN_DEV_HARNESS
-	// Crop gates compare playfields without HUD art; the classic picture frames the playfield's last column.
-	if (dev_harness_hide_hud())
-		render_fill(VGAScreenSeg, 0, 0, RENDER_CLASSIC_VIEW.w, RENDER_CLASSIC_VIEW.h, 0);
-#endif
+	// The classic HUD picture's palette and frame choice; the wide camera draws its own HUD.
+	const unsigned int hud_picture = twoPlayerMode ? 6 : 3;
+	menu_frames_picture(hud_picture);
+	memcpy(colors, palettes[pcxpal[hud_picture - 1]], sizeof(colors));
 
-	JE_drawOptions();
+	JE_initOptions();
 
-	JE_outText(VGAScreen, 268, twoPlayerMode ? 76 : 118, levelName, 12, 4);
 	hud_begin_level();
 
 	JE_showVGA();
@@ -1033,8 +1030,7 @@ start_level_first:
 		player[i].shield_max = player[i].shield * 2;
 	}
 
-	JE_drawShield();
-	JE_drawArmor();
+	clamp_armor();
 
 	for (uint i = 0; i < COUNTOF(player); ++i)
 		player[i].superbombs = 0;
@@ -1048,8 +1044,6 @@ start_level_first:
 	displayTime = 0;
 
 	play_song(levelSong - 1);
-
-	JE_drawPortConfigButtons();
 
 	/* --- MAIN LOOP --- */
 
@@ -1216,8 +1210,9 @@ start_level_first:
 		difficultyLevel = DIFFICULTY_NORMAL;
 	}
 	galagaLife = 10000;
-
-	JE_drawOptionLevel();
+	// The classic option level display left the scratch global temp at 4 in two-player games.
+	if (twoPlayerMode)
+		temp = 4;
 
 	// keeps map from scrolling past the top
 	BKwrap1 = BKwrap1to = &megaData1.mainmap[1][0];
@@ -1228,7 +1223,6 @@ start_level_first:
 level_loop:
 	gameplay_clock_tick_begin();
 	diagnostics_tick_begin();
-	view_tick();
 	display_list_begin_tick();
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_tick_begin();
@@ -1287,8 +1281,8 @@ level_loop:
 		VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
 		/*-----------------------Message Bar------------------------*/
-		if (textErase > 0 && --textErase == 0)
-			blit_sprite(VGAScreenSeg, 16, 189, OPTION_SHAPES, 36);  // in-game message area
+		if (textErase > 0)
+			--textErase;
 
 		/*------------------------Shield Gen-------------------------*/
 		if (galagaMode)
@@ -1329,8 +1323,6 @@ level_loop:
 						if (player[i].shield < player[i].shield_max && player[i].is_alive)
 							++player[i].shield;
 					}
-
-					JE_drawShield();
 				}
 			}
 			else if (player[0].is_alive && player[0].shield < player[0].shield_max && power > shieldT)
@@ -1344,8 +1336,6 @@ level_loop:
 					++player[0].shield;
 					if (player[1].shield < player[0].shield_max)
 						++player[1].shield;
-
-					JE_drawShield();
 				}
 			}
 		}
@@ -1355,21 +1345,7 @@ level_loop:
 		{
 			uint item_power = player[twoPlayerMode ? i : 0].items.weapon[i].power;
 
-			if (old_weapon_bar[i] != item_power)
-			{
-				old_weapon_bar[i] = item_power;
-
-				int x = twoPlayerMode ? 286 : 289,
-				    y = (i == 0) ? (twoPlayerMode ? 6 : 17) : (twoPlayerMode ? 100 : 38);
-
-				fill_rectangle_xy(VGAScreenSeg, x, y, x + 1 + 10 * 2, y + 2, 0);
-
-				for (uint j = 1; j <= item_power; ++j)
-				{
-					JE_rectangle(VGAScreen, x, y, x + 1, y + 2, 115 + j); /* SEGa000 */
-					x += 2;
-				}
-			}
+			old_weapon_bar[i] = item_power;
 		}
 
 		/*------------------------Power Bar-------------------------*/
@@ -1384,16 +1360,7 @@ level_loop:
 				power = 900;
 
 			temp = power / 10;
-
-			if (temp != lastPower)
-			{
-				if (temp > lastPower)
-					fill_rectangle_xy(VGAScreenSeg, 269, 113 - 11 - temp, 276, 114 - 11 - lastPower, 113 + temp / 7);
-				else
-					fill_rectangle_xy(VGAScreenSeg, 269, 113 - 11 - lastPower, 276, 114 - 11 - temp, 0);
-				
-				lastPower = temp;
-			}
+			lastPower = temp;
 		}
 
 		oldMapX3Ofs = mapX3Ofs;
@@ -2192,14 +2159,6 @@ draw_player_shot_loop_end:
 			{
 				warningColChange = -warningColChange;
 			}
-			hud_classic_overlay_begin(false);
-			fill_rectangle_xy(VGAScreen, 24, 181, 138, 183, warningCol);
-			fill_rectangle_xy(VGAScreen, 175, 181, 287, 183, warningCol);
-			fill_rectangle_xy(VGAScreen, 24, 0, 287, 3, warningCol);
-
-			JE_outText(VGAScreen, 140, 178, "WARNING", 7, (warningCol % 16) / 2);
-			hud_classic_overlay_end();
-
 		}
 	}
 
@@ -2244,7 +2203,7 @@ draw_player_shot_loop_end:
 
 	if (debug)
 	{
-		hud_classic_overlay_begin(true);
+		hud_banner_begin();
 		for (size_t i = 0; i < 9; i++)
 		{
 			tempStr[i] = '0' + smoothies[i];
@@ -2264,15 +2223,15 @@ draw_player_shot_loop_end:
 		snprintf(buffer, sizeof(buffer), "X:%d Y:%-5d  %s FPS  %d %d %d %d", (mapX - 1) * 12 + player[0].x, curLoc, tempStr, player[0].x_velocity, player[0].y_velocity, player[0].x, player[0].y);
 		JE_outText(VGAScreen, 45, 175, buffer, 15, 3);
 		lastDebugTime = debugTime;
-		hud_classic_overlay_end();
+		hud_banner_end();
 	}
 
 	if (displayTime > 0)
 	{
 		displayTime--;
-		hud_classic_overlay_begin(true);
+		hud_banner_begin();
 		JE_outTextAndDarken(VGAScreen, 90, 10, miscText[59], 15, (JE_byte)flash - 8, FONT_SHAPES);
-		hud_classic_overlay_end();
+		hud_banner_end();
 		flash += flashChange;
 		if (flash > 4 || flash == 0)
 			flashChange = -flashChange;
@@ -2308,12 +2267,6 @@ draw_player_shot_loop_end:
 			soundQueue[7] = S_WARNING;
 		}
 
-		hud_classic_overlay_begin(false);
-		JE_textShade (VGAScreen, 140, 6, miscText[66], 7, (levelTimerCountdown % 20) / 3, FULL_SHADE);
-		// Don't use floats due to rounding.
-		snprintf(buffer, sizeof(buffer), "%d.%d", levelTimerCountdown / 100, (levelTimerCountdown / 10) % 10);
-		JE_dString (VGAScreen, 100, 2, buffer, SMALL_FONT_SHAPES);
-		hud_classic_overlay_end();
 	}
 
 	/*GAME OVER*/
@@ -2334,9 +2287,9 @@ draw_player_shot_loop_end:
 					reallyEndLevel = true;
 				else
 				{
-					hud_classic_overlay_begin(true);
+					hud_banner_begin();
 					JE_dString(VGAScreen, 120, 60, miscText[21], FONT_SHAPES); // game over
-					hud_classic_overlay_end();
+					hud_banner_end();
 				}
 
 				if (firstGameOver)
@@ -2540,9 +2493,6 @@ draw_player_shot_loop_end:
 
 	draw_boss_bar();
 
-	hud_classic_overlay_begin(false);
-	JE_inGameDisplays();
-	hud_classic_overlay_end();
 
 	VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
 
@@ -5397,13 +5347,6 @@ void JE_whoa(void)
 	levelWarningLines = 4;
 }
 
-static void JE_barX(JE_word x1, JE_word y1, JE_word x2, JE_word y2, JE_byte col)
-{
-	fill_rectangle_xy(VGAScreen, x1, y1,     x2, y1,     col + 1);
-	fill_rectangle_xy(VGAScreen, x1, y1 + 1, x2, y2 - 1, col    );
-	fill_rectangle_xy(VGAScreen, x1, y2,     x2, y2,     col - 1);
-}
-
 void draw_boss_bar(void)
 {
 	for (unsigned int b = 0; b < COUNTOF(boss_bar); b++)
@@ -5446,16 +5389,6 @@ void draw_boss_bar(void)
 
 	for (unsigned int b = 0; b < bars; b++)
 	{
-		unsigned int x = (bars == 2)
-		               ? ((b == 0) ? 125 : 185)
-		               : ((levelTimer) ? 250 : 155);  // level timer and boss bar would overlap
-		unsigned int y = (levelTimer) ? 15 : 7;
-
-		hud_classic_overlay_begin(false);
-		JE_barX(x - 25, y, x + 25, y + 5, 115);
-		JE_barX(x - (boss_bar[b].armor / 10), y, x + (boss_bar[b].armor + 5) / 10, y + 5, 118 + boss_bar[b].color);
-		hud_classic_overlay_end();
-
 		if (boss_bar[b].color > 0)
 			boss_bar[b].color--;
 	}
