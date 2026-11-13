@@ -264,6 +264,16 @@ static SDL_Scancode extra_map_key(void)
 
 void dev_harness_setup_poll(int menu, int selection, int picker, int picker_selection, int picker_count)
 {
+	if (i18n_setup_fixture)
+	{
+		i18n_setup_menu = menu;
+		i18n_setup_selection = selection;
+		i18n_setup_picker = picker;
+		i18n_setup_value = picker_selection;
+		i18n_setup_count = picker_count;
+		i18n_setup_ready = true;
+		return;
+	}
 	if (extra.kind != EXTRA_SETUP || !ui_modal || strcmp(ui_modal, "setup-all")) return;
 	if (menu == -1)
 	{
@@ -358,7 +368,7 @@ static SDL_Scancode extra_setup_key(void)
 {
 	// Graphics: Display, Scaler, Art, Haze, Done; Sound: two volumes, device, Done; Jukebox, Done.
 	static const int menus[] = {2, 2, 2, 2, 2, 3, 3, 3, 3, 1, 1};
-	static const int selections[] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 2, 3};
+	static const int selections[] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 2, 4};
 	extra_require(extra.top_item < COUNTOF(menus), "extra top-level Setup input");
 	int menu = menus[extra.top_item], selection = selections[extra.top_item];
 	if (extra.menu != menu)

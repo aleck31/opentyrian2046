@@ -107,6 +107,7 @@ static SDL_Scancode ui_shop_key(void)
 
 bool dev_harness_service_events(bool clear_new)
 {
+	if (i18n_setup_fixture) return fixture_i18n_setup_events(clear_new);
 	if (i18n_fixture_input)
 	{
 		newkey = keydown = true;

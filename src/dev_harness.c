@@ -65,7 +65,9 @@
 #define DUMP_LE64 SDL_SwapLE64
 #endif
 
-static bool i18n_fixture_input;
+static bool i18n_fixture_input, i18n_setup_fixture, i18n_setup_ready;
+static int i18n_setup_menu, i18n_setup_selection, i18n_setup_picker, i18n_setup_value, i18n_setup_count;
+static bool fixture_i18n_setup_events(bool clear_new);
 static bool fast = false;
 static int demo = 0;
 static bool selected_demo;
