@@ -1,4 +1,5 @@
 #include "display_list.h"
+#include "wide_polish.h"
 #include "diagnostics.h"
 #include "dev_harness.h"
 
@@ -44,6 +45,8 @@ static void consume_stream(CommandStream *stream, size_t count)
 		RenderCommand *command = &stream->commands[i];
 		if (command->op == RENDER_OP_BLIT || command->op == RENDER_OP_HUD_BLIT)
 			render_planes_release(&command->blit.planes);
+		else if (command->op == RENDER_OP_GLOW)
+			pickup_glow_release(command->glow.mask);
 		unpin(command->layer);
 		if (command->source != command->layer)
 			unpin(command->source);

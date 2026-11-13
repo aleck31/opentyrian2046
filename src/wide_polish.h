@@ -4,8 +4,8 @@
 #include "render.h"
 #include "sprite.h"
 
-// Display-only polish of the wide view (ADR 0002): margin haze, shot tails and the small-enemy fade-in. Nothing here
-// writes simulation state or consumes RNG, and nothing draws inside the classic crop.
+// Display-only polish of the wide view (ADR 0002): margin haze, shot tails, the small-enemy fade-in and pickup rims.
+// Nothing here writes simulation state or consumes RNG; only pickup rims draw inside the classic crop.
 
 // Setup -> Graphics -> Haze, saved in the cfg; on by default.
 extern bool haze_setting;
@@ -21,5 +21,18 @@ void shot_tail_add(int x, int y, int vx, int vy, Sprite2_array *sheet, unsigned 
 // Advances the tails once per gameplay tick and draws them on `surface`.
 void shot_tails_tick(SDL_Surface *surface);
 void shot_tails_clear(void);
+
+// A pulsing glow, drawn just before the sprite, around static pickups by category: a tight rim for armour repair
+// (red), weapon and sidekick capsules (blue), specials and purple balls (purple) and static cash items (gold); an
+// under-glow for superbombs and the HOT DOG (orange). Pickups whose graphics animate get none.
+// pickup_glows_classify reads the level's enemy data at level start; pickup_glows_tick advances the display-only
+// pulse once per gameplay tick; pickup_glow_draw records the glow of one cell or of a 2x2 enemy's four cells.
+void pickup_glows_classify(void);
+void pickup_glows_tick(void);
+void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_type, bool large, const Sprite2_array *sheet,
+                      unsigned int index);
+// Drops a consumed glow command's reference to its cached field.
+typedef struct GlowMask GlowMask;
+void pickup_glow_release(GlowMask *mask);
 
 #endif

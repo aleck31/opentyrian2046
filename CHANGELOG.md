@@ -14,12 +14,14 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Setup → Graphics → Art (HD or Classic, default HD).
 - Asset pipeline (`tools/hdassets`) that generates HD art, including the Christmas sprites, from your own data with Real-ESRGAN and maps it into the original palettes.
 - Widescreen HUD art (`hud2046.hd2`, from `tools/hud`) with layouts for one and two players, a message strip, a top band for boss bars and timers, and a low-armour flash. The game needs it and stops at startup with an error without it.
-- The wide HUD's armour bar shows how much armour is left against the ship's maximum: red above half, amber from a quarter to half, and flashing red below a quarter, where the wide low-armour warning now starts.
+- The wide HUD's armour bar shows how much armour is left against the ship's maximum: red above half, brightest when full; amber from a quarter to half; and dark red flashing with black below a quarter, where the wide low-armour warning now starts.
 - Map edge columns for the wide view, built from each level's own tiles (`mapedges.bin`, from `tools/levels`).
 - Painted frames in the wide view around menus, the shop, datacubes, pictures and cutscenes, which keep their 320×200 layout (`menu2046.hd2`).
 - Margin haze in the wide view, which draws the playfield outside the classic area two brightness steps darker, with Setup → Graphics → Haze (On or Off, default On).
 - Shot tails in the wide view: shots removed outside the classic playfield carry on to the edge of the wider view instead of vanishing.
 - Small enemies entering at the top of the wide view fade in over four ticks.
+- Pickup glows: a pulsing tight rim around static pickups in their category's colour (armour repair red, weapon and sidekick capsules blue, special weapons and purple balls purple, static treasure gold), and a pulsing orange glow under superbombs and the HOT DOG. The pickups' own art is unchanged, and pickups that already animate get none.
+- In two-player games, a weapon capsule only one player can collect shows a small "1P" or "2P" above it: front weapons and specials for player 1, rear weapons and sidekicks for player 2.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
 
