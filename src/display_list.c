@@ -361,7 +361,7 @@ static const char *test_override(const char *variable, const char *property, cha
 
 /* Participants adapt: composition starts on one thread. When the mean over ADAPT_FRAMES presented frames exceeds the
  * budget it tries one more thread, up to one fewer than the logical cores (at most four), which leaves the audio thread
- * room. A try that does not cut the mean by a tenth is undone, and the next try waits twice as long as the last (from
+ * room. A try that does not cut the mean by 5% is undone, and the next try waits twice as long as the last (from
  * TRY_WINDOWS windows): scenes that threads do not speed up stay on fewer threads. A thread is released when the mean
  * projected onto one thread fewer stays under 60% of the budget.
  * OPENTYRIAN_BANDS (Android: debug.opentyrian.bands) fixes the count; OPENTYRIAN_BAND_CHUNKS (debug.opentyrian.chunks)
@@ -444,7 +444,7 @@ static void adapt_participants(void)
 	{
 		const double baseline = trial_baseline_ms;
 		trial_baseline_ms = 0;
-		if (mean > 0.9 * baseline)
+		if (mean > 0.95 * baseline)
 		{
 			windows_until_try = try_wait;
 			try_wait = MIN(2 * try_wait, MAX_TRY_WINDOWS);
