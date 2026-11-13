@@ -27,6 +27,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - Shot tails in the wide view: shots removed outside the classic playfield carry on to the edge of the wider view instead of vanishing.
 - Small enemies entering at the top of the wide view fade in over four ticks.
 - Pickup glows: static pickups give off a soft pulsing light that only brightens what lies behind them. Weapon and sidekick capsules glow in their own background colour, so front and rear capsules differ; special-weapon capsules cycle through the capsule colours; armour repair has a round red halo, static treasure a gold glow, and superbombs and the HOT DOG an orange glow beneath them. The pickups' own art is unchanged, and pickups that already animate get none.
+- Redrawn cash pickups (`pickups2046.hd2`, from `tools/pickups2046`): coins, small gems and fruit are drawn at twice their size, centred where they were, and the big crystals and treasures get new art at their own size. Collection is unchanged. Without the file, or with Art: Classic, pickups keep their original look.
 - In two-player games, a weapon capsule only one player can collect shows a small "1P" or "2P" above it: front weapons and specials for player 1, rear weapons and sidekicks for player 2.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
