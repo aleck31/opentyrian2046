@@ -41,6 +41,13 @@ void raster_masked_row_neon(Uint8 *dst, const Uint8 *src, const Uint8 *coverage,
 {
 	const uint8x8_t zero = vdup_n_u8(0);
 	size_t i = 0;
+	if (effect == RENDER_COPY)
+		for (; count - i >= 16; i += 16)
+		{
+			const uint8x16_t original = vld1q_u8(dst + i);
+			const uint8x16_t covered = vmvnq_u8(vceqq_u8(vld1q_u8(coverage + i), vdupq_n_u8(0)));
+			vst1q_u8(dst + i, vbslq_u8(covered, vld1q_u8(src + i), original));
+		}
 	for (; count - i >= 8; i += 8)
 	{
 		const uint8x8_t original = vld1_u8(dst + i);
@@ -55,6 +62,21 @@ void raster_nearest2x_row_neon(Uint8 *dst0, Uint8 *dst1, const Uint8 *src, const
 {
 	const uint8x8_t zero = vdup_n_u8(0);
 	size_t i = 0;
+	if (effect == RENDER_COPY)
+	{
+		for (; count - i >= 8; i += 8)
+		{
+			const uint8x8_t covered = vmvn_u8(vceq_u8(vld2_u8(coverage + i * 2).val[0], zero));
+			const uint8x8_t source = vld2_u8(src + i * 2).val[0];
+			const uint8x8x2_t masks = vzip_u8(covered, covered), colors = vzip_u8(source, source);
+			const uint8x16_t mask = vcombine_u8(masks.val[0], masks.val[1]);
+			const uint8x16_t color = vcombine_u8(colors.val[0], colors.val[1]);
+			vst1q_u8(dst0 + i * 2, vbslq_u8(mask, color, vld1q_u8(dst0 + i * 2)));
+			vst1q_u8(dst1 + i * 2, vbslq_u8(mask, color, vld1q_u8(dst1 + i * 2)));
+		}
+		raster_nearest2x_row_scalar(dst0 + i * 2, dst1 + i * 2, src + i * 2, coverage + i * 2, count - i, effect, hue, value);
+		return;
+	}
 	for (; count - i >= 8; i += 8)
 	{
 		const uint8x8_t covered = vmvn_u8(vceq_u8(vld2_u8(coverage + i * 2).val[0], zero));
@@ -191,6 +213,60 @@ void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8
 	vst1q_u8(dst, vorrq_u8(output, vdupq_n_u8(112)));
 }
 
+static inline uint8x8_t darken_stage(uint8x8_t low, uint8x8_t base, uint8x8_t left)
+{
+	const uint8x8_t noise = vand_u8(vadd_u8(base, left), vdup_n_u8(15));
+	return vadd_u8(low, vclt_u8(noise, low));
+}
+
+static inline uint8x16_t darken_pair_stage(uint8x16_t low, uint8x16_t base, uint8x16_t left)
+{
+	const uint8x16_t noise = vandq_u8(vaddq_u8(base, left), vdupq_n_u8(15));
+	return vaddq_u8(low, vcltq_u8(noise, low));
+}
+
+void raster_darken_row_neon(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase)
+{
+	assert(scale == 1 || scale == 2);
+	size_t column = 0;
+	if (scale == 1)
+	{
+		const uint8x8_t offsets = { 0, 1, 2, 3, 4, 5, 6, 7 };
+		for (; count - column >= 8; column += 8)
+		{
+			Uint8 *pixel = dst + column;
+			const uint8x8_t old = vld1_u8(pixel), low = vand_u8(old, vdup_n_u8(15));
+			const uint8x8_t left = vld1_u8(pixel - 2), prefix = vext_u8(left, left, 2);
+			const uint8x8_t q = vshr_n_u8(vsub_u8(vdup_n_u8((Uint8)((Uint8)phase - (Uint8)column)), offsets), 2);
+			const uint8x8_t base = vadd_u8(q, above ? vld1_u8(above + column) : vdup_n_u8(0));
+			uint8x8_t output = darken_stage(low, base, left);
+			// Each stage resolves two more logical columns while retaining the original brightness.
+			output = darken_stage(low, base, vext_u8(prefix, output, 6));
+			output = darken_stage(low, base, vext_u8(prefix, output, 6));
+			output = darken_stage(low, base, vext_u8(prefix, output, 6));
+			vst1_u8(pixel, vorr_u8(vand_u8(old, vdup_n_u8(240)), output));
+		}
+	}
+	else
+	{
+		const uint8x16_t offsets = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7 };
+		for (; count - column >= 8; column += 8)
+		{
+			Uint8 *pixel = dst + column * 2;
+			const uint8x16_t old = vld1q_u8(pixel), low = vandq_u8(old, vdupq_n_u8(15));
+			const uint8x16_t left = vld1q_u8(pixel - 4), prefix = vextq_u8(left, left, 4);
+			const uint8x16_t q = vshrq_n_u8(vsubq_u8(vdupq_n_u8((Uint8)((Uint8)phase - (Uint8)column)), offsets), 2);
+			const uint8x16_t base = vaddq_u8(q, above ? vld1q_u8(above + column * 2) : vdupq_n_u8(0));
+			uint8x16_t output = darken_pair_stage(low, base, left);
+			output = darken_pair_stage(low, base, vextq_u8(prefix, output, 12));
+			output = darken_pair_stage(low, base, vextq_u8(prefix, output, 12));
+			output = darken_pair_stage(low, base, vextq_u8(prefix, output, 12));
+			vst1q_u8(pixel, vorrq_u8(vandq_u8(old, vdupq_n_u8(240)), output));
+		}
+	}
+	raster_darken_row_scalar(dst + column * scale, above ? above + column * scale : NULL, count - column, scale, (Uint8)((Uint8)phase - (Uint8)column));
+}
+
 void raster_filter_row_neon(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
 {
 	const bool set_hue = col != -99 && filtration, set_brightness = intensity != -99 && transparency;
@@ -243,6 +319,11 @@ void raster_wave_pairs8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shi
 void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
 {
 	raster_lava_inplace_pairs8_scalar(dst, below, above, shift);
+}
+
+void raster_darken_row_neon(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase)
+{
+	raster_darken_row_scalar(dst, above, count, scale, phase);
 }
 
 void raster_filter_row_neon(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)

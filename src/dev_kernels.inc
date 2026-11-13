@@ -47,10 +47,10 @@ static void fixture_kernels(void)
 	if (!raster_has_neon()) { fclose(report); exit(EXIT_FAILURE); }
 	Uint32 seed = 0x2046cafe;
 	const Uint64 rng_before = mt_state_hash();
-	Uint64 cases[5] = {0}, bytes[5] = {0}, mismatches = 0;
+	Uint64 cases[7] = {0}, bytes[7] = {0}, mismatches = 0;
 	Uint8 a[4096], b[4096], expected[4096], src[2048], mask[2048], below[2048], above[2048];
 	const Sint8 values[] = {-128, -99, -32, -31, -16, -15, -1, 0, 1, 14, 15, 16, 30, 31, 127};
-	const char *names[] = {"masked", "nearest2x", "wave8", "filter", "wave-scenes"};
+	const char *names[] = {"masked", "nearest2x", "wave8", "filter", "wave-scenes", "darken", "darken-scenes"};
 	for (unsigned family = 0; family < 4; ++family)
 		for (unsigned trial = 0; trial < 10000; ++trial)
 		{
@@ -188,8 +188,8 @@ static void fixture_kernels(void)
 		mismatches+=memcmp(scalar,vector,size)!=0; ++cases[2]; bytes[2]+=size;
 		free(scalar); free(vector); free(lo); free(hi);
 	}
-	const size_t tail_counts[] = {7,8,9,15,16,17};
-	for (unsigned family=0; family<3; ++family)
+	const size_t tail_counts[] = {7,8,9,15,16,17,24,31,32,33};
+	for (unsigned family=0; family<4; ++family)
 		for (unsigned n=0; n<COUNTOF(tail_counts); ++n)
 		{
 			const size_t count=tail_counts[n], size=count*(family==1 ? 2 : 1);
@@ -198,10 +198,11 @@ static void fixture_kernels(void)
 			if (!source || !coverage || !scalar || !vector || !row_scalar || !row_vector) abort();
 			kernel_fill(source,size,&seed); kernel_fill(coverage,size,&seed); kernel_fill(scalar,size,&seed);
 			kernel_fill(row_scalar,size,&seed); memcpy(vector,scalar,size); memcpy(row_vector,row_scalar,size);
-			if (family==0)
+			if (family==0 || family==3)
 			{
-				raster_masked_row_scalar(scalar,source,coverage,count,RENDER_BLEND,0,-1);
-				raster_masked_row_neon(vector,source,coverage,count,RENDER_BLEND,0,-1);
+				const RenderEffect effect=family==0 ? RENDER_BLEND : RENDER_COPY;
+				raster_masked_row_scalar(scalar,source,coverage,count,effect,0,-1);
+				raster_masked_row_neon(vector,source,coverage,count,effect,0,-1);
 			}
 			else if (family==1)
 			{
@@ -214,7 +215,7 @@ static void fixture_kernels(void)
 				raster_filter_row_neon(vector,count,7,-1,true,true);
 			}
 			mismatches+=memcmp(scalar,vector,size)!=0 || memcmp(row_scalar,row_vector,size)!=0;
-			const unsigned ledger=family==2 ? 3 : family;
+			const unsigned ledger=family==2 ? 3 : (family==3 ? 0 : family);
 			++cases[ledger]; bytes[ledger]+=size*2;
 			free(source); free(coverage); free(scalar); free(vector); free(row_scalar); free(row_vector);
 		}
@@ -285,6 +286,62 @@ static void fixture_kernels(void)
 					}
 					for (unsigned n = 0; n < COUNTOF(surfaces); ++n) SDL_DestroySurface(surfaces[n]);
 				}
+	for (unsigned trial=0; trial<10000; ++trial)
+	{
+		kernel_fill(a,sizeof(a),&seed); kernel_fill(above,sizeof(above),&seed);
+		memcpy(b,a,sizeof(a)); memcpy(expected,a,sizeof(a));
+		const int scale=trial%2+1, offset=64+kernel_random(&seed)%16;
+		const size_t count=trial<33 ? trial : kernel_random(&seed)%514;
+		const int phase=(int)(kernel_random(&seed)&131071)-65536;
+		const bool has_above=trial&2;
+		for (size_t i=0; i<count*scale; ++i)
+		{
+			Uint8 *pixel=expected+offset+i;
+			const int noise=(((phase-(int)(i/scale))>>2)+pixel[-2*scale]+(has_above ? above[offset+i] : 0))&15;
+			*pixel=(((15*(*pixel&15)+noise)>>4)|(*pixel&240));
+		}
+		raster_darken_row_scalar(a+offset,has_above ? above+offset : NULL,count,scale,phase);
+		raster_darken_row_neon(b+offset,has_above ? above+offset : NULL,count,scale,phase);
+		mismatches+=memcmp(a,b,sizeof(a))!=0 || memcmp(a,expected,sizeof(a))!=0;
+		++cases[5]; bytes[5]+=sizeof(a);
+	}
+	for (int scale=1; scale<=2; ++scale)
+		for (unsigned n=0; n<COUNTOF(tail_counts); ++n)
+		{
+			const size_t count=tail_counts[n], prefix=2*scale, size=prefix+count*scale;
+			Uint8 *scalar=malloc(size), *vector=malloc(size), *hi=malloc(count*scale);
+			if (!scalar || !vector || !hi) abort();
+			kernel_fill(scalar,size,&seed); kernel_fill(hi,count*scale,&seed); memcpy(vector,scalar,size);
+			raster_darken_row_scalar(scalar+prefix,hi,count,scale,-65535);
+			raster_darken_row_neon(vector+prefix,hi,count,scale,-65535);
+			mismatches+=memcmp(scalar,vector,size)!=0; ++cases[5]; bytes[5]+=size;
+			free(scalar); free(vector); free(hi);
+		}
+	const SDL_Rect darken_worlds[]={{0,0,320,200},{-12,-32,344,248},{-40,-20,400,232}};
+	const JE_word neats[]={0,1,32768,65535};
+	for (unsigned scale=1; scale<=2; ++scale)
+		for (unsigned world=0; world<COUNTOF(darken_worlds); ++world)
+			for (unsigned n=0; n<COUNTOF(neats); ++n)
+			{
+				const SDL_Rect rect=darken_worlds[world];
+				SDL_Surface *scalar=render_create_target(rect.w,rect.h,scale), *vector=render_create_target(rect.w,rect.h,scale);
+				SDL_Surface *surfaces[]={scalar,vector};
+				for (unsigned k=0; k<COUNTOF(surfaces); ++k)
+				{
+					RenderTarget *target=render_target_ref(surfaces[k]);
+					target->camera=world!=0; target->origin=(SDL_Point){rect.x,rect.y};
+				}
+				const size_t size=scalar->pitch*scalar->h;
+				kernel_fill(scalar->pixels,size,&seed); memcpy(vector->pixels,scalar->pixels,size);
+				for (unsigned frame=0; frame<3; ++frame)
+				{
+					backgrnd_test_darken(scalar,neats[n],false);
+					backgrnd_test_darken(vector,neats[n],true);
+					mismatches+=memcmp(scalar->pixels,vector->pixels,size)!=0;
+					++cases[6]; bytes[6]+=size;
+				}
+				for (unsigned k=0; k<COUNTOF(surfaces); ++k) SDL_DestroySurface(surfaces[k]);
+			}
 	mismatches += mt_state_hash() != rng_before;
 	Uint64 total_cases=0,total_bytes=0;
 	for (unsigned i=0; i<COUNTOF(names); ++i)

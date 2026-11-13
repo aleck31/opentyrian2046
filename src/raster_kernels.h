@@ -8,6 +8,7 @@
 void raster_init(void);
 bool raster_has_neon(void);
 
+// Blit inputs are stable and do not partially overlap the destination rows.
 void raster_masked_row(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
 void raster_masked_row_scalar(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
 void raster_masked_row_neon(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
@@ -36,6 +37,11 @@ void raster_wave_pairs8_neon(Uint8 *dst, const Uint8 *original, const Uint8 *shi
 void raster_lava_inplace_pairs8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
 void raster_lava_inplace_pairs8_scalar(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
 void raster_lava_inplace_pairs8_neon(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift);
+
+// Left-to-right darkening; dst has a readable processed two-column prefix, and above is a stable count * scale byte span or NULL.
+void raster_darken_row(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase);
+void raster_darken_row_scalar(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase);
+void raster_darken_row_neon(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase);
 
 void raster_filter_row(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency);
 void raster_filter_row_scalar(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency);

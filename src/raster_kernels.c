@@ -11,6 +11,7 @@ typedef void (*WaveGroup)(Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, 
 typedef void (*InplaceLava)(Uint8 *, const Uint8 *, const Uint8 *, int, int);
 typedef void (*PairWave)(Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, const Uint8 *, bool, Uint8);
 typedef void (*InplaceLavaPairs)(Uint8 *, const Uint8 *, const Uint8 *, int);
+typedef void (*DarkenRow)(Uint8 *, const Uint8 *, size_t, int, int);
 typedef void (*FilterRow)(Uint8 *, size_t, Sint8, Sint8, bool, bool);
 
 static MaskedRow masked_row = raster_masked_row_scalar;
@@ -19,6 +20,7 @@ static WaveGroup wave_group = raster_wave8_scalar;
 static InplaceLava inplace_lava = raster_lava_inplace8_scalar;
 static PairWave pair_wave = raster_wave_pairs8_scalar;
 static InplaceLavaPairs inplace_lava_pairs = raster_lava_inplace_pairs8_scalar;
+static DarkenRow darken_row = raster_darken_row_scalar;
 static FilterRow filter_row = raster_filter_row_scalar;
 static bool initialised, use_neon;
 
@@ -38,6 +40,7 @@ void raster_init(void)
 		inplace_lava = raster_lava_inplace8_neon;
 		pair_wave = raster_wave_pairs8_neon;
 		inplace_lava_pairs = raster_lava_inplace_pairs8_neon;
+		darken_row = raster_darken_row_neon;
 		filter_row = raster_filter_row_neon;
 	}
 	initialised = true;
@@ -135,6 +138,22 @@ void raster_lava_inplace_pairs8_scalar(Uint8 *dst, const Uint8 *below, const Uin
 	}
 }
 
+void raster_darken_row_scalar(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase)
+{
+	assert(scale == 1 || scale == 2);
+	for (size_t column = 0; column < count; ++column, dst += scale)
+	{
+		// Phase modulo 64 preserves the signed arithmetic shift's low nibble without signed overflow.
+		const unsigned int q = (Uint8)((Uint8)phase - (Uint8)column) >> 2;
+		for (int subpixel = 0; subpixel < scale; ++subpixel)
+		{
+			const Uint8 old = dst[subpixel];
+			const unsigned int noise = (q + dst[subpixel - 2 * scale] + (above ? above[column * scale + subpixel] : 0)) & 15;
+			dst[subpixel] = ((15 * (old & 15) + noise) >> 4) | (old & 240);
+		}
+	}
+}
+
 void raster_filter_row_scalar(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
 {
 	for (size_t i = 0; i < count; ++i)
@@ -176,6 +195,11 @@ void raster_wave_pairs8(Uint8 *dst, const Uint8 *original, const Uint8 *shifted,
 void raster_lava_inplace_pairs8(Uint8 *dst, const Uint8 *below, const Uint8 *above, int shift)
 {
 	inplace_lava_pairs(dst, below, above, shift);
+}
+
+void raster_darken_row(Uint8 *dst, const Uint8 *above, size_t count, int scale, int phase)
+{
+	darken_row(dst, above, count, scale, phase);
 }
 
 void raster_filter_row(Uint8 *dst, size_t count, Sint8 col, Sint8 intensity, bool filtration, bool transparency)
