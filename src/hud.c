@@ -100,8 +100,6 @@ bool hud_art_ready(void)
 			assert(piece_named((char[]){ 'd', 'i', 'g', 'i', 't', '_', (char)('0' + d), 0 }) == digit_piece + d);
 		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 &&
 		             hd_ui_load("hud2046.hd2", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
-		if (!art_loaded)
-			SDL_Log("Wide view unavailable: no valid hud2046.hd2; gameplay uses the classic view");
 	}
 	return art_loaded;
 }

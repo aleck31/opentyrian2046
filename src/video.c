@@ -33,21 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *const scaling_mode_names[ScalingMode_MAX] = {
-	"Center",
-	"Integer",
-	"Fit 8:5",
-	"Fit 4:3",
-};
-
 int fullscreen_display;
-#if defined(WITH_SDL3_ESP)
-ScalingMode scaling_mode = SCALE_CENTER;
-#elif defined(IOS) || defined(__3DS__) || defined(PSP)
-ScalingMode scaling_mode = SCALE_ASPECT_4_3;
-#else
-ScalingMode scaling_mode = SCALE_INTEGER;
-#endif
 static SDL_Rect last_output_rect = { 0, 0, vga_width, vga_height };
 
 SDL_Surface *VGAScreen, *VGAScreenSeg;
@@ -169,19 +155,6 @@ static void scale_and_flip(SDL_Surface *);
 #endif
 
 #ifdef WITH_SDL
-bool set_scaling_mode_by_name(const char *name)
-{
-    for (int i = 0; i < ScalingMode_MAX; ++i)
-    {
-         if (strcmp(name, scaling_mode_names[i]) == 0)
-         {
-             scaling_mode = i;
-             return true;
-         }
-    }
-    return false;
-}
-
 void init_video( void )
 {
     if (SDL_WasInit(SDL_INIT_VIDEO))
@@ -763,19 +736,6 @@ bool init_scaler(unsigned int new_scaler)
 	return true;
 }
 
-bool set_scaling_mode_by_name(const char *name)
-{
-	for (int i = 0; i < ScalingMode_MAX; ++i)
-	{
-		 if (strcmp(name, scaling_mode_names[i]) == 0)
-		 {
-			 scaling_mode = i;
-			 return true;
-		 }
-	}
-	return false;
-}
-
 void JE_clr256(SDL_Surface *screen)
 {
 	RenderTarget target = render_target(screen);
@@ -789,82 +749,26 @@ void JE_showVGA(void)
 	scale_and_flip(view_presented(VGAScreen));
 }
 
-/* The wide canvas uses whole multiples of its logical size once they reach its physical size: 5x, or 2.5 physical
- * pixels per pixel, fills 1920x1080. Smaller windows fit its aspect with linear filtering, so no texel is dropped. The
- * classic canvas keeps the selected policy (default Integer: whole multiples, centred with bars). */
-static bool wide_canvas(void)
-{
-	return render_context.ui_width == WIDE_UI_WIDTH && render_context.ui_height == WIDE_UI_HEIGHT;
-}
-
-static ScalingMode presentation_mode(void)
-{
-	return wide_canvas() ? SCALE_INTEGER : scaling_mode;
-}
-
+/* The canvas uses whole multiples of its logical size once they reach its physical size: 5x, or 2.5 physical pixels
+ * per pixel, fills 1920x1080 with the 384x216 wide canvas. Smaller windows fit its aspect with linear filtering, so no
+ * texel is dropped. */
 static bool presentation_minifies(const SDL_Rect *rect)
 {
-	return wide_canvas() && (rect->w < render_context.ui_width * render_context.scale || rect->h < render_context.ui_height * render_context.scale);
+	return rect->w < render_context.ui_width * render_context.scale || rect->h < render_context.ui_height * render_context.scale;
 }
 
-// Fits a canvas of logical size ui_w x ui_h (texture tex_w x tex_h) into the window under `mode`.
-static void fit_rect(int ui_w, int ui_h, int tex_w, int tex_h, ScalingMode mode, SDL_Rect *const dst_rect)
+// The largest whole multiple of a ui_w x ui_h canvas that fits the window, centred.
+static void integer_rect(int ui_w, int ui_h, SDL_Rect *const dst_rect)
 {
 	int win_w, win_h;
 	SDL_GetWindowSize(main_window, &win_w, &win_h);
-
-	int maxh_width, maxw_height;
-
-	switch (mode)
+	dst_rect->w = ui_w;
+	dst_rect->h = ui_h;
+	while (dst_rect->w + ui_w <= win_w && dst_rect->h + ui_h <= win_h)
 	{
-	case SCALE_CENTER:
-		dst_rect->w = tex_w;
-		dst_rect->h = tex_h;
-		break;
-	case SCALE_INTEGER:
-		dst_rect->w = ui_w;
-		dst_rect->h = ui_h;
-		while (dst_rect->w + ui_w <= win_w && dst_rect->h + ui_h <= win_h)
-		{
-			dst_rect->w += ui_w;
-			dst_rect->h += ui_h;
-		}
-		break;
-	case SCALE_ASPECT_8_5:
-		maxh_width = win_h * (8.f / 5.f);
-		maxw_height = win_w * (5.f / 8.f);
-
-		if (maxh_width > win_w)
-		{
-			dst_rect->w = win_w;
-			dst_rect->h = maxw_height;
-		}
-		else
-		{
-			dst_rect->w = maxh_width;
-			dst_rect->h = win_h;
-		}
-		break;
-	case SCALE_ASPECT_4_3:
-		maxh_width = win_h * (4.f / 3.f);
-		maxw_height = win_w * (3.f / 4.f);
-
-		if (maxh_width > win_w)
-		{
-			dst_rect->w = win_w;
-			dst_rect->h = maxw_height;
-		}
-		else
-		{
-			dst_rect->w = maxh_width;
-			dst_rect->h = win_h;
-		}
-		break;
-	case ScalingMode_MAX:
-		assert(false);
-		break;
+		dst_rect->w += ui_w;
+		dst_rect->h += ui_h;
 	}
-
 	dst_rect->x = (win_w - dst_rect->w) / 2;
 	dst_rect->y = (win_h - dst_rect->h) / 2;
 }
@@ -875,7 +779,7 @@ static void fit_rect(int ui_w, int ui_h, int tex_w, int tex_h, ScalingMode mode,
  * Android uses, has no such shader, so Android samples nearest. Fit and minified presentations filter linearly. */
 static SDL_ScaleMode presentation_scale_mode(const SDL_Rect *rect)
 {
-	if (presentation_mode() != SCALE_INTEGER || presentation_minifies(rect))
+	if (presentation_minifies(rect))
 		return SDL_SCALEMODE_LINEAR;
 #ifdef OPENTYRIAN_DEV_HARNESS
 	const char *forced = getenv("OPENTYRIAN_SCALE_MODE");
@@ -891,9 +795,7 @@ static SDL_ScaleMode presentation_scale_mode(const SDL_Rect *rect)
 
 static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)
 {
-	float tex_w, tex_h;
-	SDL_GetTextureSize(main_window_texture, &tex_w, &tex_h);
-	fit_rect(render_context.ui_width, render_context.ui_height, (int)tex_w, (int)tex_h, presentation_mode(), dst_rect);
+	integer_rect(render_context.ui_width, render_context.ui_height, dst_rect);
 	if (presentation_minifies(dst_rect))
 	{
 		int win_w, win_h;
@@ -1026,11 +928,11 @@ void scaleWindowDistanceToScreen(Sint32 *const inout_x, Sint32 *const inout_y)
 	*inout_y = (2 * *inout_y + 1) * render_context.ui_height / (2 * last_output_rect.h);
 }
 
-/** Scales a window distance to classic display units with the gain the classic canvas has in this window, whichever canvas is presented. */
+/** Scales a window distance to classic display units with the classic steering gain: that of the largest whole multiple of 320x200 that fits the window. */
 void scaleWindowDistanceToClassic(Sint32 *const inout_x, Sint32 *const inout_y)
 {
 	SDL_Rect classic;
-	fit_rect(CLASSIC_UI_WIDTH, CLASSIC_UI_HEIGHT, CLASSIC_UI_WIDTH * render_context.scale, CLASSIC_UI_HEIGHT * render_context.scale, scaling_mode, &classic);
+	integer_rect(CLASSIC_UI_WIDTH, CLASSIC_UI_HEIGHT, &classic);
 	*inout_x = (2 * *inout_x + 1) * CLASSIC_UI_WIDTH / (2 * classic.w);
 	*inout_y = (2 * *inout_y + 1) * CLASSIC_UI_HEIGHT / (2 * classic.h);
 }
@@ -1095,15 +997,12 @@ static void test_video_transforms(void)
 					abort();
 			}
 		SDL_DestroySurface(readback);
-		for (ScalingMode mode = 0; mode < ScalingMode_MAX; ++mode)
 		{
-			scaling_mode = mode;
 			SDL_Rect rect;
 			calc_dst_render_rect(VGAScreen, &rect);
 			if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > w || rect.y + rect.h > h ||
 			    rect.x != (w - rect.w) / 2 || rect.y != (h - rect.h) / 2)
 				abort();
-			if (mode == SCALE_CENTER && (rect.w != VGAScreen->w || rect.h != VGAScreen->h)) abort();
 		}
 	}
 	// A render device reset recreates the texture at the next presentation.
@@ -1128,24 +1027,18 @@ static void test_video_transforms(void)
 		fprintf(stderr, "video gate: window is %dx%d, not 1920x1080\n", ww, wh);
 		abort();
 	}
-	// The classic canvas under Integer: 5x, centred with 160-pixel pillars and 40-pixel bars, sampled as whole texels.
-	scaling_mode = SCALE_INTEGER;
+	// The classic steering gain is that of 320x200 at 5x, centred with 160-pixel pillars and 40-pixel bars.
 	{
 		SDL_Rect rect;
-		calc_dst_render_rect(VGAScreen, &rect);
-		if (rect.x != 160 || rect.y != 40 || rect.w != 1600 || rect.h != 1000 || presentation_scale_mode(&rect) != whole) abort();
-		scaling_mode = SCALE_ASPECT_8_5;
-		calc_dst_render_rect(VGAScreen, &rect);
-		if (presentation_scale_mode(&rect) != SDL_SCALEMODE_LINEAR) abort();
+		integer_rect(CLASSIC_UI_WIDTH, CLASSIC_UI_HEIGHT, &rect);
+		if (rect.x != 160 || rect.y != 40 || rect.w != 1600 || rect.h != 1000) abort();
 	}
 
-	// The wide canvas fills 1920x1080 at 2.5 physical pixels per pixel under every policy.
+	// The wide canvas fills 1920x1080 at 2.5 physical pixels per pixel, sampled as whole texels.
 	const int saved_w = render_context.ui_width, saved_h = render_context.ui_height;
 	render_context.ui_width = WIDE_UI_WIDTH;
 	render_context.ui_height = WIDE_UI_HEIGHT;
-	for (ScalingMode mode = 0; mode < ScalingMode_MAX; ++mode)
 	{
-		scaling_mode = mode;
 		SDL_Rect rect;
 		calc_dst_render_rect(VGAScreen, &rect);
 		if (rect.x || rect.y || rect.w != 1920 || rect.h != 1080 || presentation_minifies(&rect) || presentation_scale_mode(&rect) != whole) abort();
@@ -1179,7 +1072,7 @@ static void test_video_transforms(void)
 		}
 	render_context.ui_width = saved_w;
 	render_context.ui_height = saved_h;
-	printf("video gate: 64000 mouse targets, full upload pixels, all policies and %u resize/fullscreen presets pass at %dx%d; in 1920x1080 the classic canvas is 5x with bars and the %dx%d wide canvas fills the window, both sampled %s, and the wide canvas filters below its physical size\n",
+	printf("video gate: 64000 mouse targets, full upload pixels and %u resize/fullscreen presets pass at %dx%d; in 1920x1080 the classic steering gain is 5x and the %dx%d wide canvas fills the window, sampled %s, and filters below its physical size\n",
 	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, whole == SDL_SCALEMODE_NEAREST ? "nearest" : "pixel-art");
 	exit(EXIT_SUCCESS);
 }

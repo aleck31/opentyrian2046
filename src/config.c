@@ -31,7 +31,6 @@
 #include "vga256d.h"
 #include "video.h"
 #include "video_scale.h"
-#include "view.h"
 #include "wide_polish.h"
 
 #include <stdio.h>
@@ -309,15 +308,9 @@ bool load_opentyrian_config(void)
 		const char *art;
 		if (config_get_string_option(section, "art", &art))
 			hd_art_enabled = strcmp(art, "classic") != 0;
-		const char *view;
-		if (config_get_string_option(section, "view", &view))
-			view_setting = strcmp(view, "classic") == 0 ? VIEW_CLASSIC : VIEW_WIDE;
 		const char *haze;
 		if (config_get_string_option(section, "haze", &haze))
 			haze_setting = strcmp(haze, "off") != 0;
-		const char *scaling_mode;
-		if (config_get_string_option(section, "scaling_mode", &scaling_mode))
-			set_scaling_mode_by_name(scaling_mode);
 	}
 
 	section = config_find_section(config, "keyboard", NULL);
@@ -397,9 +390,7 @@ bool save_opentyrian_config(void)
 	
 	config_set_string_option(section, "scaler", scalers[scaler].name);
 	
-	config_set_string_option(section, "scaling_mode", scaling_mode_names[scaling_mode]);
 	config_set_string_option(section, "art", hd_art_enabled ? "hd" : "classic");
-	config_set_string_option(section, "view", view_setting == VIEW_CLASSIC ? "classic" : "wide");
 	config_set_string_option(section, "haze", haze_setting ? "on" : "off");
 
 	section = config_find_or_add_section(config, "keyboard", NULL);

@@ -50,7 +50,6 @@ static void test_palette_upload(void)
 	const char *names[] = { "nearest", "linear", "pixelart" };
 	unsigned comparisons = 0;
 	Uint64 total_different = 0;
-	scaling_mode = SCALE_INTEGER;
 	for (unsigned view = 0; view < 2; ++view)
 	{
 		int w = view ? WIDE_UI_WIDTH : CLASSIC_UI_WIDTH, h = view ? WIDE_UI_HEIGHT : CLASSIC_UI_HEIGHT;

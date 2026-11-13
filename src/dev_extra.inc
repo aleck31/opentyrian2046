@@ -11,10 +11,9 @@ static struct
 	unsigned int detail_seen, speed_seen, juke_step;
 	Uint64 juke_frame_base;
 	int menu, selection, picker, picker_selection, picker_count, picker_saved, picker_size;
-	int saved_scaler, saved_scaling, saved_display, saved_music_device;
+	int saved_scaler, saved_display, saved_music_device;
 	unsigned int saved_detail, saved_speed, saved_music_volume, saved_effects_volume;
 	bool saved_art, saved_haze, saved_music_disabled, saved_samples_disabled;
-	ViewMode saved_view;
 	bool top_done, live_done, quit_chosen, juke_started, juke_done, setup_poll_ready;
 	unsigned int attaches, detaches, controller_menu_steps;
 #ifdef WITH_SDL3
@@ -96,11 +95,9 @@ static void extra_push_key(SDL_Scancode key)
 static void extra_save_settings(void)
 {
 	extra.saved_scaler = scaler;
-	extra.saved_scaling = scaling_mode;
 	extra.saved_display = fullscreen_display;
 	extra.saved_music_device = music_device;
 	extra.saved_art = hd_art_enabled;
-	extra.saved_view = view_setting;
 	extra.saved_haze = haze_setting;
 	extra.saved_detail = processorType;
 	extra.saved_speed = gameSpeed;
@@ -112,9 +109,9 @@ static void extra_save_settings(void)
 
 static void extra_settings_restored(void)
 {
-	extra_require(scaler == extra.saved_scaler && scaling_mode == extra.saved_scaling &&
+	extra_require(scaler == extra.saved_scaler &&
 	              fullscreen_display == extra.saved_display && music_device == extra.saved_music_device &&
-	              hd_art_enabled == extra.saved_art && view_setting == extra.saved_view && haze_setting == extra.saved_haze &&
+	              hd_art_enabled == extra.saved_art && haze_setting == extra.saved_haze &&
 	              processorType == extra.saved_detail && gameSpeed == extra.saved_speed &&
 	              tyrMusicVolume == extra.saved_music_volume && fxVolume == extra.saved_effects_volume &&
 	              music_disabled == extra.saved_music_disabled && samples_disabled == extra.saved_samples_disabled,
@@ -200,7 +197,7 @@ static void extra_modal_end(void)
 {
 	if (extra.kind == EXTRA_SETUP && !strcmp(ui_modal, "setup-all"))
 	{
-		extra_require(extra.top_item == 13 && extra.top_seen == 0x1fff && extra.juke_done,
+		extra_require(extra.top_item == 11 && extra.top_seen == 0x7ff && extra.juke_done,
 		              "top-level Setup recipe is incomplete");
 		extra_settings_restored();
 		extra.top_done = true;
@@ -270,7 +267,7 @@ void dev_harness_setup_poll(int menu, int selection, int picker, int picker_sele
 	if (extra.kind != EXTRA_SETUP || !ui_modal || strcmp(ui_modal, "setup-all")) return;
 	if (menu == -1)
 	{
-		extra_require(extra.top_item == 11 && !extra.juke_started, "unexpected Jukebox invocation");
+		extra_require(extra.top_item == 9 && !extra.juke_started, "unexpected Jukebox invocation");
 		extra.juke_started = true;
 		extra.juke_frame_base = frame_number;
 	}
@@ -297,11 +294,9 @@ static int extra_picker_value(unsigned int item)
 	{
 	case 0: return fullscreen_display + 1;
 	case 1: return scaler;
-	case 2: return scaling_mode;
-	case 3: return !hd_art_enabled;
-	case 4: return view_setting != VIEW_WIDE;
-	case 5: return !haze_setting;
-	case 9: return music_device;
+	case 2: return !hd_art_enabled;
+	case 3: return !haze_setting;
+	case 7: return music_device;
 	default: input_fail("unexpected Setup picker");
 	}
 }
@@ -361,9 +356,9 @@ static SDL_Scancode extra_picker_key(void)
 
 static SDL_Scancode extra_setup_key(void)
 {
-	// Graphics: Display, Scaler, Scaling Mode, Art, View, Haze, Done; Sound: two volumes, device, Done; Jukebox, Done.
-	static const int menus[] = {2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 1, 1};
-	static const int selections[] = {0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 2, 3};
+	// Graphics: Display, Scaler, Art, Haze, Done; Sound: two volumes, device, Done; Jukebox, Done.
+	static const int menus[] = {2, 2, 2, 2, 2, 3, 3, 3, 3, 1, 1};
+	static const int selections[] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 2, 3};
 	extra_require(extra.top_item < COUNTOF(menus), "extra top-level Setup input");
 	int menu = menus[extra.top_item], selection = selections[extra.top_item];
 	if (extra.menu != menu)
@@ -377,8 +372,8 @@ static SDL_Scancode extra_setup_key(void)
 		extra_require(extra.picker == 0, "wrong menu item owns the Setup picker");
 		return SDL_SCANCODE_DOWN;
 	}
-	if (extra.top_item <= 5 || extra.top_item == 9) return extra_picker_key();
-	if (extra.top_item == 7 || extra.top_item == 8)
+	if (extra.top_item <= 3 || extra.top_item == 7) return extra_picker_key();
+	if (extra.top_item == 5 || extra.top_item == 6)
 	{
 		static const SDL_Scancode keys[] = {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
 		                                  SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN};
@@ -387,7 +382,7 @@ static SDL_Scancode extra_setup_key(void)
 		extra.volume_step = 0;
 		return SDL_SCANCODE_DOWN;
 	}
-	if (extra.top_item == 11) return SDL_SCANCODE_RETURN;
+	if (extra.top_item == 9) return SDL_SCANCODE_RETURN;
 	extra.top_seen |= 1 << extra.top_item++;
 	return SDL_SCANCODE_RETURN;
 }

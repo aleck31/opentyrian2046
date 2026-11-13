@@ -3452,21 +3452,6 @@ void JE_mainKeyboardInput(void)
 		}
 	}
 
-	/* switch camera; a no-op while V is bound to a game control */
-	if (keysactive[SDL_SCANCODE_V])
-	{
-		keysactive[SDL_SCANCODE_V] = false;
-		bool bound = false;
-		for (size_t i = 0; i < COUNTOF(keySettings); ++i)
-			bound |= keySettings[i] == SDL_SCANCODE_V;
-		// The wide view needs its HUD art; without it V leaves the camera and the setting as they are.
-		if (!bound && (view_wide() || hud_art_ready()))
-		{
-			view_setting = view_wide() ? VIEW_CLASSIC : VIEW_WIDE;
-			view_request(view_setting);
-		}
-	}
-
 	/* pause game */
 	pause_pressed = pause_pressed || keysactive[SDL_SCANCODE_P];
 

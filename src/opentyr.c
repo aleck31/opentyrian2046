@@ -173,16 +173,6 @@ static const char *getArtPickerItem(size_t i, char *buffer, size_t bufferSize)
 	return i ? "Classic" : "HD";
 }
 
-static size_t getViewPickerItemsCount(void)
-{
-	return 2;
-}
-
-static const char *getViewPickerItem(size_t i, char *buffer, size_t bufferSize)
-{
-	return i ? "Classic" : "Wide";
-}
-
 static size_t getHazePickerItemsCount(void)
 {
 	return 2;
@@ -191,18 +181,6 @@ static size_t getHazePickerItemsCount(void)
 static const char *getHazePickerItem(size_t i, char *buffer, size_t bufferSize)
 {
 	return i ? "Off" : "On";
-}
-
-static size_t getScalingModePickerItemsCount(void)
-{
-	return (size_t)ScalingMode_MAX;
-}
-
-static const char * getScalingModePickerItem(size_t i, char *buffer, size_t bufferSize)
-{
-	(void)buffer, (void)bufferSize;
-
-	return scaling_mode_names[i];
 }
 
 static size_t getMusicDevicePickerItemsCount(void)
@@ -244,9 +222,7 @@ void setupMenu(void)
 #ifndef WITH_SDL
 		MENU_ITEM_SCALER,
 #endif
-		MENU_ITEM_SCALING_MODE,
 		MENU_ITEM_ART,
-		MENU_ITEM_VIEW,
 		MENU_ITEM_HAZE,
 		MENU_ITEM_MUSIC_VOLUME,
 		MENU_ITEM_SOUND_VOLUME,
@@ -295,9 +271,7 @@ void setupMenu(void)
 #ifndef WITH_SDL
 				{ MENU_ITEM_SCALER, "Scaler:", "Change the pixel art scaling algorithm.", getScalerPickerItemsCount, getScalerPickerItem },
 #endif
-				{ MENU_ITEM_SCALING_MODE, "Scaling Mode:", "Change the scaling mode.", getScalingModePickerItemsCount, getScalingModePickerItem },
 				{ MENU_ITEM_ART, "Art:", "Choose HD or classic artwork.", getArtPickerItemsCount, getArtPickerItem },
-				{ MENU_ITEM_VIEW, "View:", "Wide shows more of each level; V switches in game.", getViewPickerItemsCount, getViewPickerItem },
 				{ MENU_ITEM_HAZE, "Haze:", "Dims the wide view outside the classic playfield.", getHazePickerItemsCount, getHazePickerItem },
 				{ MENU_ITEM_DONE, "Done", "Return to the previous menu.", NULL, NULL },
 				{ -1, NULL, NULL, NULL, NULL }
@@ -412,20 +386,8 @@ void setupMenu(void)
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, hd_art_enabled ? "HD" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
 				break;
 
-			case MENU_ITEM_VIEW:
-			{
-				// Without its HUD art gameplay uses the classic camera: View shows that, dimmed, and keeps the saved choice.
-				const bool available = hud_art_ready();
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, available && view_setting == VIEW_WIDE ? "Wide" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled || !available ? -4 : 0), false, 2);
-				break;
-			}
-
 			case MENU_ITEM_HAZE:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, haze_setting ? "On" : "Off", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
-				break;
-
-			case MENU_ITEM_SCALING_MODE:
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, scaling_mode_names[scaling_mode], normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
 				break;
 
 			case MENU_ITEM_MUSIC_VOLUME:
@@ -448,8 +410,7 @@ void setupMenu(void)
 		}
 
 		// Draw status text.
-		const bool view_unavailable = menuItems[*selectedMenuItemIndex].id == MENU_ITEM_VIEW && !hud_art_ready();
-		JE_textShade(VGAScreen, xMenuItemName, 190, view_unavailable ? "Wide needs hud2046.hd2; your choice returns with it." : menuItems[*selectedMenuItemIndex].description, 15, 4, PART_SHADE);
+		JE_textShade(VGAScreen, xMenuItemName, 190, menuItems[*selectedMenuItemIndex].description, 15, 4, PART_SHADE);
 
 		// Draw picker box and items.
 
@@ -553,7 +514,6 @@ void setupMenu(void)
 #ifndef WITH_SDL
 									case MENU_ITEM_SCALER:
 #endif
-									case MENU_ITEM_SCALING_MODE:
 									case MENU_ITEM_MUSIC_DEVICE:
 									{
 										action = true;
@@ -765,26 +725,11 @@ void setupMenu(void)
 					currentPicker = selectedMenuItemId;
 					pickerSelectedIndex = hd_art_enabled ? 0 : 1;
 					break;
-				case MENU_ITEM_VIEW:
-					if (!hud_art_ready())
-						break;
-					JE_playSampleNum(S_CLICK);
-					currentPicker = selectedMenuItemId;
-					pickerSelectedIndex = view_setting == VIEW_WIDE ? 0 : 1;
-					break;
 				case MENU_ITEM_HAZE:
 					JE_playSampleNum(S_CLICK);
 					currentPicker = selectedMenuItemId;
 					pickerSelectedIndex = haze_setting ? 0 : 1;
 					break;
-				case MENU_ITEM_SCALING_MODE:
-				{
-					JE_playSampleNum(S_CLICK);
-
-					currentPicker = selectedMenuItemId;
-					pickerSelectedIndex = scaling_mode;
-					break;
-				}
 				case MENU_ITEM_MUSIC_DEVICE:
 				{
 					JE_playSampleNum(S_CLICK);
@@ -948,20 +893,10 @@ void setupMenu(void)
 					save_opentyrian_config();
 					restart = true;
 					break;
-				case MENU_ITEM_VIEW:
-					view_setting = pickerSelectedIndex == 0 ? VIEW_WIDE : VIEW_CLASSIC;
-					view_request(view_setting);
-					save_opentyrian_config();
-					break;
 				case MENU_ITEM_HAZE:
 					haze_setting = pickerSelectedIndex == 0;
 					save_opentyrian_config();
 					break;
-				case MENU_ITEM_SCALING_MODE:
-				{
-					scaling_mode = (ScalingMode)pickerSelectedIndex;
-					break;
-				}
 				case MENU_ITEM_MUSIC_DEVICE:
 				{
 					music_device = (MusicDevice)pickerSelectedIndex;
@@ -1338,6 +1273,15 @@ int main(int argc, char *argv[])
 	if (getenv("OPENTYRIAN_RASTER_TEST") || getenv("OPENTYRIAN_KERNEL_TEST"))
 		dev_harness_raster();
 #endif
+
+	// The wide view is the only view, and it needs its HUD art.
+	if (!hud_art_ready())
+	{
+		static const char message[] = "The HUD art (hud2046.hd2) is missing or invalid. Reinstall OpenTyrian 2046; desktop builds need --hd=DIR with a sealed pack that contains it.";
+		_fprintf(stderr, "error: %s\n", message);
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenTyrian 2046", message, main_window);
+		exit(EXIT_FAILURE);
+	}
 
 	if (xmas && !override_xmas && !xmas_prompt())
 	{
