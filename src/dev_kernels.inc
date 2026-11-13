@@ -188,8 +188,8 @@ static void fixture_kernels(void)
 		mismatches+=memcmp(scalar,vector,size)!=0; ++cases[2]; bytes[2]+=size;
 		free(scalar); free(vector); free(lo); free(hi);
 	}
-	const size_t tail_counts[] = {7,8,9,15,16,17};
-	for (unsigned family=0; family<3; ++family)
+	const size_t tail_counts[] = {7,8,9,15,16,17,24,31,32,33};
+	for (unsigned family=0; family<4; ++family)
 		for (unsigned n=0; n<COUNTOF(tail_counts); ++n)
 		{
 			const size_t count=tail_counts[n], size=count*(family==1 ? 2 : 1);
@@ -198,10 +198,11 @@ static void fixture_kernels(void)
 			if (!source || !coverage || !scalar || !vector || !row_scalar || !row_vector) abort();
 			kernel_fill(source,size,&seed); kernel_fill(coverage,size,&seed); kernel_fill(scalar,size,&seed);
 			kernel_fill(row_scalar,size,&seed); memcpy(vector,scalar,size); memcpy(row_vector,row_scalar,size);
-			if (family==0)
+			if (family==0 || family==3)
 			{
-				raster_masked_row_scalar(scalar,source,coverage,count,RENDER_BLEND,0,-1);
-				raster_masked_row_neon(vector,source,coverage,count,RENDER_BLEND,0,-1);
+				const RenderEffect effect=family==0 ? RENDER_BLEND : RENDER_COPY;
+				raster_masked_row_scalar(scalar,source,coverage,count,effect,0,-1);
+				raster_masked_row_neon(vector,source,coverage,count,effect,0,-1);
 			}
 			else if (family==1)
 			{
@@ -214,7 +215,7 @@ static void fixture_kernels(void)
 				raster_filter_row_neon(vector,count,7,-1,true,true);
 			}
 			mismatches+=memcmp(scalar,vector,size)!=0 || memcmp(row_scalar,row_vector,size)!=0;
-			const unsigned ledger=family==2 ? 3 : family;
+			const unsigned ledger=family==2 ? 3 : (family==3 ? 0 : family);
 			++cases[ledger]; bytes[ledger]+=size*2;
 			free(source); free(coverage); free(scalar); free(vector); free(row_scalar); free(row_vector);
 		}

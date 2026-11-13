@@ -41,6 +41,13 @@ void raster_masked_row_neon(Uint8 *dst, const Uint8 *src, const Uint8 *coverage,
 {
 	const uint8x8_t zero = vdup_n_u8(0);
 	size_t i = 0;
+	if (effect == RENDER_COPY)
+		for (; count - i >= 16; i += 16)
+		{
+			const uint8x16_t original = vld1q_u8(dst + i);
+			const uint8x16_t covered = vmvnq_u8(vceqq_u8(vld1q_u8(coverage + i), vdupq_n_u8(0)));
+			vst1q_u8(dst + i, vbslq_u8(covered, vld1q_u8(src + i), original));
+		}
 	for (; count - i >= 8; i += 8)
 	{
 		const uint8x8_t original = vld1_u8(dst + i);
@@ -55,6 +62,21 @@ void raster_nearest2x_row_neon(Uint8 *dst0, Uint8 *dst1, const Uint8 *src, const
 {
 	const uint8x8_t zero = vdup_n_u8(0);
 	size_t i = 0;
+	if (effect == RENDER_COPY)
+	{
+		for (; count - i >= 8; i += 8)
+		{
+			const uint8x8_t covered = vmvn_u8(vceq_u8(vld2_u8(coverage + i * 2).val[0], zero));
+			const uint8x8_t source = vld2_u8(src + i * 2).val[0];
+			const uint8x8x2_t masks = vzip_u8(covered, covered), colors = vzip_u8(source, source);
+			const uint8x16_t mask = vcombine_u8(masks.val[0], masks.val[1]);
+			const uint8x16_t color = vcombine_u8(colors.val[0], colors.val[1]);
+			vst1q_u8(dst0 + i * 2, vbslq_u8(mask, color, vld1q_u8(dst0 + i * 2)));
+			vst1q_u8(dst1 + i * 2, vbslq_u8(mask, color, vld1q_u8(dst1 + i * 2)));
+		}
+		raster_nearest2x_row_scalar(dst0 + i * 2, dst1 + i * 2, src + i * 2, coverage + i * 2, count - i, effect, hue, value);
+		return;
+	}
 	for (; count - i >= 8; i += 8)
 	{
 		const uint8x8_t covered = vmvn_u8(vceq_u8(vld2_u8(coverage + i * 2).val[0], zero));

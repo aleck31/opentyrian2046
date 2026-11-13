@@ -27,6 +27,7 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 ### Changed
 
 - ARM CPUs select NEON sprite, tile, blend and filter kernels automatically, with scalar fallbacks.
+- Masked sprite and tile copies use 16-byte NEON loads and stores, including density-two expansion.
 - Lava and water filters process paired subpixels while preserving their original pixel recurrences.
 - NEON darkening preserves the original ordered recurrence while processing paired subpixels and contiguous row spans.
 - Android uses GPU palette lookup for sharp scaling when supported; smoothed scaling and other renderers retain RGB conversion.

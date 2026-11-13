@@ -8,6 +8,7 @@
 void raster_init(void);
 bool raster_has_neon(void);
 
+// Blit inputs are stable and do not partially overlap the destination rows.
 void raster_masked_row(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
 void raster_masked_row_scalar(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
 void raster_masked_row_neon(Uint8 *dst, const Uint8 *src, const Uint8 *coverage, size_t count, RenderEffect effect, Uint8 hue, Sint8 value);
