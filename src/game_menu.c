@@ -17,6 +17,9 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "game_menu.h"
+#include "i18n.h"
+#include "cjk_font.h"
+#include "cjk_layout.h"
 #include "dev_harness.h"
 
 #include "backgrnd.h"
@@ -44,6 +47,8 @@
 #include "video.h"
 
 #include <assert.h>
+#include <stdlib.h>
+#include <string.h>
 
 #if defined(_MSC_VER) && __STDC_WANT_SECURE_LIB__
 #define snprintf sprintf_s
@@ -75,7 +80,10 @@ struct cube_struct
 	char header[13];
 	int face_sprite;
 	char text[90][36];
-	int last_line;
+	int last_line, english_last_line;
+	const char *localized_title, *localized_header;
+	char (*localized_text)[1030];
+	unsigned localized_rows;
 };
 
 /*** Globals ***/
@@ -117,6 +125,8 @@ static const JE_word planetX[21] = { 200, 150, 240, 300, 270, 280, 320, 260, 220
 static const JE_word planetY[21] = {  40,  90,  90,  80, 170,  30,  50, 130, 120, 150, 220, 200, 80,  50, 160,  10,  55,  55,  90,  90,  40 };
 static const uint cube_line_chars = sizeof(*cube->text) - 1;
 static const uint cube_line_width = 150;
+
+#include "cjk_cube.inc"
 
 /*** Functions ***/
 static Uint8 * playeritem_map(PlayerItems *items, uint i)
@@ -735,7 +745,8 @@ void JE_itemScreen(void)
 						helpBoxColor = temp2 / 16;
 						helpBoxBrightness = (temp2 % 16) - 8;
 						helpBoxShadeType = DARKEN;
-						JE_helpBox(VGAScreen, 192, 44 + (x - 1) * 28, cube[x - 1].title, 24);
+						if (cube[x - 1].localized_title) cube_draw_title(192, 44 + (x - 1) * 28, cube_title(x - 1));
+						else JE_helpBox(VGAScreen, 192, 44 + (x - 1) * 28, cube[x - 1].title, 24);
 					}
 					int x = cubeMax + 1;
 					if (x + 1 == curSel[curMenu])
@@ -812,7 +823,7 @@ void JE_itemScreen(void)
 		if ((curMenu == MENU_DATA_CUBES || curMenu == MENU_DATA_CUBE_SUB) &&
 			curSel[MENU_DATA_CUBES] < menuChoices[MENU_DATA_CUBES])
 		{
-			JE_textShade(VGAScreen, 75 - JE_textWidth(cube[curSel[MENU_DATA_CUBES] - 2].header, TINY_FONT) / 2, 173, cube[curSel[MENU_DATA_CUBES] - 2].header, 14, 3, DARKEN);
+			JE_textShade(VGAScreen, 75 - JE_textWidth(cube_header(curSel[MENU_DATA_CUBES] - 2), TINY_FONT) / 2, 173, cube_header(curSel[MENU_DATA_CUBES] - 2), 14, 3, DARKEN);
 		}
 
 		/* SYN: Everything above was just drawing the screen. In the rest of it, we process
@@ -868,6 +879,11 @@ void JE_itemScreen(void)
 					}
 
 					yLoc += yChg;
+					if (cube[currentCube].localized_text && yLoc > cube_scroll_end(currentCube))
+					{
+						yLoc = cube_scroll_end(currentCube);
+						yChg = 0;
+					}
 					temp = yLoc / 12;
 					temp2 = yLoc % 12;
 					tempW = 38 + 12 - temp2;
@@ -877,7 +893,7 @@ void JE_itemScreen(void)
 					{
 						if (x <= temp3)
 						{
-							JE_outTextAndDarken(VGAScreen, 161, tempW, cube[curSel[MENU_DATA_CUBES] - 2].text[x-1], 14, 3, TINY_FONT);
+							JE_outTextAndDarken(VGAScreen, 161, tempW, cube_row(curSel[MENU_DATA_CUBES] - 2, x - 1), 14, 3, TINY_FONT);
 							tempW += 12;
 						}
 					}
@@ -1431,7 +1447,7 @@ void JE_itemScreen(void)
 
 			case SDL_SCANCODE_END:
 				if (curMenu == MENU_DATA_CUBE_SUB)
-					yLoc = (cube[currentCube].last_line - 9) * 12;
+					yLoc = cube[currentCube].localized_text ? cube_scroll_end(currentCube) : (cube[currentCube].last_line - 9) * 12;
 				break;
 
 			case SDL_SCANCODE_LEFT:
@@ -1635,6 +1651,8 @@ void JE_itemScreen(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_modal_end();
 #endif
+	if (i18n_chinese)
+		for (unsigned i = 0; i < COUNTOF(cube); ++i) cube_release_translation(&cube[i]);
 
 #ifdef WITH_NETWORK
 	if (!quit && isNetworkGame)
@@ -1793,6 +1811,8 @@ void load_cubes(void)
 
 bool load_cube(int cube_slot, int cube_index)
 {
+	const unsigned requested_cube = cube_index;
+	cube_release_translation(&cube[cube_slot]);
 	FILE *f = dir_fopen_die(data_dir(), cube_file, "rb");
 	char buf[256];
 
@@ -1893,6 +1913,8 @@ bool load_cube(int cube_slot, int cube_index)
 	}
 
 	efclose(f);
+	cube[cube_slot].english_last_line = cube[cube_slot].last_line;
+	if (i18n_chinese) cube_load_translation(cube_slot, requested_cube);
 
 	return true;
 }
@@ -1950,7 +1972,7 @@ void JE_drawMenuHeader(void)
 	switch (curMenu)
 	{
 		case MENU_DATA_CUBE_SUB:
-			strlcpy(tempStr, cube[curSel[MENU_DATA_CUBES]-2].header, sizeof(tempStr));
+			strlcpy(tempStr, cube_header(curSel[MENU_DATA_CUBES]-2), sizeof(tempStr));
 			break;
 		case MENU_DATA_CUBES:
 			strlcpy(tempStr, menuInt[1][1], sizeof(tempStr));
@@ -1962,7 +1984,8 @@ void JE_drawMenuHeader(void)
 			strlcpy(tempStr, menuInt[curMenu + 1][0], sizeof(tempStr));
 			break;
 	}
-	JE_dString(VGAScreen, 74 + JE_fontCenter(tempStr, FONT_SHAPES), 10, tempStr, FONT_SHAPES);
+	unsigned font = curMenu == MENU_DATA_CUBE_SUB && cjk_font_handles(tempStr) ? SMALL_FONT_SHAPES : FONT_SHAPES;
+	JE_dString(VGAScreen, 74 + JE_fontCenter(tempStr, font), 10, tempStr, font);
 }
 
 void JE_drawMenuChoices(void)

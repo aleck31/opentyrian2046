@@ -11,13 +11,18 @@ bool i18n_chinese;
 bool i18n_story_screen;
 const char *i18n_directory;
 
-static struct {
-	unsigned episode, record;
-	bool hint;
+typedef enum { STORY_BRIEFING, STORY_HINT, CUBE_TITLE, CUBE_HEADER, CUBE_LINE } TextField;
+typedef struct {
+	unsigned episode, record, cube;
+	TextField field;
 	char *text;
-} *strings;
-static size_t strings_count;
-static bool catalog_loaded, episode_valid[6];
+} Translation;
+typedef struct {
+	Translation *strings;
+	size_t count;
+	bool loaded, valid[6];
+} Catalog;
+static Catalog stories, datacubes;
 
 FILE *i18n_open_asset(const char *name)
 {
@@ -61,10 +66,10 @@ static bool valid_text(const char *text)
 	return true;
 }
 
-static bool source_matches(unsigned episode, const char *expected)
+static bool source_matches(unsigned episode, const char *expected, bool cubes)
 {
 	char filename[32], actual[65];
-	snprintf(filename, sizeof(filename), "levels%u.dat", episode);
+	snprintf(filename, sizeof(filename), cubes ? "cubetxt%u.dat" : "levels%u.dat", episode);
 	FILE *file = dir_fopen(data_dir(), filename, "rb");
 	if (!file) return false;
 	Digest digest;
@@ -79,70 +84,113 @@ static bool source_matches(unsigned episode, const char *expected)
 	return ok && !strcmp(expected, actual);
 }
 
-void i18n_shutdown(void)
+static void free_catalog(Catalog *catalog)
 {
-	for (size_t i = 0; i < strings_count; ++i) free(strings[i].text);
-	free(strings);
-	strings = NULL;
-	strings_count = 0;
-	catalog_loaded = false;
-	memset(episode_valid, 0, sizeof(episode_valid));
+	for (size_t i = 0; i < catalog->count; ++i) free(catalog->strings[i].text);
+	free(catalog->strings);
+	*catalog = (Catalog){0};
 }
 
-static void load_catalog(void)
+void i18n_shutdown(void)
 {
-	catalog_loaded = true;
-	FILE *file = i18n_open_asset("story.zh.tsv");
+	free_catalog(&stories);
+	free_catalog(&datacubes);
+}
+
+static bool parse_id(const char *id, bool cubes, Translation *row)
+{
+	char context[16], canonical[64], extra;
+	unsigned ep, record = 0, cube = 0;
+	TextField field;
+	if (cubes)
+	{
+		if (sscanf(id, "ep%u.cube%u.%15s", &ep, &cube, context) != 3 || cube < 1 || cube > 255) return false;
+		if (!strcmp(context, "title")) field = CUBE_TITLE;
+		else if (!strcmp(context, "header")) field = CUBE_HEADER;
+		else if (sscanf(context, "line%u%c", &record, &extra) == 1 && record && record <= 4096) field = CUBE_LINE;
+		else return false;
+		if (field == CUBE_LINE) snprintf(context, sizeof(context), "line%04u", record);
+		snprintf(canonical, sizeof(canonical), "ep%u.cube%03u.%s", ep, cube, context);
+	}
+	else
+	{
+		if (sscanf(id, "ep%u.r%u.%15s", &ep, &record, context) != 3 || !record || record > 1024) return false;
+		if (!strcmp(context, "briefing")) field = STORY_BRIEFING;
+		else if (!strcmp(context, "hint")) field = STORY_HINT;
+		else return false;
+		snprintf(canonical, sizeof(canonical), "ep%u.r%04u.%s", ep, record, context);
+	}
+	if (ep < 1 || ep > 5 || strcmp(id, canonical)) return false;
+	*row = (Translation){.episode = ep, .record = record, .cube = cube, .field = field};
+	return true;
+}
+
+static void load_catalog(Catalog *catalog, bool cubes)
+{
+	catalog->loaded = true;
+	const char *name = cubes ? "datacubes.zh.tsv" : "story.zh.tsv";
+	FILE *file = i18n_open_asset(name);
 	if (!file) return;
 	char line[4224];
-	bool ok = fgets(line, sizeof(line), file) && !strcmp(line, "OTYRSTORY1\tzh\n");
+	bool ok = fgets(line, sizeof(line), file) && !strcmp(line, cubes ? "OTYRCUBES1\tzh\n" : "OTYRSTORY1\tzh\n");
 	bool source_seen[6] = {false};
 	while (ok && fgets(line, sizeof(line), file))
 	{
 		size_t length = strlen(line);
 		if (!length || line[length - 1] != '\n') { ok = false; break; }
 		line[length - 1] = '\0';
-		unsigned ep, record;
+		unsigned ep;
 		char digest[65], extra;
 		if (!strncmp(line, "source\t", 7))
 		{
 			if (sscanf(line, "source\t%u\t%64[0123456789abcdef]%c", &ep, digest, &extra) != 2 ||
 			    ep < 1 || ep > 5 || strlen(digest) != 64 || source_seen[ep]) { ok = false; break; }
 			source_seen[ep] = true;
-			episode_valid[ep] = source_matches(ep, digest);
+			catalog->valid[ep] = source_matches(ep, digest, cubes);
 			continue;
 		}
 		char *text = strchr(line, '\t');
 		if (!text) { ok = false; break; }
 		*text++ = '\0';
-		char context[16], canonical[64];
-		if (sscanf(line, "ep%u.r%u.%15s", &ep, &record, context) != 3 || ep < 1 || ep > 5 ||
-		    !record || record > 1024 || (strcmp(context, "briefing") && strcmp(context, "hint"))) { ok = false; break; }
-		snprintf(canonical, sizeof(canonical), "ep%u.r%04u.%s", ep, record, context);
-		if (strcmp(line, canonical) || !valid_text(text) || strlen(text) > 1024 ||
-		    strchr("]*#", text[0]) || strings_count >= 4096) { ok = false; break; }
-		for (size_t i = 0; i < strings_count; ++i)
-			if (strings[i].episode == ep && strings[i].record == record) ok = false;
+		Translation row;
+		if (!parse_id(line, cubes, &row) || !valid_text(text) || strlen(text) > 1024 ||
+		    strchr("]*#", text[0]) || catalog->count >= 8192) { ok = false; break; }
+		for (size_t i = 0; i < catalog->count; ++i)
+		{
+			const Translation *old = &catalog->strings[i];
+			if (old->episode == row.episode && old->record == row.record && old->cube == row.cube && old->field == row.field) ok = false;
+		}
 		if (!ok) break;
-		void *grown = realloc(strings, (strings_count + 1) * sizeof(*strings));
+		void *grown = realloc(catalog->strings, (catalog->count + 1) * sizeof(*catalog->strings));
 		if (!grown) { ok = false; break; }
-		strings = grown;
-		char *copy = strdup(text);
-		if (!copy) { ok = false; break; }
-		strings[strings_count].episode = ep;
-		strings[strings_count].record = record;
-		strings[strings_count].hint = !strcmp(context, "hint");
-		strings[strings_count++].text = copy;
+		catalog->strings = grown;
+		row.text = strdup(text);
+		if (!row.text) { ok = false; break; }
+		catalog->strings[catalog->count++] = row;
 	}
 	for (unsigned ep = 1; ep <= 5; ++ep) ok &= source_seen[ep];
 	ok &= !ferror(file);
 	fclose(file);
 	if (!ok)
 	{
-		fprintf(stderr, "i18n: invalid story.zh.tsv; using English\n");
-		i18n_shutdown();
-		catalog_loaded = true;
+		fprintf(stderr, "i18n: invalid %s; using English\n", name);
+		free_catalog(catalog);
+		catalog->loaded = true;
 	}
+}
+
+static const char *lookup(Catalog *catalog, bool cubes, unsigned episode, unsigned cube, unsigned record, TextField field, const char *english)
+{
+	if (!i18n_chinese || episode < 1 || episode > 5) return english;
+	if (!catalog->loaded) load_catalog(catalog, cubes);
+	if (!catalog->valid[episode]) return english;
+	for (size_t i = 0; i < catalog->count; ++i)
+	{
+		const Translation *row = &catalog->strings[i];
+		if (row->episode == episode && row->cube == cube && row->record == record && row->field == field)
+			return cjk_font_supports(row->text) ? row->text : english;
+	}
+	return english;
 }
 
 void i18n_read_story(char *text, size_t size, FILE *file, unsigned *record)
@@ -153,16 +201,17 @@ void i18n_read_story(char *text, size_t size, FILE *file, unsigned *record)
 
 const char *i18n_story(unsigned episode, unsigned record, const char *context, const char *english)
 {
-	if (!i18n_chinese || episode < 1 || episode > 5) return english;
-	if (!catalog_loaded) load_catalog();
-	if (!episode_valid[episode]) return english;
-	for (size_t i = 0; i < strings_count; ++i)
-		if (strings[i].episode == episode && strings[i].record == record &&
-		    strings[i].hint == !strcmp(context, "hint"))
-		{
-			if (!cjk_font_supports(strings[i].text)) return english;
-			i18n_story_screen = true;
-			return strings[i].text;
-		}
-	return english;
+	const char *text = lookup(&stories, false, episode, 0, record, !strcmp(context, "hint") ? STORY_HINT : STORY_BRIEFING, english);
+	if (text != english) i18n_story_screen = true;
+	return text;
+}
+
+const char *i18n_cube(unsigned episode, unsigned cube, const char *field, unsigned line, const char *english)
+{
+	TextField kind;
+	if (!strcmp(field, "title")) kind = CUBE_TITLE;
+	else if (!strcmp(field, "header")) kind = CUBE_HEADER;
+	else if (!strcmp(field, "line")) kind = CUBE_LINE;
+	else return english;
+	return lookup(&datacubes, true, episode, cube, kind == CUBE_LINE ? line : 0, kind, english);
 }
