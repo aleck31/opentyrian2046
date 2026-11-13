@@ -4,8 +4,8 @@
 #include "render.h"
 #include "sprite.h"
 
-// Display-only polish of the wide view (ADR 0002): margin haze, shot tails, the small-enemy fade-in and pickup rims.
-// Nothing here writes simulation state or consumes RNG; only pickup rims draw inside the classic crop.
+// Display-only polish of the wide view (ADR 0002): margin haze, shot tails, the small-enemy fade-in and pickup glows.
+// Nothing here writes simulation state or consumes RNG; only pickup glows draw inside the classic crop.
 
 // Setup -> Graphics -> Haze, saved in the cfg; on by default.
 extern bool haze_setting;
@@ -22,9 +22,10 @@ void shot_tail_add(int x, int y, int vx, int vy, Sprite2_array *sheet, unsigned 
 void shot_tails_tick(SDL_Surface *surface);
 void shot_tails_clear(void);
 
-// A pulsing glow, drawn just before the sprite, around static pickups by category: a tight rim for armour repair
-// (red), weapon and sidekick capsules (blue), specials and purple balls (purple) and static cash items (gold); an
-// under-glow for superbombs and the HOT DOG (orange). Pickups whose graphics animate get none.
+// Pulsing emitted light, drawn just before the sprite, around static pickups: weapon and sidekick capsules and the
+// value-30000 balls glow in their own art's background hue, special capsules cycle through the capsule hues, armour
+// repair gets a round red halo, static cash a gold glow, superbombs and the HOT DOG an orange under-glow. The light
+// only lightens what lies behind it. Pickups whose graphics animate get none.
 // pickup_glows_classify reads the level's enemy data at level start; pickup_glows_tick advances the display-only
 // pulse once per gameplay tick; pickup_glow_draw records the glow of one cell or of a 2x2 enemy's four cells.
 void pickup_glows_classify(void);

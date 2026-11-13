@@ -105,18 +105,24 @@ void shot_tails_clear(void)
 
 #include "glow_tables.h"
 
-typedef enum { GLOW_NONE, GLOW_RED, GLOW_GOLD, GLOW_ORANGE, GLOW_BLUE, GLOW_PURPLE, GLOW_CATEGORIES } GlowCategory;
+/* Light colours: a capsule glows in its own art's background hue; a special capsule, whose art has no backplate of its
+ * own colour, glows through the capsule hues in turn; armour repair gets a round dusky red halo, static cash a gold
+ * glow, superbombs and the HOT DOG the orange under-glow. */
+typedef enum { GLOW_NONE, GLOW_RED, GLOW_GOLD, GLOW_ORANGE, GLOW_CAPSULE, GLOW_SPECIAL, GLOW_CATEGORIES } GlowCategory;
 
-// Rim ramps (dim to bright), dark edge for bright ground and light inner rim for lava; orange uses the under-glow.
-static const Uint8 rim_ramp[GLOW_CATEGORIES][8] = {
-	[GLOW_RED] = { 114, 115, 116, 117, 118, 119, 73, 74 },
-	[GLOW_GOLD] = { 20, 22, 248, 250, 123, 124, 125 },
-	[GLOW_BLUE] = { 146, 148, 150, 152, 154, 156, 158 },
-	[GLOW_PURPLE] = { 84, 86, 88, 90, 91, 92, 93 },
+/* A light ramp: for each target luma, the dimmest step at least that bright and the brightest step at most that
+ * bright (0 if none); its brightest step; a light inner edge for lava. Ramps 0-15 are palette-5 hue rows. */
+enum { LIFT = 170, PICK = 256 + LIFT, HUES = 16, RAMP_RED = HUES, RAMP_GOLD, RAMPS, CAPSULE_FALLBACK = 9 };
+typedef struct { Uint8 pick[PICK], below[256]; Uint8 brightest, light; } GlowRamp;
+static GlowRamp ramps[RAMPS];
+// Red: the dusky row 4 without its pale steps; gold.
+static const Uint8 fixed_steps[2][9] = {
+	{ 65, 66, 67, 68, 69, 70, 71, 72, 73 },
+	{ 20, 22, 248, 250, 123, 124, 125 },
 };
-static const Uint8 rim_length[GLOW_CATEGORIES] = { [GLOW_RED] = 8, [GLOW_GOLD] = 7, [GLOW_BLUE] = 7, [GLOW_PURPLE] = 7 };
-static const Uint8 rim_edge[GLOW_CATEGORIES] = { [GLOW_RED] = 113, [GLOW_GOLD] = 18, [GLOW_BLUE] = 145, [GLOW_PURPLE] = 81 };
-static const Uint8 rim_light[GLOW_CATEGORIES] = { [GLOW_RED] = 77, [GLOW_GOLD] = 127, [GLOW_BLUE] = 159, [GLOW_PURPLE] = 94 };
+static const Uint8 fixed_count[2] = { 9, 7 }, fixed_light[2] = { 75, 127 };
+// The special capsules' glow steps through the front, sidekick, cash and rear capsule colours, 7 frames each.
+static const Uint8 prism_ramps[4] = { 13, 2, RAMP_GOLD, 4 };
 static const Uint8 under_ramp[6] = { 247, 248, 120, 121, 122, 123 };
 
 static Uint8 glow_category[ENEMY_NUM + 1];
@@ -141,10 +147,46 @@ static bool static_graphics(const __typeof__(enemyDat[0]) *data)
 	return true;
 }
 
+static void build_ramp(GlowRamp *ramp, const Uint8 *steps, unsigned int count, Uint8 light)
+{
+	Uint8 sorted[16];
+	for (unsigned int i = 0; i < count; ++i)  // insertion sort by luma, stable
+	{
+		unsigned int j = i;
+		for (; j > 0 && luma1000[sorted[j - 1]] > luma1000[steps[i]]; --j)
+			sorted[j] = sorted[j - 1];
+		sorted[j] = steps[i];
+	}
+	unsigned int k = 0;
+	for (unsigned int lt = 0; lt < PICK; ++lt)
+	{
+		while (k < count && luma1000[sorted[k]] < lt * 1000u)
+			++k;
+		ramp->pick[lt] = k < count ? sorted[k] : 0;
+	}
+	for (unsigned int lt = 0, j = 0; lt < 256; ++lt)
+	{
+		while (j < count && luma1000[sorted[j]] <= lt * 1000u)
+			++j;
+		ramp->below[lt] = j > 0 ? sorted[j - 1] : 0;
+	}
+	ramp->brightest = sorted[count - 1];
+	ramp->light = light ? light : ramp->brightest;
+}
+
 void pickup_glows_classify(void)
 {
 	for (unsigned int i = 0; i < 256; ++i)
 		luma1000[i] = 299u * palettes[5][i].r + 587u * palettes[5][i].g + 114u * palettes[5][i].b;
+	for (unsigned int h = 0; h < HUES; ++h)
+	{
+		Uint8 steps[16];
+		for (unsigned int v = 0; v < 16; ++v)
+			steps[v] = h * 16 + v;
+		build_ramp(&ramps[h], steps, 16, 0);
+	}
+	for (unsigned int f = 0; f < 2; ++f)
+		build_ramp(&ramps[RAMP_RED + f], fixed_steps[f], fixed_count[f], fixed_light[f]);
 	for (unsigned int i = 0; i <= ENEMY_NUM; ++i)
 	{
 		const int value = enemyDat[i].value;
@@ -153,10 +195,10 @@ void pickup_glows_classify(void)
 			category = GLOW_RED;
 		else if (value == -4 || value == -5)
 			category = GLOW_ORANGE;
-		else if (value == 30000 || value > 32100)
-			category = GLOW_PURPLE;
-		else if (value > 30000)
-			category = GLOW_BLUE;
+		else if (value > 32100)
+			category = GLOW_SPECIAL;
+		else if (value >= 30000)
+			category = GLOW_CAPSULE;
 		else if (value >= 2 && value <= 9999)
 			category = GLOW_GOLD;
 		glow_category[i] = static_graphics(&enemyDat[i]) ? category : GLOW_NONE;
@@ -169,30 +211,35 @@ void pickup_glows_tick(void)
 	++glow_clock;
 }
 
-enum { RIM_REACH = 5, UNDER_PAD = 12, CELL_W = 24, CELL_H = 28, GLOW_CACHE = 32 };
-enum { RIM_W = 2 * CELL_W + 2 * RIM_REACH, RIM_H = 2 * CELL_H + 2 * RIM_REACH, UNDER_W = 2 * CELL_W + 2 * UNDER_PAD, UNDER_H = 2 * CELL_H + 2 * UNDER_PAD };
+enum { PAD = GLOW_REACH, CELL_W = 24, CELL_H = 28, GLOW_CACHE = 32 };
+enum { GRID_W = 2 * CELL_W + 2 * PAD, GRID_H = 2 * CELL_H + 2 * PAD };
 
 /* A sprite's glow field, built once on the main thread from its assembled 1- or 4-cell HD coverage and immutable
- * afterwards, so replays only look it up. Rim: squared distance (HD px) to the silhouette, 0 on it or beyond reach.
- * Under-glow: (1 - r)^0.6 in Q16, 0 on the silhouette or outside the ellipse. Commands hold a reference. */
+ * afterwards, so replays only look it up. Light: squared distance (HD px) to the silhouette, 0 on it or beyond reach;
+ * extra holds an armour halo's radius + 1 in half pixels from the sprite's centre. Under-glow: (1 - r)^0.6 in Q16, 0
+ * on the silhouette or outside the ellipse. Commands hold a reference. */
 struct GlowMask
 {
 	const RenderImage *image;
 	Uint64 generation;
 	bool large, hd;
-	Uint8 category, width, height;
+	Uint8 category, ramp, width, height;
 	unsigned int references;
 	Uint32 last_use;
-	Uint8 distance[RIM_H][RIM_W];
-	Uint16 under[UNDER_H][UNDER_W];
+	union
+	{
+		struct { Uint8 distance[GRID_H][GRID_W], extra[GRID_H][GRID_W]; } light;
+		Uint16 under[GRID_H][GRID_W];
+	} field;
 };
 
 static GlowMask *glow_cache[GLOW_CACHE];
 static Uint32 glow_uses;
 
+static const int cells[4][3] = { { 0, 0, 0 }, { 1, 0, 1 }, { 0, 1, 19 }, { 1, 1, 20 } };
+
 static bool silhouette(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, Uint64 rows[2 * CELL_H])
 {
-	static const int cells[4][3] = { { 0, 0, 0 }, { CELL_W, 0, 1 }, { 0, CELL_H, 19 }, { CELL_W, CELL_H, 20 } };
 	bool any = false;
 	memset(rows, 0, sizeof(rows[0]) * 2 * CELL_H);
 	for (unsigned int k = 0; k < (large ? 4u : 1u); ++k)
@@ -207,11 +254,46 @@ static bool silhouette(const Sprite2_array *sheet, unsigned int index, bool larg
 			for (int c = 0; c < image->width && c < CELL_W; ++c)
 				if (coverage[r * image->width + c])
 				{
-					rows[cells[k][1] + r] |= (Uint64)1 << (cells[k][0] + c);
+					rows[cells[k][1] * CELL_H + r] |= (Uint64)1 << (cells[k][0] * CELL_W + c);
 					any = true;
 				}
 	}
 	return any;
+}
+
+/* A capsule's light hue: the most common palette-5 hue row among its original pixels, leaving out the outline (pixels
+ * next to uncovered ones), near-black and the grey row 0. */
+static Uint8 capsule_hue(const Sprite2_array *sheet, unsigned int index, bool large)
+{
+	enum { W = CELL_W, H = CELL_H };  // logical 12x14 cells, assembled
+	Uint8 pixels[H][W] = { { 0 } };
+	bool covered[H + 2][W + 2] = { { false } };
+	for (unsigned int k = 0; k < (large ? 4u : 1u); ++k)
+	{
+		const unsigned int cell = index + cells[k][2];
+		if (cell == 0 || cell > sheet->count)
+			continue;
+		const RenderImage *image = &sheet->images[cell - 1];
+		const Uint8 *coverage = image->pixels + image->width * image->height;
+		for (int r = 0; r < image->height && r < H / 2; ++r)
+			for (int c = 0; c < image->width && c < W / 2; ++c)
+			{
+				const int y = cells[k][1] * H / 2 + r, x = cells[k][0] * W / 2 + c;
+				pixels[y][x] = image->pixels[r * image->width + c];
+				covered[y + 1][x + 1] = coverage[r * image->width + c] != 0;
+			}
+	}
+	unsigned int count[HUES] = { 0 };
+	for (int y = 0; y < H; ++y)
+		for (int x = 0; x < W; ++x)
+			if (covered[y + 1][x + 1] && covered[y][x + 1] && covered[y + 2][x + 1] && covered[y + 1][x] &&
+			    covered[y + 1][x + 2] && luma1000[pixels[y][x]] >= 40000)
+				++count[pixels[y][x] >> 4];
+	Uint8 best = CAPSULE_FALLBACK;
+	for (unsigned int h = 1; h < HUES; ++h)
+		if (count[h] > count[best] || (count[best] == 0 && count[h] > 0))
+			best = h;
+	return best;
 }
 
 static inline bool covered(const Uint64 *rows, int width, int height, int c, int r)
@@ -219,17 +301,38 @@ static inline bool covered(const Uint64 *rows, int width, int height, int c, int
 	return r >= 0 && r < height && c >= 0 && c < width && (rows[r] >> c & 1);
 }
 
-static void build_rim(GlowMask *mask, const Uint64 *rows)
+static unsigned int isqrt(unsigned int n)
 {
-	enum { INF = 255 };
-	const int w = mask->width, h = mask->height, gw = w + 2 * RIM_REACH, gh = h + 2 * RIM_REACH;
-	Uint8 vertical[RIM_H][RIM_W];
+	unsigned int r = 0;
+	while ((r + 1) * (r + 1) <= n)
+		++r;
+	return r;
+}
+
+static void build_light(GlowMask *mask, const Uint64 *rows, GlowCategory category)
+{
+	enum { INF = 255, REACH2 = GLOW_REACH * GLOW_REACH };
+	const int w = mask->width, h = mask->height, gw = w + 2 * PAD, gh = h + 2 * PAD;
+	if (category == GLOW_RED)
+	{
+		for (int gy = 0; gy < gh; ++gy)
+			for (int gx = 0; gx < gw; ++gx)
+			{
+				// Radius from the sprite's centre, in half pixels from pixel centres.
+				const int dx = 2 * (gx - PAD) + 1 - w, dy = 2 * (gy - PAD) + 1 - h;
+				const unsigned int r = isqrt((unsigned int)(dx * dx + dy * dy));
+				mask->field.light.distance[gy][gx] = 0;
+				mask->field.light.extra[gy][gx] = r <= GLOW_HALO && !covered(rows, w, h, gx - PAD, gy - PAD) ? r + 1 : 0;
+			}
+		return;
+	}
+	Uint8 vertical[GRID_H][GRID_W];
 	for (int gy = 0; gy < gh; ++gy)
 		for (int gx = 0; gx < gw; ++gx)
 		{
 			Uint8 best = INF;
-			for (int dr = -RIM_REACH; dr <= RIM_REACH; ++dr)
-				if (dr * dr < best && covered(rows, w, h, gx - RIM_REACH, gy - RIM_REACH + dr))
+			for (int dr = -GLOW_REACH; dr <= GLOW_REACH; ++dr)
+				if (dr * dr < best && covered(rows, w, h, gx - PAD, gy - PAD + dr))
 					best = dr * dr;
 			vertical[gy][gx] = best;
 		}
@@ -237,11 +340,13 @@ static void build_rim(GlowMask *mask, const Uint64 *rows)
 		for (int gx = 0; gx < gw; ++gx)
 		{
 			int d2 = INF;
-			if (!covered(rows, w, h, gx - RIM_REACH, gy - RIM_REACH))
-				for (int dc = -RIM_REACH; dc <= RIM_REACH; ++dc)
+			const bool on = covered(rows, w, h, gx - PAD, gy - PAD);
+			if (!on)
+				for (int dc = -GLOW_REACH; dc <= GLOW_REACH; ++dc)
 					if (gx + dc >= 0 && gx + dc < gw && vertical[gy][gx + dc] != INF)
 						d2 = MIN(d2, dc * dc + vertical[gy][gx + dc]);
-			mask->distance[gy][gx] = d2 < 36 ? d2 : 0;
+			mask->field.light.distance[gy][gx] = d2 <= REACH2 ? d2 : 0;
+			mask->field.light.extra[gy][gx] = 0;
 		}
 }
 
@@ -262,18 +367,18 @@ static void build_under(GlowMask *mask, const Uint64 *rows)
 	const Sint64 w = xmax - xmin;
 	const bool wide = 62 * w > 1400;
 	const Sint64 den = wide ? 3844 * w * w * 81 : 784 * 81;
-	for (int gy = 0; gy < h0 + 2 * UNDER_PAD; ++gy)
-		for (int gx = 0; gx < w0 + 2 * UNDER_PAD; ++gx)
+	for (int gy = 0; gy < h0 + 2 * PAD; ++gy)
+		for (int gx = 0; gx < w0 + 2 * PAD; ++gx)
 		{
-			const int c = gx - UNDER_PAD, r = gy - UNDER_PAD;
-			mask->under[gy][gx] = 0;
+			const int c = gx - PAD, r = gy - PAD;
+			mask->field.under[gy][gx] = 0;
 			if (xmax < 0 || covered(rows, w0, h0, c, r))
 				continue;
 			const Sint64 ux = 2 * c - (xmin + xmax), uy = r - (ybottom + 1);
 			const Sint64 num = wide ? 2500 * 81 * ux * ux + 3844 * w * w * uy * uy : 81 * ux * ux + 784 * uy * uy;
 			const Sint64 index = 4096 * num / den;
 			if (index < 4096)
-				mask->under[gy][gx] = under_base[index];
+				mask->field.under[gy][gx] = under_base[index];
 		}
 }
 
@@ -310,6 +415,8 @@ static GlowMask *glow_field(const Sprite2_array *sheet, unsigned int index, bool
 	mask->large = large;
 	mask->hd = hd;
 	mask->category = category;
+	mask->ramp = category == GLOW_RED ? RAMP_RED : category == GLOW_GOLD ? RAMP_GOLD : category == GLOW_SPECIAL ? prism_ramps[0]
+	           : capsule_hue(sheet, index, large);
 	mask->width = large ? 2 * CELL_W : CELL_W;
 	mask->height = large ? 2 * CELL_H : CELL_H;
 	mask->last_use = ++glow_uses;
@@ -318,7 +425,7 @@ static GlowMask *glow_field(const Sprite2_array *sheet, unsigned int index, bool
 	else if (category == GLOW_ORANGE)
 		build_under(mask, rows);
 	else
-		build_rim(mask, rows);
+		build_light(mask, rows, category);
 	return mask;
 }
 
@@ -342,44 +449,58 @@ static inline Uint8 *glow_pixel(RenderTarget target, int tx, int ty)
 	return target.pixels + ty * target.physical_pitch + tx;
 }
 
-// rim-spec.md steps 2-6, from the cached squared distances.
-static void draw_rim(RenderTarget target, int bx, int by, const GlowMask *mask, GlowCategory category, unsigned int phase)
+/* glow-v2.md: light only lightens. A pixel takes the dimmest ramp step at least as bright as the ground plus the
+ * light's strength, else on darker ground the brightest step if that still lightens it clearly; faint light is
+ * dithered. Where the light vanishes on bright ground a faint darker edge in the ramp's hue hugs the silhouette; lava
+ * gets a light one. */
+static void draw_light(RenderTarget target, int bx, int by, const GlowMask *mask, unsigned int phase)
 {
-	const int gw = mask->width + 2 * RIM_REACH, gh = mask->height + 2 * RIM_REACH;
-	const Uint8 *ramp = rim_ramp[category];
-	const int n1 = rim_length[category] - 1;
+	const int gw = mask->width + 2 * PAD, gh = mask->height + 2 * PAD;
+	const GlowRamp *ramp = &ramps[mask->ramp];
+	const bool halo = mask->category == GLOW_RED, prism = mask->category == GLOW_SPECIAL;
+	static const Uint8 bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 	for (int gy = 0; gy < gh; ++gy)
 		for (int gx = 0; gx < gw; ++gx)
 		{
-			const int d2 = mask->distance[gy][gx];
-			if (d2 == 0)
+			const int d2 = mask->field.light.distance[gy][gx], extra = mask->field.light.extra[gy][gx];
+			if (d2 == 0 && extra == 0)
 				continue;
-			const Sint64 q = rim_q[phase][d2];
+			const int tx = bx - PAD + gx, ty = by - PAD + gy;
+			if (prism)  // 7 frames per ramp, the next one dithered in over the 7
+				ramp = &ramps[prism_ramps[(phase / 7 + (bayer[ty & 3][tx & 3] * 7 < (int)(phase % 7) * 16)) % 4]];
+			const Sint64 q = halo ? halo_q[phase][extra - 1] : glow_q[phase][d2];
 			if (q * 50 <= 65536)  // q <= 0.02
 				continue;
-			const int tx = bx - RIM_REACH + gx, ty = by - RIM_REACH + gy;
 			Uint8 *pixel = glow_pixel(target, tx, ty);
 			if (!pixel)
 				continue;
 			const Uint8 ground = *pixel;
-			// level = round((n - 1) * (0.9 q + 0.02 (ground & 15))), q in Q16
-			const Sint64 scaled = (Sint64)n1 * (90 * q + 131072 * (ground & 15));
-			Uint8 out = ramp[MIN(n1, (int)((2 * scaled + 6553600) / 13107200))];
-			bool write;
-			if (luma1000[ground] >= 140000)
+			const bool inner = d2 != 0 && d2 <= 4;
+			if (inner && reddish(ground))
 			{
-				write = true;
-				if (q * 100 < 14 * 65536)
-					out = rim_edge[category];
+				*pixel = ramp->light;
+				continue;
 			}
-			else
-				write = q * 100 < 15 * 65536 ? ((tx + 2 * ty) & 3) == 0 : q * 100 < 35 * 65536 ? ((tx + ty) & 1) == 0 : true;
-			if (reddish(ground) && d2 <= 4)
+			const unsigned int lift = (unsigned int)((q * LIFT * 1000) >> 16), lt = (luma1000[ground] + lift + 999) / 1000;
+			Uint8 out = lt < PICK ? ramp->pick[lt] : 0;
+			const bool bright = luma1000[ground] >= 140000;
+			// The halo's ramp stays dark, so on mid ground any lightening by its brightest step counts.
+			if (!out && !bright && luma1000[ramp->brightest] >= luma1000[ground] + (halo ? 8000 : MIN(lift, 40000u)))
+				out = ramp->brightest;
+			if (!out)
 			{
-				out = rim_light[category];
-				write = true;
+				// The brightest ramp step at least 40 luma darker than the ground: solid on the first pixel, dithered on
+				// the second.
+				if (inner && bright && (d2 <= 2 || ((tx + ty) & 1) == 0))
+				{
+					const Uint8 edge = ramp->below[(luma1000[ground] - 40000) / 1000];
+					if (edge)
+						*pixel = edge;
+				}
+				continue;
 			}
-			if (write)
+			// The dithered fringe would only speckle the darker patches of bright ground.
+			if (q * 100 < 16 * 65536 ? !bright && ((q * 100 < 8 * 65536 ? tx + 2 * ty : 2 * (tx + ty)) & 3) == 0 : true)
 				*pixel = out;
 		}
 }
@@ -387,17 +508,17 @@ static void draw_rim(RenderTarget target, int bx, int by, const GlowMask *mask, 
 // underglow-spec.md, from the cached ellipse strengths.
 static void draw_under(RenderTarget target, int bx, int by, const GlowMask *mask, unsigned int phase)
 {
-	const int gw = mask->width + 2 * UNDER_PAD, gh = mask->height + 2 * UNDER_PAD;
+	const int gw = mask->width + 2 * PAD, gh = mask->height + 2 * PAD;
 	for (int gy = 0; gy < gh; ++gy)
 		for (int gx = 0; gx < gw; ++gx)
 		{
-			const Uint16 base = mask->under[gy][gx];
+			const Uint16 base = mask->field.under[gy][gx];
 			if (base == 0)
 				continue;
 			const Sint64 q = (Sint64)base * under_pulse[phase] >> 16;
 			if (q * 50 <= 65536)  // q <= 0.02
 				continue;
-			const int tx = bx - UNDER_PAD + gx, ty = by - UNDER_PAD + gy;
+			const int tx = bx - PAD + gx, ty = by - PAD + gy;
 			Uint8 *pixel = glow_pixel(target, tx, ty);
 			if (!pixel)
 				continue;
@@ -419,7 +540,7 @@ static void draw_glow(RenderTarget target, int x, int y, const GlowMask *mask, G
 	if (category == GLOW_ORANGE)
 		draw_under(target, bx, by, mask, phase);
 	else if (category != GLOW_NONE && category < GLOW_CATEGORIES)
-		draw_rim(target, bx, by, mask, category, phase);
+		draw_light(target, bx, by, mask, phase);
 }
 
 static void replay_glow(const RenderCommand *command, RenderTarget *target, RenderTarget *source)
@@ -443,8 +564,7 @@ void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_typ
 	if (!mask || mask->width == 0)
 		return;
 	const unsigned int phase = glow_clock % GLOW_PERIOD;
-	const int bx = large ? x - 6 : x, by = large ? y - 7 : y, pad = category == GLOW_ORANGE ? UNDER_PAD : RIM_REACH;
-	const int margin = (pad + 1) / 2;
+	const int bx = large ? x - 6 : x, by = large ? y - 7 : y, margin = (PAD + 1) / 2;
 	RenderCommand *command = display_list_record(RENDER_OP_GLOW, replay_glow, surface, NULL, NULL, 0, false,
 		render_span_box(surface, bx - margin, by - margin, mask->width / 2 + 2 * margin, mask->height / 2 + 2 * margin, true));
 	if (command)
