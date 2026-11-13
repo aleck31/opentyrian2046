@@ -4,6 +4,8 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+- New launcher icon (square, round and adaptive) and an Android TV banner with the OpenTyrian 2046 title.
+
 - Translate datacube titles, senders and body text with local Chinese catalogs, CJK wrapping and bounded scrolling.
 
 - Select English or Chinese story text in Setup, with per-line English fallback for optional local translations.
