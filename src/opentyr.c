@@ -35,6 +35,7 @@
 #include "fonthand.h"
 #include "hd_assets.h"
 #include "helptext.h"
+#include "i18n.h"
 #include "joystick.h"
 #include "jukebox.h"
 #include "keyboard.h"
@@ -183,6 +184,16 @@ static const char *getHazePickerItem(size_t i, char *buffer, size_t bufferSize)
 	return i ? "Off" : "On";
 }
 
+static size_t getLanguagePickerItemsCount(void)
+{
+	return 2;
+}
+
+static const char *getLanguagePickerItem(size_t i, char *buffer, size_t bufferSize)
+{
+	return i ? "中文" : "English";
+}
+
 static size_t getMusicDevicePickerItemsCount(void)
 {
 #ifndef WITH_MIDI
@@ -227,6 +238,7 @@ void setupMenu(void)
 		MENU_ITEM_MUSIC_VOLUME,
 		MENU_ITEM_SOUND_VOLUME,
 		MENU_ITEM_MUSIC_DEVICE,
+		MENU_ITEM_LANGUAGE,
 	} MenuItemId;
 
 	typedef enum
@@ -260,6 +272,7 @@ void setupMenu(void)
 				{ MENU_ITEM_SOUND, "Sound...", "Change the sound settings.", NULL, NULL },
 				{ MENU_ITEM_JUKEBOX, "Jukebox", "Listen to the music of Tyrian.", NULL, NULL },
 				// { MENU_ITEM_DESTRUCT, "Destruct", "Play a bonus mini-game.", NULL, NULL },
+				{ MENU_ITEM_LANGUAGE, "Language:", "Choose the story language.", getLanguagePickerItemsCount, getLanguagePickerItem },
 				{ MENU_ITEM_DONE, "Done", "Return to the main menu.", NULL, NULL },
 				{ -1, NULL, NULL, NULL, NULL }
 			},
@@ -381,6 +394,10 @@ void setupMenu(void)
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, scalers[scaler].name, normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
 				break;
 #endif
+
+			case MENU_ITEM_LANGUAGE:
+				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, i18n_chinese ? "中文" : "English", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
+				break;
 
 			case MENU_ITEM_ART:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, hd_art_enabled ? "HD" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
@@ -515,6 +532,7 @@ void setupMenu(void)
 									case MENU_ITEM_SCALER:
 #endif
 									case MENU_ITEM_MUSIC_DEVICE:
+									case MENU_ITEM_LANGUAGE:
 									{
 										action = true;
 										break;
@@ -720,6 +738,11 @@ void setupMenu(void)
 					break;
 				}
 #endif
+				case MENU_ITEM_LANGUAGE:
+					JE_playSampleNum(S_CLICK);
+					currentPicker = selectedMenuItemId;
+					pickerSelectedIndex = i18n_chinese ? 1 : 0;
+					break;
 				case MENU_ITEM_ART:
 					JE_playSampleNum(S_CLICK);
 					currentPicker = selectedMenuItemId;
@@ -888,6 +911,10 @@ void setupMenu(void)
 					break;
 				}
 #endif
+				case MENU_ITEM_LANGUAGE:
+					i18n_chinese = pickerSelectedIndex == 1;
+					save_opentyrian_config();
+					break;
 				case MENU_ITEM_ART:
 					hd_art_enabled = pickerSelectedIndex == 0;
 					save_opentyrian_config();

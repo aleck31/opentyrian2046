@@ -22,6 +22,7 @@
 #include "file.h"
 #include "hd_assets.h"
 #include "joystick.h"
+#include "i18n.h"
 #include "loudness.h"
 #include "mtrand.h"
 #include "nortsong.h"
@@ -272,6 +273,7 @@ const char *SDL_GetScancodeName(SDL_Scancode scancode)
 bool load_opentyrian_config(void)
 {
 	// defaults
+	i18n_chinese = false;
 	fullscreen_display = -1;
 #if defined(VITA) || defined(WITH_SDL3_ESP) || defined(ANDROID) || defined(__ANDROID__)
     set_scaler_by_name("None");
@@ -311,6 +313,14 @@ bool load_opentyrian_config(void)
 		const char *haze;
 		if (config_get_string_option(section, "haze", &haze))
 			haze_setting = strcmp(haze, "off") != 0;
+	}
+
+	section = config_find_section(config, "language", NULL);
+	if (section != NULL)
+	{
+		const char *language;
+		if (config_get_string_option(section, "story", &language))
+			i18n_chinese = strcmp(language, "zh") == 0;
 	}
 
 	section = config_find_section(config, "keyboard", NULL);
@@ -392,6 +402,10 @@ bool save_opentyrian_config(void)
 	
 	config_set_string_option(section, "art", hd_art_enabled ? "hd" : "classic");
 	config_set_string_option(section, "haze", haze_setting ? "on" : "off");
+
+	section = config_find_or_add_section(config, "language", NULL);
+	if (section == NULL) exit(EXIT_FAILURE);
+	config_set_string_option(section, "story", i18n_chinese ? "zh" : "en");
 
 	section = config_find_or_add_section(config, "keyboard", NULL);
 	if (section == NULL)

@@ -20,6 +20,7 @@
  */
 #include "dev_harness.h"
 #include "tyrian2.h"
+#include "i18n.h"
 #include "display_list.h"
 #include "gameplay_clock.h"
 #include "view.h"
@@ -2646,6 +2647,7 @@ new_game:
 		do
 		{
 			FILE *ep_f = dir_fopen_die(data_dir(), episode_file, "rb");
+			unsigned story_record = 0;
 
 			jumpSection = false;
 			loadLevelOk = false;
@@ -2654,7 +2656,7 @@ new_game:
 			int x = 0;
 			while (x < mainLevel)
 			{
-				read_encrypted_pascal_string(s, sizeof(s), ep_f);
+				i18n_read_story(s, sizeof(s), ep_f, &story_record);
 				if (s[0] == '*')
 				{
 					x++;
@@ -2677,7 +2679,7 @@ new_game:
 				}
 
 				strlcpy(s, " ", sizeof(s));
-				read_encrypted_pascal_string(s, sizeof(s), ep_f);
+				i18n_read_story(s, sizeof(s), ep_f, &story_record);
 
 				if (s[0] == ']')
 				{
@@ -2817,7 +2819,7 @@ new_game:
 
 						for (int i = 0; i < 9; ++i)
 						{
-							read_encrypted_pascal_string(s, sizeof(s), ep_f);
+							i18n_read_story(s, sizeof(s), ep_f, &story_record);
 
 							char buf[256];
 							strlcpy(buf, (strlen(s) > 8) ? s + 8 : "", sizeof(buf));
@@ -2872,14 +2874,14 @@ new_game:
 						{
 							do
 							{
-								read_encrypted_pascal_string(s, sizeof(s), ep_f);
+								i18n_read_story(s, sizeof(s), ep_f, &story_record);
 							} while (s[0] != '#');
 						}
 
 						do
 						{
-							read_encrypted_pascal_string(s, sizeof(s), ep_f);
-							strlcpy(levelWarningText[levelWarningLines], s, sizeof(levelWarningText[levelWarningLines]));
+							i18n_read_story(s, sizeof(s), ep_f, &story_record);
+							strlcpy(levelWarningText[levelWarningLines], i18n_story(episodeNum, story_record, "hint", s), sizeof(levelWarningText[levelWarningLines]));
 							levelWarningLines++;
 						} while (s[0] != '#');
 						levelWarningLines--;
@@ -3029,11 +3031,11 @@ new_game:
 
 								do
 								{
-									read_encrypted_pascal_string(s, sizeof(s), ep_f);
+									i18n_read_story(s, sizeof(s), ep_f, &story_record);
 
 									if (s[0] != '#')
 									{
-										strlcpy(levelWarningText[levelWarningLines], s, sizeof(levelWarningText[levelWarningLines]));
+										strlcpy(levelWarningText[levelWarningLines], i18n_story(episodeNum, story_record, "briefing", s), sizeof(levelWarningText[levelWarningLines]));
 										levelWarningLines++;
 									}
 								} while (!(s[0] == '#'));
@@ -3055,7 +3057,7 @@ new_game:
 					case 'h':
 						if (initialDifficulty > DIFFICULTY_NORMAL)
 						{
-							read_encrypted_pascal_string(s, sizeof(s), ep_f);
+							i18n_read_story(s, sizeof(s), ep_f, &story_record);
 						}
 						break;
 

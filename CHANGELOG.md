@@ -4,6 +4,8 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+- Select English or Chinese story text in Setup, with per-line English fallback for optional local translations.
+
 These changes are relative to upstream [OpenTyrian2000](https://github.com/andyvand/opentyrian2000).
 
 ### Added

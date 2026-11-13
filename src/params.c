@@ -21,6 +21,7 @@
 #include "arg_parse.h"
 #include "file.h"
 #include "hd_assets.h"
+#include "i18n.h"
 #include "joystick.h"
 #include "loudness.h"
 #include "network.h"
@@ -58,6 +59,7 @@ void JE_paramCheck(int argc, char *argv[])
 		{ 't', 't', "data",              true },
 		{ 'f', 'f', "soundfont",         true },
 		{ 259, 0,   "hd",                true },
+		{ 260, 0,   "i18n",              true },
 
 		{ 'n', 'n', "net",               true },
 		{ 256, 0,   "net-player-name",   true }, // TODO: no short codes because there should
@@ -142,6 +144,9 @@ void JE_paramCheck(int argc, char *argv[])
 			break;
 			
 		// set custom Tyrian data directory
+		case 260:
+			i18n_directory = option.arg;
+			break;
 		case 259:
 			hd_overlay_dir = option.arg;
 			break;
