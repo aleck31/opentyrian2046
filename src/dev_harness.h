@@ -36,6 +36,7 @@ void dev_harness_player_keys(unsigned int player_number);
 void dev_harness_record_action(void);
 void dev_harness_modal_begin(const char *name);
 void dev_harness_modal_end(void);
+void dev_harness_cube_poll(int menu, int selection, int scroll, int rows, bool translated, bool presented);
 void dev_harness_menu_poll(const char *name, int menu, int selection);
 void dev_harness_setup_poll(int menu, int selection, int picker, int picker_selection, int picker_count);
 bool dev_harness_service_events(bool clear_new);

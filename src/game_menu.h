@@ -29,6 +29,9 @@ void JE_itemScreen(void);
 
 void load_cubes(void);
 bool load_cube(int cube_slot, int cube_index);
+#ifdef OPENTYRIAN_DEV_HARNESS
+void game_menu_cube_fixture(const char *text);
+#endif
 
 void JE_drawItem(JE_byte itemType, JE_word itemNum, JE_word x, JE_word y);
 void JE_drawMenuHeader(void);

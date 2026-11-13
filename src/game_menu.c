@@ -125,6 +125,10 @@ static const JE_word planetX[21] = { 200, 150, 240, 300, 270, 280, 320, 260, 220
 static const JE_word planetY[21] = {  40,  90,  90,  80, 170,  30,  50, 130, 120, 150, 220, 200, 80,  50, 160,  10,  55,  55,  90,  90,  40 };
 static const uint cube_line_chars = sizeof(*cube->text) - 1;
 static const uint cube_line_width = 150;
+#ifdef OPENTYRIAN_DEV_HARNESS
+static const char *cube_fixture_paragraph;
+void game_menu_cube_fixture(const char *text) { cube_fixture_paragraph = text; }
+#endif
 
 #include "cjk_cube.inc"
 
@@ -832,6 +836,7 @@ void JE_itemScreen(void)
 		/* SYN: Let's start by getting fresh events from SDL */
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_menu_poll("shop", curMenu, curSel[curMenu]);
+		dev_harness_cube_poll(curMenu, curSel[curMenu], yLoc, cube[currentCube].last_line, cube[currentCube].localized_text != NULL, false);
 #endif
 		service_SDL_events(true);
 
@@ -1024,7 +1029,11 @@ void JE_itemScreen(void)
 
 				push_joysticks_as_keyboard();
 #ifdef OPENTYRIAN_DEV_HARNESS
-				if (curMenu == MENU_DATA_CUBE_SUB) dev_harness_menu_poll("datacube", curMenu, yLoc);
+				if (curMenu == MENU_DATA_CUBE_SUB)
+				{
+					dev_harness_menu_poll("datacube", curMenu, yLoc);
+					dev_harness_cube_poll(curMenu, curSel[curMenu], yLoc, cube[currentCube].last_line, cube[currentCube].localized_text != NULL, true);
+				}
 #endif
 				service_SDL_events(false);
 				mouseButton = JE_mousePosition(&mouseX, &mouseY);
@@ -1807,6 +1816,15 @@ void load_cubes(void)
 
 		load_cube(cube_slot, cubeList[cube_slot]);
 	}
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (cube_fixture_paragraph)
+	{
+		cube_release_translation(&cube[0]);
+		cube[0].localized_title = cube[0].localized_header = "中文";
+		if (!cube_wrap_paragraph(&cube[0], cube_fixture_paragraph)) abort();
+		cube[0].last_line = cube[0].localized_rows;
+	}
+#endif
 }
 
 bool load_cube(int cube_slot, int cube_index)

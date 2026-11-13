@@ -65,6 +65,10 @@
 #define DUMP_LE64 SDL_SwapLE64
 #endif
 
+static bool cube_fixture, cube_poll_ready;
+static int cube_fixture_menu, cube_fixture_selection, cube_fixture_scroll, cube_fixture_rows;
+static bool cube_fixture_translated;
+static bool fixture_cube_events(bool clear_new);
 static bool i18n_fixture_input, i18n_setup_fixture, i18n_setup_ready;
 static int i18n_setup_menu, i18n_setup_selection, i18n_setup_picker, i18n_setup_value, i18n_setup_count;
 static bool fixture_i18n_setup_events(bool clear_new);
@@ -939,11 +943,14 @@ static void fixture_integrity(void)
 }
 
 #include "dev_i18n.inc"
+#include "dev_cubes.inc"
 
 void dev_harness_raster(void)
 {
 	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-font")) fixture_i18n_font();
 	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-story")) fixture_i18n_story();
+	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-cubes") ||
+	    !strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-cubes-smoke")) fixture_i18n_cubes();
 	if (getenv("OPENTYRIAN_KERNEL_TEST")) fixture_kernels();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
 	{
