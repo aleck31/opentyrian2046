@@ -30,6 +30,7 @@ HD art lives in companion files next to the original data:
 | `<original>.hd2` | sprites, tiles and pictures at 2×, mapped into the original palettes; the 2046™ title logo | the original pixels at 2× and the original "2000" logo |
 | `hud2046.hd2` | the widescreen HUD | the game stops with an error at startup |
 | `menu2046.hd2` | frames around menus and pictures in the wide view | empty margins |
+| `pickups2046.hd2` | redrawn SVG art for coins, gems, crystals, fruit and treasures | the original cash art |
 | `mapedges.bin` | extra tile columns where the wide view reaches past a level's map | nothing past the map |
 
 Tyrian 2000's data is freeware with no specific licence. So the HD files are generated on your machine from your own copy of the data. They are never committed or distributed.
@@ -102,20 +103,30 @@ The APK contains both ABIs and is signed with your local debug key. On first lau
 
 ## New settings and controls
 
-These settings are in Setup → Graphics:
+These settings are in Setup → Graphics, and Language is in Setup:
 
 | Setting | Values | Default | Effect |
 |---|---|---|---|
 | Art | HD, Classic | HD | Classic shows the original pixels at 2×. The 2046 logo, HUD and menu frames look the same in both. The change applies immediately. |
 | Haze | On, Off | On | The playfield outside the classic area is drawn two brightness steps darker, so the original field of play stands out. The HUD columns, messages and menu frames stay bright. |
+| Language | English, 中文 | English | Story briefings and datacubes. 中文 needs the local translation files in `data/i18n/`; any line without a translation shows in English. The change applies the next time a story screen opens. |
 
 
 - **Display.** The 384×216 canvas always scales by whole multiples, with sharp pixels: 5× fills 1920×1080. Android always runs fullscreen. On the desktop bench, windows smaller than 768×432 fit the canvas and smooth it, and Scaler only sets the window size.
 - **Pointer.** Mouse, touch and air-mouse steering keep the original gain. The pointer hides while you use keys, a remote or a gamepad, and comes back when the mouse moves.
 - **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. Gamepads use A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause; in menus, A and Start confirm and B and Back go back. A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2; a player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard.
 
+## Pickups and capsules
+
+Static pickups glow with a soft pulsing light, and the colour tells you the kind: red armour repair, gold cash, orange superbombs, blue front, rear and sidekick capsules (each in its own background colour), and a colour-cycling glow for special weapons. Animated pickups such as spinning coins and flashing datacubes have no glow. In two-player games a capsule only one player can collect shows "1P" or "2P" above it: front weapons and specials belong to player 1, rear weapons and sidekicks to player 2.
+
+## Chinese
+
+Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is built on your machine into `data/i18n/`; the font is Fusion Pixel 12px, OFL 1.1. See [tools/i18n/README.md](tools/i18n/README.md).
+
 ## Credits and licences
 
 - OpenTyrian is by The OpenTyrian Development Team. OpenTyrian2000 is by Kaito Sinclaire, Andy Vandijck and contributors. OpenTyrian 2046 is distributed under their licence, the GNU General Public License version 2 or (at your option) any later version. See [COPYING](COPYING).
 - The original Tyrian artwork is by Daniel Cook, released on [Lost Garden](https://lostgarden.com/2007/04/05/free-game-graphics-tyrian-ships-and-tiles/) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The HD art that the pipeline generates is derived from it. That licence doesn't cover the artwork added in Tyrian 2000.
+- The Chinese text uses [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 12px, released under the SIL Open Font License 1.1, with its component notices in `assets/i18n/licenses/`. The Orbitron font in `tools/icons/fonts/` is also under the OFL.
 - Jason Emery released the Tyrian 2000 data files as freeware. They are not covered by the GPL and are not part of this repository.

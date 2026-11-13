@@ -4,12 +4,6 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
-- New launcher icon (square, round and adaptive) and an Android TV banner with the OpenTyrian 2046 title.
-
-- Translate datacube titles, senders and body text with local Chinese catalogs, CJK wrapping and bounded scrolling.
-
-- Select English or Chinese story text in Setup, with per-line English fallback for optional local translations.
-
 These changes are relative to upstream [OpenTyrian2000](https://github.com/andyvand/opentyrian2000).
 
 ### Added
@@ -31,6 +25,8 @@ These changes are relative to upstream [OpenTyrian2000](https://github.com/andyv
 - In two-player games, a weapon capsule only one player can collect shows a small "1P" or "2P" above it: front weapons and specials for player 1, rear weapons and sidekicks for player 2.
 - The 2046™ title logo, drawn as part of the HD art.
 - Android TV launcher entry.
+- Android launcher icon (square, round and adaptive) and an Android TV banner with the OpenTyrian 2046 title.
+- Story text can be shown in Simplified Chinese: Setup → Language (English or 中文), with the briefings and all datacubes translated. The translation is a local, optional catalog; any line without a translation falls back to English. Chinese text is drawn with a bundled open-source pixel font (Fusion Pixel 12px, OFL 1.1) and wraps and scrolls correctly in the datacube viewer.
 
 ### Changed
 
