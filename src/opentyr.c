@@ -36,6 +36,7 @@
 #include "hd_assets.h"
 #include "helptext.h"
 #include "i18n.h"
+#include "cjk_font.h"
 #include "joystick.h"
 #include "jukebox.h"
 #include "keyboard.h"
@@ -191,7 +192,7 @@ static size_t getLanguagePickerItemsCount(void)
 
 static const char *getLanguagePickerItem(size_t i, char *buffer, size_t bufferSize)
 {
-	return i ? "中文" : "English";
+	return i ? (cjk_font_handles("中文") ? "中文" : "Chinese") : "English";
 }
 
 static size_t getMusicDevicePickerItemsCount(void)
@@ -396,7 +397,7 @@ void setupMenu(void)
 #endif
 
 			case MENU_ITEM_LANGUAGE:
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, i18n_chinese ? "中文" : "English", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
+				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, getLanguagePickerItem(i18n_chinese ? 1 : 0, NULL, 0), normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
 				break;
 
 			case MENU_ITEM_ART:

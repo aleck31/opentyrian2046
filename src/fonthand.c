@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "fonthand.h"
+#include "cjk_font.h"
 
 #include "network.h"
 #include "nortsong.h"
@@ -64,6 +65,12 @@ JE_shortint warningColChange;
 
 void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int font)
 {
+	if (cjk_font_handles(s))
+	{
+		cjk_font_draw(screen, x + 2, y + 2, s, font, RENDER_DARK, 0, 0);
+		cjk_font_draw(screen, x, y, s, font, RENDER_HV, 15, -3);
+		return;
+	}
 	const int defaultBrightness = -3;
 
 	int bright = 0;
@@ -102,6 +109,7 @@ int JE_fontCenter(const char *s, unsigned int font)
 
 int JE_textWidth(const char *s, unsigned int font)
 {
+	if (cjk_font_handles(s)) return cjk_font_width(s, font);
 	int x = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -143,6 +151,12 @@ void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned in
 
 void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness)
 {
+	if (cjk_font_handles(s))
+	{
+		cjk_font_draw(screen, x, y, s, TINY_FONT, brightness < 0 ? RENDER_BLACK : RENDER_HV, colorbank, brightness);
+		return;
+	}
+
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -176,6 +190,12 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)
 {
+	if (cjk_font_handles(s))
+	{
+		cjk_font_draw(screen, x, y, s, font, RENDER_HV_BLEND, filter, brightness);
+		return;
+	}
+
 	for (int i = 0; s[i] != '\0'; ++i)
 	{
 		int sprite_id = font_ascii[(unsigned char)s[i]];
@@ -195,6 +215,13 @@ void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, int brightness, unsigned int font, JE_boolean shadow)
 {
+	if (cjk_font_handles(s))
+	{
+		if (shadow) cjk_font_draw(screen, x + 2, y + 2, s, font, RENDER_DARK, 0, 0);
+		cjk_font_draw(screen, x, y, s, font, RENDER_HV, filter, brightness);
+		return;
+	}
+
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)
@@ -227,6 +254,13 @@ void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, unsigned int brightness, unsigned int font)
 {
+	if (cjk_font_handles(s))
+	{
+		cjk_font_draw(screen, x + 1, y + 1, s, font, RENDER_DARK, 0, 0);
+		cjk_font_draw(screen, x, y, s, font, RENDER_HV, colorbank, brightness);
+		return;
+	}
+
 	int bright = 0;
 
 	for (int i = 0; s[i] != '\0'; ++i)

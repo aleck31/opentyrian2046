@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "font.h"
+#include "cjk_font.h"
 
 #include "fonthand.h"
 #include "sprite.h"
@@ -132,6 +133,12 @@ void draw_font_hv(SDL_Surface *surface, int x, int y, const char *text, Font fon
 	
 	bool highlight = false;
 	
+	if (cjk_font_handles(text))
+	{
+		cjk_font_draw(surface, x, y, text, font, RENDER_HV, hue, value);
+		return;
+	}
+
 	for (; *text != '\0'; ++text)
 	{
 		int sprite_id = font_ascii[(unsigned char)*text];
@@ -193,6 +200,12 @@ void draw_font_hv_blend(SDL_Surface *surface, int x, int y, const char *text, Fo
 		break;
 	}
 	
+	if (cjk_font_handles(text))
+	{
+		cjk_font_draw(surface, x, y, text, font, RENDER_HV_BLEND, hue, value);
+		return;
+	}
+
 	for (; *text != '\0'; ++text)
 	{
 		int sprite_id = font_ascii[(unsigned char)*text];
@@ -249,6 +262,12 @@ void draw_font_dark(SDL_Surface *surface, int x, int y, const char *text, Font f
 		break;
 	}
 	
+	if (cjk_font_handles(text))
+	{
+		cjk_font_draw(surface, x, y, text, font, black ? RENDER_BLACK : RENDER_DARK, 0, 0);
+		return;
+	}
+
 	for (; *text != '\0'; ++text)
 	{
 		int sprite_id = font_ascii[(unsigned char)*text];

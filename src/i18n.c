@@ -1,5 +1,6 @@
 #include "i18n.h"
 #include "digest.h"
+#include "cjk_font.h"
 #include "file.h"
 #include "helptext.h"
 
@@ -24,7 +25,8 @@ FILE *i18n_open_asset(const char *name)
 	char path[1024];
 	if (snprintf(path, sizeof(path), "%s/i18n", data_dir()) >= sizeof(path))
 		return NULL;
-	return dir_fopen(path, name, "rb");
+	FILE *file = dir_fopen(path, name, "rb");
+	return file ? file : dir_fopen("assets/i18n", name, "rb");
 }
 
 bool i18n_utf8_next(const char **text, uint32_t *codepoint)
@@ -155,6 +157,7 @@ const char *i18n_story(unsigned episode, unsigned record, const char *context, c
 	if (!episode_valid[episode]) return english;
 	for (size_t i = 0; i < strings_count; ++i)
 		if (strings[i].episode == episode && strings[i].record == record &&
-		    strings[i].hint == !strcmp(context, "hint")) return strings[i].text;
+		    strings[i].hint == !strcmp(context, "hint"))
+			return cjk_font_supports(strings[i].text) ? strings[i].text : english;
 	return english;
 }

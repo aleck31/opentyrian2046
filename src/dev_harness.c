@@ -36,6 +36,8 @@
 #include "tyrian2.h"
 #include "font.h"
 #include "fonthand.h"
+#include "cjk_font.h"
+#include "i18n.h"
 #include "sprite.h"
 #include "vga256d.h"
 #include "mtrand.h"
@@ -932,8 +934,11 @@ static void fixture_integrity(void)
 	exit(EXIT_SUCCESS);
 }
 
+#include "dev_i18n.inc"
+
 void dev_harness_raster(void)
 {
+	if (!strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "i18n-font")) fixture_i18n_font();
 	if (getenv("OPENTYRIAN_KERNEL_TEST")) fixture_kernels();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "clock") == 0)
 	{
