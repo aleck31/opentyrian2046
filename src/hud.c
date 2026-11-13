@@ -71,7 +71,7 @@ static char message[256];
 static unsigned int level_name_ticks;
 static unsigned int boss_count, boss_armor[2], boss_flash[2];
 
-/* Armour against this ship's maximum, initial_armor (ships[].dmg, set by JE_getShipInfo) under JE_drawArmor's cap,
+/* Armour against this ship's maximum, initial_armor (ships[].dmg, set by JE_getShipInfo) under clamp_armor's cap,
  * which Nort Ship and The Stalker 21.126 (30) exceed. High above a half (2a > max), low below a quarter (4a < max). */
 enum { ARMOR_CAP = 28 };
 typedef enum { ARMOR_HIGH, ARMOR_MID, ARMOR_LOW } ArmorLevel;
@@ -338,7 +338,7 @@ static Uint64 element_state(const HudElement *e)
 	}
 }
 
-// JE_dBar3: value + 1 bands of two units from the bottom, base + 2 rising every second band after the first two; a
+// The classic bar rule: value + 1 bands of two units from the bottom, base + 2 rising every second band after the first two; a
 // negative base draws them black.
 static void draw_bands(const HudElement *e, int value, int base)
 {
@@ -549,7 +549,7 @@ static void draw_strip(const HudOverlays *o)
 
 void hud_draw_overlays(void)
 {
-	if (!art_loaded || !composed || !view_wide())
+	if (!art_loaded || !composed || !view_in_gameplay())
 		return;
 #ifdef OPENTYRIAN_DEV_HARNESS
 	if (dev_harness_hide_hud())
@@ -622,27 +622,30 @@ void hud_modal_message(const char *text)
 	target->origin = origin;
 }
 
-static unsigned int mute_depth;
-static Uint32 mute_stack;
-
-void hud_classic_overlay_begin(bool banner)
-{
-	bool hide = !banner && view_wide() && art_loaded;
 #ifdef OPENTYRIAN_DEV_HARNESS
-	hide |= dev_harness_hide_hud();
+static unsigned int banner_depth;
+static Uint32 banner_stack;
 #endif
-	assert(mute_depth < 32);
-	mute_stack = mute_stack << 1 | hide;
-	++mute_depth;
+
+void hud_banner_begin(void)
+{
+#ifdef OPENTYRIAN_DEV_HARNESS
+	const bool hide = dev_harness_hide_hud();
+	assert(banner_depth < 32);
+	banner_stack = banner_stack << 1 | hide;
+	++banner_depth;
 	if (hide)
 		++render_world_muted;
+#endif
 }
 
-void hud_classic_overlay_end(void)
+void hud_banner_end(void)
 {
-	assert(mute_depth > 0);
-	if (mute_stack & 1)
+#ifdef OPENTYRIAN_DEV_HARNESS
+	assert(banner_depth > 0);
+	if (banner_stack & 1)
 		--render_world_muted;
-	mute_stack >>= 1;
-	--mute_depth;
+	banner_stack >>= 1;
+	--banner_depth;
+#endif
 }

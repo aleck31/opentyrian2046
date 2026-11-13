@@ -79,8 +79,8 @@ static bool force_history, hide_hud, view_trace;
 // 1: the classic playfield of every frame; 2: whole classic screens outside gameplay, the playfield in it.
 static int golden_crop;
 static int dump_width, dump_height;
-static Uint64 *dump_frames, *view_switches, *screenshot_frames;
-static size_t dump_frame_count, view_switch_count, screenshot_frame_count;
+static Uint64 *dump_frames, *screenshot_frames;
+static size_t dump_frame_count, screenshot_frame_count;
 static const char *screenshot_dir;
 static bool screenshot_due;
 
@@ -267,8 +267,6 @@ void dev_harness_init(void)
 		force_history = atoi(v) != 0;
 	if ((v = getenv("OPENTYRIAN_DUMP_FRAMES")) != NULL)
 		dump_frames = parse_ordinals(v, &dump_frame_count);
-	if ((v = getenv("OPENTYRIAN_VIEW_SWITCH")) != NULL)
-		view_switches = parse_ordinals(v, &view_switch_count);
 	screenshot_dir = getenv("OPENTYRIAN_SCREENSHOT");
 	if (screenshot_dir && (v = getenv("OPENTYRIAN_SCREENSHOT_FRAMES")) != NULL)
 		screenshot_frames = parse_ordinals(v, &screenshot_frame_count);
@@ -380,11 +378,6 @@ bool dev_harness_screenshot(char *path, size_t size)
 	screenshot_due = false;
 	snprintf(path, size, "%s/%06llu.bmp", screenshot_dir, (unsigned long long)(frame_number - 1));
 	return true;
-}
-
-bool dev_harness_view_switch_due(void)
-{
-	return listed(view_switches, view_switch_count, tick_number);
 }
 
 void dev_harness_replay_stall(void)

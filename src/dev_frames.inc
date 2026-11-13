@@ -2,7 +2,7 @@
 // contract assigns, that a fade to black keeps the outgoing frame until an upload toward a palette, that the canvas shows
 // the screen byte for byte at (32, 8) with the frame's pieces or index 0 around it, and that pointer clicks and motion at
 // the window position of classic points arrive as those classic coordinates. OPENTYRIAN_FRAME_ART=0 expects no
-// menu2046.hd2 (index-0 margins); the classic view presents the screen unframed.
+// menu2046.hd2 (index-0 margins).
 
 static void frames_fail(const char *what, int a, int b)
 {
@@ -86,7 +86,6 @@ static void fixture_frames(void)
 {
 	const char *expect = getenv("OPENTYRIAN_FRAME_ART");
 	const bool art = !expect || atoi(expect);
-	view_setting = VIEW_WIDE;
 	if (!hud_art_ready())
 		frames_fail("the wide view needs hud2046.hd2", 0, 0);
 	if (menu_frames_art() != art)
@@ -112,12 +111,7 @@ static void fixture_frames(void)
 		framed += art && expected;
 		frames_pointer(FRAMED_SCREEN_X, FRAMED_SCREEN_Y);
 	}
-	view_setting = VIEW_CLASSIC;
-	JE_showVGA();
-	if (view_presented(VGAScreen) != VGAScreen || render_context.ui_width != CLASSIC_UI_WIDTH)
-		frames_fail("the classic view frames a screen", render_context.ui_width, 0);
-	frames_pointer(0, 0);
-	printf("frames fixture: %u pictures, %u framed (%s), screens byte-equal at (32, 8), pointer mapping in both views passes\n",
+	printf("frames fixture: %u pictures, %u framed (%s), screens byte-equal at (32, 8), pointer mapping passes\n",
 	       PCX_NUM, framed, art ? "menu2046.hd2" : "no menu2046.hd2, index-0 margins");
 	exit(EXIT_SUCCESS);
 }

@@ -188,23 +188,6 @@ void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 	}
 }
 
-void JE_drawPortConfigButtons(void) // rear weapon pattern indicator
-{
-	if (twoPlayerMode)
-		return;
-
-	if (player[0].weapon_mode == 1)
-	{
-		blit_sprite(VGAScreenSeg, 285, 44, OPTION_SHAPES, 18);  // lit
-		blit_sprite(VGAScreenSeg, 302, 44, OPTION_SHAPES, 19);  // unlit
-	}
-	else // == 2
-	{
-		blit_sprite(VGAScreenSeg, 285, 44, OPTION_SHAPES, 19);  // unlit
-		blit_sprite(VGAScreenSeg, 302, 44, OPTION_SHAPES, 18);  // lit
-	}
-}
-
 static bool helpSystemPage(Uint8 *topic, bool *restart);
 
 void JE_helpSystem(JE_byte startTopic)
@@ -2069,13 +2052,7 @@ void JE_inGameHelp(void)
 	}
 
 	// "press a key"
-	if (view_wide())
-		hud_modal_message(miscText[5-1]);
-	else
-	{
-		blit_sprite(VGAScreenSeg, 16, 189, OPTION_SHAPES, 36);  // in-game text area
-		JE_outText(VGAScreenSeg, 120 - JE_textWidth(miscText[5-1], TINY_FONT) / 2 + 20, 190, miscText[5-1], 0, 4);
-	}
+	hud_modal_message(miscText[5-1]);
 
 	do
 	{
@@ -3185,81 +3162,6 @@ void JE_operation(JE_byte slot)
 	wait_noinput(false, true, false);
 }
 
-void JE_inGameDisplays(void)
-{
-	char stemp[21];
-	char tempstr[256];
-
-	for (uint i = 0; i < ((twoPlayerMode && !galagaMode) ? 2 : 1); ++i)
-	{
-		snprintf(tempstr, sizeof(tempstr), "%lu", player[i].cash);
-
-		if (smoothies[6-1])
-			JE_textShade(VGAScreen, 30 + 200 * i, 175, tempstr, 8, 8, FULL_SHADE);
-		else
-			JE_textShade(VGAScreen, 30 + 200 * i, 175, tempstr, 2, 4, FULL_SHADE);
-	}
-
-	/*Special Weapon?*/
-	if (player[0].items.special > 0)
-		blit_sprite2x2(VGAScreen, 25, 1, spriteSheet10, special[player[0].items.special].itemgraphic);
-
-	/*Lives Left*/
-	if (onePlayerAction || twoPlayerMode)
-	{
-		for (int temp = 0; temp < (onePlayerAction ? 1 : 2); temp++)
-		{
-			const uint extra_lives = *player[temp].lives - 1;
-
-			int y = (temp == 0 && player[0].items.special > 0) ? 35 : 15;
-			tempW = (temp == 0) ? 30: 270;
-
-			if (extra_lives >= 5)
-			{
-				blit_sprite2(VGAScreen, tempW, y, spriteSheet9, 285);
-				tempW = (temp == 0) ? 45 : 250;
-				snprintf(tempstr, sizeof(tempstr), "%d", extra_lives);
-				JE_textShade(VGAScreen, tempW, y + 3, tempstr, 15, 1, FULL_SHADE);
-			}
-			else if (extra_lives >= 1)
-			{
-				for (uint i = 0; i < extra_lives; ++i)
-				{
-					blit_sprite2(VGAScreen, tempW, y, spriteSheet9, 285);
-
-					tempW += (temp == 0) ? 12 : -12;
-				}
-			}
-
-			strlcpy(stemp, (temp == 0) ? miscText[49-1] : miscText[50-1], sizeof(stemp));
-			if (isNetworkGame)
-			{
-				strlcpy(stemp, JE_getName(temp+1), sizeof(stemp));
-			}
-
-			tempW = (temp == 0) ? 28 : (285 - JE_textWidth(stemp, TINY_FONT));
-			JE_textShade(VGAScreen, tempW, y - 7, stemp, 2, 6, FULL_SHADE);
-		}
-	}
-
-	/*Super Bombs!!*/
-	for (uint i = 0; i < COUNTOF(player); ++i)
-	{
-		int x = (i == 0) ? 30 : 270;
-
-		for (uint j = player[i].superbombs; j > 0; --j)
-		{
-			blit_sprite2(VGAScreen, x, 160, spriteSheet9, 304);
-			x += (i == 0) ? 12 : -12;
-		}
-	}
-
-	if (youAreCheating)
-	{
-		JE_outText(VGAScreen, 90, 170, "Cheaters always prosper.", 3, 4);
-	}
-}
-
 void JE_mainKeyboardInput(void)
 {
 #ifdef OPENTYRIAN_DEV_HARNESS
@@ -3301,13 +3203,8 @@ void JE_mainKeyboardInput(void)
 					else
 						editShip1 = true;
 
-					SDL_Surface *temp_surface = VGAScreen;
-					VGAScreen = VGAScreenSeg;
-					JE_wipeShieldArmorBars();
-					JE_drawArmor();
-					JE_drawShield();
-					VGAScreen = temp_surface;
-					JE_drawOptions();
+					clamp_armor();
+					JE_initOptions();
 
 					keysactive[x] = false;
 				}
@@ -3344,13 +3241,8 @@ void JE_mainKeyboardInput(void)
 					else
 						editShip2 = true;
 
-					SDL_Surface *temp_surface = VGAScreen;
-					VGAScreen = VGAScreenSeg;
-					JE_wipeShieldArmorBars();
-					JE_drawArmor();
-					JE_drawShield();
-					VGAScreen = temp_surface;
-					JE_drawOptions();
+					clamp_armor();
+					JE_initOptions();
 
 					keysactive[x] = false;
 				}
@@ -3744,9 +3636,7 @@ redo:
 					else
 						this_player->shield = this_player->shield_max / 2;
 
-					VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
-					JE_drawArmor();
-					JE_drawShield();
+					clamp_armor();
 					VGAScreen = game_screen; /* side-effect of game_screen */
 					goto redo;
 				}
@@ -3779,9 +3669,7 @@ redo:
 				levelEnd = 40;
 			}
 
-			JE_wipeShieldArmorBars();
-			VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
-			JE_drawArmor();
+			clamp_armor();
 			VGAScreen = game_screen; /* side-effect of game_screen */
 
 			// as if instant death weren't enough, player also gets infinite lives in order to enjoy an infinite number of deaths -_-
@@ -4202,12 +4090,6 @@ redo:
 		}
 	}
 
-	if (play_demo)
-	{
-		hud_classic_overlay_begin(false);
-		JE_dString(VGAScreen, 115, 10, miscText[7], SMALL_FONT_SHAPES); // insert coin
-		hud_classic_overlay_end();
-	}
 
 	if (this_player->is_alive && !endLevel)
 	{
@@ -4511,7 +4393,6 @@ redo:
 						else if (++this_player->weapon_mode > JE_portConfigs())
 							this_player->weapon_mode = 1;
 
-						JE_drawPortConfigButtons();
 						portConfigDone = false;
 					}
 				}
@@ -4775,10 +4656,6 @@ redo:
 
 										if (this_player->sidekick[i].ammo < ammo_max)
 											++this_player->sidekick[i].ammo;
-
-										// draw sidekick refill ammo gauge
-										const int y = hud_sidekick_y[twoPlayerMode ? 1 : 0][i] + 13;
-										draw_segmented_gauge(VGAScreenSeg, 284, y, 112, 2, 2, MAX(1, ammo_max / 10), this_player->sidekick[i].ammo);
 									}
 
 									if (button[1 + i] && this_player->sidekick[i].ammo > 0)
@@ -4793,11 +4670,6 @@ redo:
 										}
 										this_player->sidekick[i].charge_ticks = 20;
 										this_player->sidekick[i].animation_enabled = true;
-
-										// draw sidekick discharge ammo gauge
-										const int y = hud_sidekick_y[twoPlayerMode ? 1 : 0][i] + 13;
-										fill_rectangle_xy(VGAScreenSeg, 284, y, 312, y + 2, 0);
-										draw_segmented_gauge(VGAScreenSeg, 284, y, 112, 2, 2, MAX(1, ammo_max / 10), this_player->sidekick[i].ammo);
 									}
 								}
 								else  // has infinite ammo
@@ -5043,7 +4915,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 
 							shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
 							shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
-							JE_drawOptions();
+							JE_initOptions();
 							soundQueue[7] = S_POWERUP;
 						}
 						else if (onePlayerAction)
@@ -5057,7 +4929,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
 							shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
 
-							JE_drawOptions();
+							JE_initOptions();
 							soundQueue[7] = S_POWERUP;
 						}
 						if (enemyAvail[z] == 1)
@@ -5149,8 +5021,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							this_player->armor = 28;
 					}
 					enemyAvail[z] = 1;
-					VGAScreen = VGAScreenSeg; /* side-effect of game_screen */
-					JE_drawArmor();
+					clamp_armor();
 					VGAScreen = game_screen; /* side-effect of game_screen */
 					soundQueue[7] = S_POWERUP;
 				}
