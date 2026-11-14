@@ -1,6 +1,6 @@
 #include "map_edges.h"
 
-#include "hd_assets.h"
+#include "pack.h"
 #include "varz.h"
 
 #include <stdlib.h>
@@ -20,7 +20,7 @@ typedef struct
 	Uint16 row, cell;
 } EdgeOverride;
 
-static Uint8 *file_data;
+static const Uint8 *file_data;
 static size_t file_size;
 static bool file_read;
 static Uint16 *level_cells;
@@ -38,26 +38,21 @@ static Uint32 u32(const Uint8 *p) { return p[0] | (Uint32)p[1] << 8 | (Uint32)p[
 static void read_file(void)
 {
 	file_read = true;
-	FILE *file = hd_companion_open("mapedges.bin");
-	if (!file)
+	const PackEntry *entry = pack_find("edges", PACK_RAW);
+	if (!entry)
 	{
-		SDL_Log("Map edges: mapedges.bin not found; the wide camera shows only authored map cells");
+		SDL_Log("Map edges: the pack has none; the wide camera shows only authored map cells");
 		return;
 	}
-	long length = -1;
-	if (!fseek(file, 0, SEEK_END))
-		length = ftell(file);
-	if (length >= 12 && length <= 16 * 1024 * 1024 && !fseek(file, 0, SEEK_SET) && (file_data = malloc(length)) &&
-	    fread(file_data, 1, length, file) == (size_t)length && !memcmp(file_data, "OTEDGES2", 8) &&
-	    (size_t)length >= 12 + 12 * (size_t)u32(file_data + 8))
-		file_size = length;
-	else
+	size_t length;
+	const Uint8 *data = pack_bytes(entry, &length);
+	if (length >= 12 && !memcmp(data, "OTEDGES2", 8) && (length - 12) / 12 >= u32(data + 8))
 	{
-		free(file_data);
-		file_data = NULL;
-		SDL_Log("Map edges: mapedges.bin is invalid; the wide camera shows only authored map cells");
+		file_data = data;
+		file_size = length;
 	}
-	fclose(file);
+	else
+		SDL_Log("Map edges: the pack's edges are invalid; the wide camera shows only authored map cells");
 }
 
 void map_edges_begin_level(void)

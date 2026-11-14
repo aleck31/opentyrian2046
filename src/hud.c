@@ -5,7 +5,7 @@
 #include "display_list.h"
 #include "episodes.h"
 #include "fonthand.h"
-#include "hd_assets.h"
+#include "pack.h"
 #include "helptext.h"
 #include "mainint.h"
 #include "network.h"
@@ -88,16 +88,16 @@ bool hud_art_ready(void)
 	if (!art_tried)
 	{
 		art_tried = true;
-		HDUiPiece expected[HUD_PIECE_COUNT];
+		PackPiece expected[HUD_PIECE_COUNT];
 		for (unsigned int i = 0; i < HUD_PIECE_COUNT; ++i)
-			expected[i] = (HDUiPiece){ hud_pieces[i].block, hud_pieces[i].slot, hud_pieces[i].width, hud_pieces[i].height };
+			expected[i] = (PackPiece){ hud_pieces[i].block, hud_pieces[i].slot, hud_pieces[i].width, hud_pieces[i].height };
 		digit_piece = piece_named("digit_0");
 		cap_left_piece = piece_named("strip_cap_left");
 		cap_right_piece = piece_named("strip_cap_right");
 		for (int d = 1; d < 10; ++d)
 			assert(piece_named((char[]){ 'd', 'i', 'g', 'i', 't', '_', (char)('0' + d), 0 }) == digit_piece + d);
 		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 &&
-		             hd_ui_load("hud2046.hd2", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
+		             pack_ui("ui/hud2046", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
 	}
 	return art_loaded;
 }

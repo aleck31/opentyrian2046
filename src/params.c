@@ -21,7 +21,6 @@
 #include "arg_parse.h"
 #include "file.h"
 #include "pack.h"
-#include "hd_assets.h"
 #include "i18n.h"
 #include "joystick.h"
 #include "loudness.h"
@@ -108,8 +107,7 @@ void JE_paramCheck(int argc, char *argv[])
 			       "  -x, --no-xmas                Disable Christmas mode\n\n"
 			       "  -t, --data=DIR               Set the directory holding tyrian2046.pak\n"
 			       "      --pack=FILE              Read the game data from FILE\n"
-			       "      --i18n=DIR               Set the local story catalog/font directory\n"
-                   "  --hd=DIR                    Overlay HD companions from DIR\n\n"
+			       "\n"
 			       "  -n, --net=HOST               Start a networked game\n"
 			       "  --net-player-name=NAME       Sets local player name in a networked game\n"
 			       "  --net-player-number=NUMBER   Sets local player number in a networked game\n"
@@ -147,13 +145,11 @@ void JE_paramCheck(int argc, char *argv[])
 			xmas = true;
 			break;
 			
-		// set custom Tyrian data directory
-		case 260:
-			i18n_directory = option.arg;
-			break;
+		// The HD art, translations and font are in the pack.
 		case 259:
-			hd_overlay_dir = option.arg;
-			break;
+		case 260:
+			_fprintf(stderr, "%s: error: --%s is gone: the pack holds that content; use --pack=FILE\n", argv[0], option.value == 259 ? "hd" : "i18n");
+			exit(EXIT_FAILURE);
 		case 261:
 			pack_path = option.arg;
 			break;

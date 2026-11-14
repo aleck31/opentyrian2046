@@ -1,6 +1,6 @@
 #include "menu_frames.h"
 
-#include "hd_assets.h"
+#include "pack.h"
 #include "hud.h"
 #include "pcxmast.h"
 #include "render.h"
@@ -32,12 +32,12 @@ static bool art_ready(void)
 	if (!art_tried)
 	{
 		art_tried = true;
-		HDUiPiece expected[MENU_FRAME_VARIANTS * 4];
+		PackPiece expected[MENU_FRAME_VARIANTS * 4];
 		for (unsigned int v = 0; v < MENU_FRAME_VARIANTS; ++v)
 			for (unsigned int s = 0; s < 4; ++s)
-				expected[v * 4 + s] = (HDUiPiece){ v, s, SIDES[s].w, SIDES[s].h };
-		// A missing or rejected file leaves index-0 margins; hd_ui_load logs why, once.
-		art_loaded = hd_ui_load("menu2046.hd2", MENU_FRAME_IDENTITY, expected, MENU_FRAME_VARIANTS * 4, &pieces[0][0]);
+				expected[v * 4 + s] = (PackPiece){ v, s, SIDES[s].w, SIDES[s].h };
+		// Missing or rejected art leaves index-0 margins; pack_ui logs why, once.
+		art_loaded = pack_ui("ui/menu2046", MENU_FRAME_IDENTITY, expected, MENU_FRAME_VARIANTS * 4, &pieces[0][0]);
 	}
 	return art_loaded;
 }

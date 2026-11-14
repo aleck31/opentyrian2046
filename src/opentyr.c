@@ -1215,7 +1215,7 @@ int main(int argc, char *argv[])
 	// The wide view is the only view, and it needs its HUD art.
 	if (!hud_art_ready())
 	{
-		static const char message[] = "The HUD art (hud2046.hd2) is missing or invalid. Reinstall OpenTyrian 2046; desktop builds need --hd=DIR with a sealed pack that contains it.";
+		static const char message[] = "The HUD art in the game data (tyrian2046.pak) is missing or invalid. Reinstall OpenTyrian 2046; desktop builds need --pack=FILE.";
 		_fprintf(stderr, "error: %s\n", message);
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenTyrian 2046", message, main_window);
 		exit(EXIT_FAILURE);

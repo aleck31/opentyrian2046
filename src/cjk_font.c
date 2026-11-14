@@ -1,5 +1,6 @@
 #include "cjk_font.h"
 #include "i18n.h"
+#include "pack.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,7 +105,7 @@ static bool read_face(FILE *file, bool seen[FACE_COUNT])
 static void load_font(void)
 {
 	loaded = true;
-	FILE *file = i18n_open_asset("story-font.bin");
+	FILE *file = pack_fopen("i18n/story-font.bin");
 	if (file == NULL)
 		return;
 	Uint8 header[12];

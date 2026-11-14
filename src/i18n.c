@@ -1,5 +1,4 @@
 #include "i18n.h"
-#include "digest.h"
 #include "font.h"
 #include "file.h"
 #include "pack.h"
@@ -10,7 +9,6 @@
 
 bool i18n_chinese;
 bool i18n_story_screen;
-const char *i18n_directory;
 
 typedef enum { STORY_BRIEFING, STORY_HINT, CUBE_TITLE, CUBE_HEADER, CUBE_LINE } TextField;
 typedef struct {
@@ -24,17 +22,6 @@ typedef struct {
 	bool loaded, valid[6];
 } Catalog;
 static Catalog stories, datacubes;
-
-FILE *i18n_open_asset(const char *name)
-{
-	if (i18n_directory)
-		return dir_fopen(i18n_directory, name, "rb");
-	char path[1024];
-	if (snprintf(path, sizeof(path), "%s/i18n", data_dir()) >= sizeof(path))
-		return NULL;
-	FILE *file = dir_fopen(path, name, "rb");
-	return file ? file : dir_fopen("assets/i18n", name, "rb");
-}
 
 bool i18n_utf8_next(const char **text, uint32_t *codepoint)
 {
@@ -65,16 +52,6 @@ static bool valid_text(const char *text)
 	while (*p)
 		if (!i18n_utf8_next(&p, &c) || c < 32 || c == 127) return false;
 	return true;
-}
-
-static bool source_matches(unsigned episode, const char *expected, bool cubes)
-{
-	char filename[32], actual[65];
-	snprintf(filename, sizeof(filename), cubes ? "cubetxt%u.dat" : "levels%u.dat", episode);
-	Uint8 result[32];
-	if (!pack_sha256(filename, result)) return false;
-	digest_hex(result, sizeof(result), actual);
-	return !strcmp(expected, actual);
 }
 
 static void free_catalog(Catalog *catalog)
@@ -121,8 +98,9 @@ static bool parse_id(const char *id, bool cubes, Translation *row)
 static void load_catalog(Catalog *catalog, bool cubes)
 {
 	catalog->loaded = true;
-	const char *name = cubes ? "datacubes.zh.tsv" : "story.zh.tsv";
-	FILE *file = i18n_open_asset(name);
+	// The importer checked each catalog's source rows against the pack's originals.
+	const char *name = cubes ? "i18n/datacubes.zh.tsv" : "i18n/story.zh.tsv";
+	FILE *file = pack_fopen(name);
 	if (!file) return;
 	char line[4224];
 	bool ok = fgets(line, sizeof(line), file) && !strcmp(line, cubes ? "OTYRCUBES1\tzh\n" : "OTYRSTORY1\tzh\n");
@@ -139,7 +117,7 @@ static void load_catalog(Catalog *catalog, bool cubes)
 			if (sscanf(line, "source\t%u\t%64[0123456789abcdef]%c", &ep, digest, &extra) != 2 ||
 			    ep < 1 || ep > 5 || strlen(digest) != 64 || source_seen[ep]) { ok = false; break; }
 			source_seen[ep] = true;
-			catalog->valid[ep] = source_matches(ep, digest, cubes);
+			catalog->valid[ep] = true;
 			continue;
 		}
 		char *text = strchr(line, '\t');

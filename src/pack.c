@@ -413,6 +413,35 @@ void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *
 	image->authored = record->flags & PACK_AUTHORED;
 }
 
+bool pack_ui(const char *name, const Uint8 identity[32], const PackPiece *pieces, unsigned int count, RenderImage *images)
+{
+	PackBank bank;
+	PackImage record;
+	const char *reason = "missing";
+	if (!pack_bank(name, &bank))
+		goto invalid;
+	reason = "identity";
+	if (memcmp(bank.identity, identity, 32))
+		goto invalid;
+	reason = "piece set";
+	if (bank.records != count)
+		goto invalid;
+	for (unsigned int i = 0; i < count; ++i)
+		if (!pack_image(&bank, pieces[i].block, pieces[i].slot, &record) || record.width != pieces[i].width ||
+		    record.height != pieces[i].height || record.flags != (PACK_AUTHORED | PACK_HD))
+			goto invalid;
+	for (unsigned int i = 0; i < count; ++i)
+	{
+		pack_image(&bank, pieces[i].block, pieces[i].slot, &record);
+		pack_image_bind(&images[i], &bank, &record);
+	}
+	SDL_Log("UI art %s: %u pieces", name, count);
+	return true;
+invalid:
+	SDL_Log("UI art %s rejected: %s", name, reason);
+	return false;
+}
+
 #ifdef OPENTYRIAN_DEV_HARNESS
 bool pack_entry(unsigned int index, const char **name, unsigned int *kind)
 {

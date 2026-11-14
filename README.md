@@ -20,21 +20,13 @@ No other platform is supported. The upstream OpenTyrian2000 ports (DOS, ESP32, P
 
 The game needs the Tyrian 2000 data files. They are freeware and are not included. Download [tyrian2000.zip](https://www.camanis.net/tyrian/tyrian2000.zip) and put its files in `data/` at the repository root. Don't modify these files: HD art matches each original file by checksum.
 
-The game reads that data from one resource pack, `tyrian2046.pak`, built from `data/` with the project's development tools, which check every file against its pinned checksum. Like the HD files, the pack is generated on your machine and never committed or distributed. The game finds it with `--pack=FILE`, or as `tyrian2046.pak` in the `--data=DIR` directory.
+The game reads that data from one resource pack, `tyrian2046.pak`, built from `data/` with the project's development tools, which check every file against its pinned checksum. Like the HD art, the pack is generated on your machine and never committed or distributed. The game finds it with `--pack=FILE`, or as `tyrian2046.pak` in the `--data=DIR` directory.
 
 ## HD art
 
-The pack holds every sprite, tile and picture with its HD art at 2×, mapped into the original palettes, built from the companion files the development tools generate: the 2046™ title logo, the redrawn USP Talon, Stalker, Silver Ship and Dragonwing, and redrawn coins, gems, crystals, fruit and treasures. Images without HD art draw their original pixels at 2×. Three files still sit beside the data:
+The pack holds every sprite, tile and picture with its HD art at 2×, mapped into the original palettes: the 2046™ title logo, the redrawn USP Talon, Stalker, Silver Ship and Dragonwing, and redrawn coins, gems, crystals, fruit and treasures. Images without HD art draw their original pixels at 2×. It also holds the widescreen HUD, the frames around menus and pictures in the wide view, the extra tile columns where the wide view reaches past a level's map, the Chinese translation when you build one, and the Chinese font.
 
-| File | Contents | Without it |
-|---|---|---|
-| `hud2046.hd2` | the widescreen HUD | the game stops with an error at startup |
-| `menu2046.hd2` | frames around menus and pictures in the wide view | empty margins |
-| `mapedges.bin` | extra tile columns where the wide view reaches past a level's map | nothing past the map |
-
-Tyrian 2000's data is freeware with no specific licence. So the HD files are generated on your machine from your own copy of the data, with the project's development tools, which aren't part of this repository. They are never committed or distributed.
-
-The game looks for these files in the `--hd=DIR` directory first, then in `data/hd/`, then in `data/`. Each directory needs a `thd2.index` integrity file with each `.hd2` file's size and CRC-32; `android-project/thd2_index.py` writes one. If an `.hd2` file is missing from the index or fails its check, the game ignores it.
+Tyrian 2000's data is freeware with no specific licence. So the HD art is generated on your machine from your own copy of the data, with the project's development tools, which aren't part of this repository. It is never committed or distributed.
 
 ## Building
 
@@ -56,7 +48,7 @@ These settings are in Setup → Graphics, and Language is in Setup:
 | Setting | Values | Default | Effect |
 |---|---|---|---|
 | Haze | On, Off | On | The playfield outside the classic area is drawn two brightness steps darker, so the original field of play stands out. The HUD columns, messages and menu frames stay bright. |
-| Language | English, 中文 | English | Story briefings and datacubes. 中文 needs the local translation files in `data/i18n/`; any line without a translation shows in English. The change applies the next time a story screen opens. |
+| Language | English, 中文 | English | Story briefings and datacubes. 中文 needs a pack built with the local translation; any line without a translation shows in English. The change applies the next time a story screen opens. |
 
 
 Choosing 1 Player Full Game, 1 Player Arcade or 2 Player Arcade with saved progress asks whether to resume it, with Resume selected, or start a new game. Saves are kept in `saves.cfg` on three Load Game pages, each with ten named rows and a latest row: the full game, two players, and arcade, which also holds Super Arcade and Super Tyrian games. A game saves to its own mode's page; the level-start backup, the savepoints and every named save update that page's latest row, which Resume and the retry after losing load. A `tyrian.sav` from OpenTyrian2000 or v1.0 is imported once and left as it is.
@@ -74,7 +66,7 @@ Static pickups glow with a soft pulsing light, and the colour tells you the kind
 
 ## Chinese
 
-Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is a local catalog in `data/i18n/`, built from your own data with the development tools and not part of this repository. Story pages use Fusion Pixel 10px at double size in beige, datacube text Fusion Pixel 12px, and menu text such as the datacube senders Fusion Pixel 10px in the menu font's lighting, beside a hand-drawn 中文. The fonts are OFL 1.1.
+Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is a local catalog, built from your own data with the development tools into the pack and not part of this repository. Story pages use Fusion Pixel 10px at double size in beige, datacube text Fusion Pixel 12px, and menu text such as the datacube senders Fusion Pixel 10px in the menu font's lighting, beside a hand-drawn 中文. The fonts are OFL 1.1.
 
 ## Credits and licences
 

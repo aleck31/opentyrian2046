@@ -17,6 +17,8 @@ typedef struct { const PackEntry *entry; const Uint8 *data, *identity; unsigned 
 /* One record. Classic planes are w*h indices then w*h coverage (0/1); HD planes are 4*w*h indices then 4*w*h coverage
  * (0/255); offsets are relative to the bank's start. Frame tables give a span (cells per side) and a drawing offset. */
 typedef struct { Uint16 group, slot, width, height; Uint8 flags, span; Sint8 dx, dy; Uint32 classic, hd; } PackImage;
+// A UI art piece: its group, slot and logical size.
+typedef struct { Uint16 block, slot, width, height; } PackPiece;
 
 extern const char *pack_path;
 
@@ -47,6 +49,9 @@ bool pack_contains(const void *pointer);
 // Classic planes expanded to 2x on the heap, HD planes borrowed from the mapping; without classic planes the HD planes
 // serve as both.
 void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *record);
+// UI art bank `name` into `images`: its identity must equal `identity` and it must hold exactly these pieces, all
+// authored with HD planes only; false, logged, otherwise.
+bool pack_ui(const char *name, const Uint8 identity[32], const PackPiece *pieces, unsigned int count, RenderImage *images);
 // With OPENTYRIAN_PROFILE, logs how long reading and binding `images` records of `name` took since `start` (SDL_GetTicksNS).
 void pack_bind_report(const char *name, unsigned int images, Uint64 start);
 #ifdef OPENTYRIAN_DEV_HARNESS
