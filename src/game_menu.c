@@ -381,10 +381,10 @@ void JE_itemScreen(void)
 				/* Write save game slot */
 				if (x == max)
 					strlcpy(tempStr, miscText[6-1], sizeof(tempStr));
-				else if (saveFiles[x-2].level == 0)
+				else if (save_slot(x - 1)->level == 0)
 					strlcpy(tempStr, miscText[3-1], sizeof(tempStr));
 				else
-					strlcpy(tempStr, saveFiles[x-2].name, sizeof(tempStr));
+					strlcpy(tempStr, save_slot(x - 1)->name, sizeof(tempStr));
 
 				int tempY = 38 + (x - min)*11;
 
@@ -395,7 +395,7 @@ void JE_itemScreen(void)
 					/* Highlight if current selection */
 					temp2 = (x - min + 2 == curSel[curMenu]) ? 252 : 250;
 
-					if (saveFiles[x-2].level == 0)
+					if (save_slot(x - 1)->level == 0)
 					{
 						strlcpy(tempStr, "-----", sizeof(tempStr)); /* Empty save slot */
 					}
@@ -403,9 +403,9 @@ void JE_itemScreen(void)
 					{
 						char buf[20];
 
-						strlcpy(tempStr, saveFiles[x-2].levelName, sizeof(tempStr));
+						strlcpy(tempStr, save_slot(x - 1)->level_name, sizeof(tempStr));
 
-						snprintf(buf, sizeof buf, "%s%d", miscTextB[1-1], saveFiles[x-2].episode);
+						snprintf(buf, sizeof buf, "%s%d", miscTextB[1-1], save_slot(x - 1)->episode);
 						JE_textShade(VGAScreen, 297, tempY, buf, temp2 / 16, temp2 % 16 - 8, DARKEN);
 					}
 
@@ -2459,7 +2459,7 @@ JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
 			JE_textShade(VGAScreen, 74, 90, miscText[1], 12, 1, FULL_SHADE); // Save name:
 			JE_textShade(VGAScreen, 135, 90, savename, 12, 1, FULL_SHADE);
 			JE_textShade(VGAScreen, 74, 100, miscText[69], 12, 1, FULL_SHADE); // Original save:
-			JE_textShade(VGAScreen, 140, 100, saveFiles[slot-1].name, 12, 1, FULL_SHADE);
+			JE_textShade(VGAScreen, 140, 100, save_slot(slot)->name, 12, 1, FULL_SHADE);
 
 			col += colC;
 			if (col > 8 || col < 2)

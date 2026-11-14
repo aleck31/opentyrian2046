@@ -22,6 +22,7 @@
 #include "opentyr.h"
 #include "config_file.h"
 #include "keyboard.h"
+#include "save.h"
 
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
@@ -48,15 +49,6 @@
 #ifndef SAVE_FILES_NUM
 #define SAVE_FILES_NUM (11 * 2)
 #endif /*  SAVE_FILES_NUM */
-
-/* These are necessary because the size of the structure has changed from the original, but we
-   need to know the original sizes in order to find things in TYRIAN.SAV */
-#define SAVE_FILES_SIZE 2398
-#define SIZEOF_SAVEGAMETEMP SAVE_FILES_SIZE + 4 + 100
-#define SAVE_FILE_SIZE (SIZEOF_SAVEGAMETEMP - 4)
-
-/*#define SAVE_FILES_SIZE (2502 - 4)
-#define SAVE_FILE_SIZE (SAVE_FILES_SIZE)*/
 
 enum
 {
@@ -93,60 +85,11 @@ typedef SDL_Scancode KeySettings[8];
 
 typedef JE_byte MouseSettings[3];
 
-typedef JE_byte JE_PItemsType[12]; /* [1..12] */
-
-typedef JE_byte JE_EditorItemAvailType[100]; /* [1..100] */
-
-typedef struct
-{
-	JE_word       encode;
-	JE_word       level;
-	JE_PItemsType items;
-	JE_longint    score;
-	JE_longint    score2;
-	char          levelName[11]; /* string [9]; */ /* SYN: Added one more byte to match lastLevelName below */
-	JE_char       name[15]; /* [1..14] */ /* SYN: Added extra byte for null */
-	JE_byte       cubes;
-	JE_byte       power[2]; /* [1..2] */
-	JE_byte       episode;
-	JE_PItemsType lastItems;
-	JE_byte       difficulty;
-	JE_byte       secretHint;
-	JE_byte       input1;
-	JE_byte       input2;
-	JE_boolean    gameHasRepeated; /*See if you went from one episode to another*/
-	JE_byte       initialDifficulty;
-
-	/* High Scores - Each episode has both sets of 1&2 player selections - with 3 in each */
-	JE_longint    highScore1;
-	JE_longint    highScore2;  // unused
-	char          highScoreName[30]; /* string [29] */
-	JE_byte       highScoreDiff;
-} JE_SaveFileType;
-
-// The original 22 slots (1 player 1-11, 2 players 12-22) and a 1 Player Arcade page 23-33, stored after the original data.
-#define SAVE_SLOTS_NUM (11 * 3)
-typedef JE_SaveFileType JE_SaveFilesType[SAVE_SLOTS_NUM]; /* [1..savefilesnum] */
-typedef JE_byte JE_SaveGameTemp[SAVE_FILES_SIZE + 4 + 100]; /* [1..sizeof(savefilestype) + 4 + 100] */
-
-typedef struct
-{
-	// Tyrian 2000 uses a different high scores struct and appends it to TYRIAN.SAV
-	JE_longint    score;
-	char          playerName[30];
-	JE_byte       difficulty;
-} T2KHighScoreType;
-
-// First 10 are timed battle, next 10 are episodes
-extern T2KHighScoreType t2kHighScores[20][3];
-
-extern const JE_byte cryptKey[10];
 extern const DosKeySettings defaultDosKeySettings;  // fka defaultKeySettings
 extern const KeySettings defaultKeySettings;
 extern const MouseSettings defaultMouseSettings;
 extern char defaultHighScoreNames[39][23];
 extern char defaultTeamNames[10][25];
-extern const JE_EditorItemAvailType initialItemAvail;
 extern JE_boolean smoothies[9];
 extern JE_byte starShowVGASpecialCode;
 extern JE_word lastCubeMax, cubeMax;
@@ -199,9 +142,6 @@ extern JE_byte fastPlay;
 extern JE_boolean pentiumMode;
 extern JE_byte gameSpeed;
 extern JE_byte processorType;
-extern JE_SaveFilesType saveFiles;
-extern JE_SaveGameTemp saveTemp;
-extern JE_word editorLevel;
 
 extern Config opentyrian_config;
 
@@ -212,14 +152,6 @@ void JE_loadConfiguration(void);
 void JE_saveConfiguration(void);
 bool save_opentyrian_config(void);
 
-void JE_saveGame(JE_byte slot, const char *name);
-/* The slot holding the latest save of the game being played: 11 for a one-player game (the full game, and Super
- * Arcade and Galaga as in the original), 22 for two players, 33 for 1 Player Arcade. */
-JE_byte latest_save_slot(void);
-void JE_loadGame(JE_byte slot);
-
-void JE_encryptSaveTemp(void);
-void JE_decryptSaveTemp(void);
 
 #ifdef WITH_SDL1
 SDL_Scancode SDL_GetScancodeFromName(const char *name);

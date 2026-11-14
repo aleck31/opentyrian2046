@@ -33,6 +33,6 @@ bool episodeSelect(void);
 bool difficultySelect(void);
 bool timedBattleSelect(void);
 // Offers to resume a mode's latest save (selected) or start a new game: 1 to resume, 0 for a new game, -1 to go back.
-int resumeSelect(const char *mode, const JE_SaveFileType *save);
+int resumeSelect(const char *mode, const SaveGame *save);
 
 #endif /* MENUS_H */

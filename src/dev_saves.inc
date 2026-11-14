@@ -46,23 +46,25 @@ static void save_test_init(void)
 	front_start(save_retry_key, true);
 }
 
-static void save_print_pitems(const char *label, const JE_PItemsType items)
+static void save_print_saved_items(const char *label, const SaveItems *items)
 {
 	printf(" %s=ship:%u,front:%u,rear:%u,mode:%u,left:%u,right:%u,generator:%u,shield:%u,special:%u,"
-	       "sidekick_level:%u,sidekick_series:%u,initial_episode:%u", label, items[11], items[0], items[1], items[2],
-	       items[3], items[4], items[5], items[9], items[10], items[6], items[7], items[8]);
+	       "sidekick_level:%u,sidekick_series:%u", label, items->ship, items->front, items->rear,
+	       items->super_arcade_mode, items->sidekick[0], items->sidekick[1], items->generator, items->shield,
+	       items->special, items->sidekick_level, items->sidekick_series);
 }
 
 static void save_print_slot(unsigned int slot)
 {
-	const JE_SaveFileType *save = &saveFiles[slot - 1];
+	const SaveGame *save = save_slot(slot);
 	printf("save-test: slot %u level=%u episode=%u name='%.14s' level_name='%s' cash=%d,%d power=%u,%u cubes=%u "
 	       "difficulty=%u initial_difficulty=%u secret_hint=%u input=%u,%u repeated=%u", slot, save->level,
-	       save->episode, save->name, save->levelName, save->score, save->score2, save->power[0], save->power[1],
-	       save->cubes, save->difficulty, save->initialDifficulty, save->secretHint, save->input1, save->input2,
-	       save->gameHasRepeated);
-	save_print_pitems("items", save->items);
-	save_print_pitems("last", save->lastItems);
+	       save->episode, save->name, save->level_name, save->cash[0], save->cash[1], save->power[0], save->power[1],
+	       save->cubes, save->difficulty, save->initial_difficulty, save->secret_hint, save->input[0], save->input[1],
+	       save->game_has_repeated);
+	save_print_saved_items("items", &save->items[0]);
+	printf(",initial_episode:%u", save->initial_episode);
+	save_print_saved_items("last", &save->items[1]);
 	printf("\n");
 }
 
@@ -89,7 +91,7 @@ static void save_print_state(const char *phase)
 	save_print_items("p1_last", &player[0].last_items);
 	save_print_items("p2", &player[1].items);
 	printf("\n");
-	for (unsigned int slot = 11; slot <= SAVE_SLOTS_NUM; slot += 11)
+	for (unsigned int slot = 11; slot <= SAVE_SLOTS; slot += 11)
 		save_print_slot(slot);
 }
 
@@ -104,9 +106,9 @@ static void save_load_report(void)
 	mt_state_digest(&digest);
 	digest_final(&digest, rng);
 	digest_hex(rng, sizeof(rng), text);
-	printf("save-test: load rng=%s editor_level=%u\n", text, editorLevel);
-	for (unsigned int slot = 1; slot <= SAVE_SLOTS_NUM; ++slot)
-		if (saveFiles[slot - 1].level)
+	printf("save-test: load rng=%s\n", text);
+	for (unsigned int slot = 1; slot <= SAVE_SLOTS; ++slot)
+		if (save_slot(slot)->level)
 			save_print_slot(slot);
 	for (unsigned int table = 0; table < COUNTOF(t2kHighScores); ++table)
 	{

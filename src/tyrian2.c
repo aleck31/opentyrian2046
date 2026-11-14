@@ -3782,10 +3782,10 @@ bool newGame(void)
 		if (!timedBattleMode)
 		{
 			const JE_byte slot = twoPlayerMode ? 22 : onePlayerAction ? 33 : 11;
-			if (saveFiles[slot - 1].level > 0)
+			if (save_slot(slot)->level > 0)
 			{
 				// The large font has no digits, so the headers spell the modes out.
-				const int choice = resumeSelect(slot == 11 ? "One Player Full Game" : slot == 22 ? "Two Player Arcade" : "One Player Arcade", &saveFiles[slot - 1]);
+				const int choice = resumeSelect(slot == 11 ? "One Player Full Game" : slot == 22 ? "Two Player Arcade" : "One Player Arcade", save_slot(slot));
 				if (choice < 0)
 					return false;
 				if (choice > 0)

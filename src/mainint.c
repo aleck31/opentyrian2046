@@ -678,7 +678,7 @@ bool JE_loadScreen(void)
 				continue;
 			}
 
-			const JE_SaveFileType *const saveFile = &saveFiles[playersIndex * 11 + i];
+			const SaveGame *const saveFile = save_slot(playersIndex * 11 + i + 1);
 
 			const bool disabled = saveFile->level == 0;
 
@@ -695,7 +695,7 @@ bool JE_loadScreen(void)
 			{
 				JE_textShade(VGAScreen, xMenuItemName, y, saveFile->name, 13, selected ? 6 : 2, FULL_SHADE);
 
-				snprintf(buffer, sizeof(buffer), "%s %s", miscTextB[2], saveFile->levelName);
+				snprintf(buffer, sizeof(buffer), "%s %s", miscTextB[2], saveFile->level_name);
 				JE_textShade(VGAScreen, xMenuItemLastLevel, y, buffer, 5, selected ? 6 : 2, FULL_SHADE);
 
 				snprintf(buffer, sizeof(buffer), "%s %u", miscTextB[1], saveFile->episode);
@@ -896,7 +896,7 @@ bool JE_loadScreen(void)
 			{
 				const size_t saveFileIndex = playersIndex * 11 + selectedIndex;
 
-				if (saveFiles[saveFileIndex].level == 0)  // "EMPTY SLOT"
+				if (save_slot(saveFileIndex + 1)->level == 0)  // "EMPTY SLOT"
 				{
 					JE_playSampleNum(S_CLINK);
 				}
@@ -2767,26 +2767,6 @@ void JE_endLevelAni(void)
 
 	Sint8 i;
 
-	if (!constantPlay)
-	{
-		// grant shipedit privileges
-
-		// special
-		if (player[0].items.special < 21)
-			saveTemp[SAVE_FILES_SIZE + 81 + player[0].items.special] = 1;
-
-		for (uint p = 0; p < COUNTOF(player); ++p)
-		{
-			// front, rear
-			for (uint i = 0; i < COUNTOF(player[p].items.weapon); ++i)
-				saveTemp[SAVE_FILES_SIZE + player[p].items.weapon[i].id] = 1;
-
-			// options
-			for (uint i = 0; i < COUNTOF(player[p].items.sidekick); ++i)
-				saveTemp[SAVE_FILES_SIZE + 51 + player[p].items.sidekick[i]] = 1;
-		}
-	}
-
 	adjust_difficulty();
 
 	player[0].last_items = player[0].items;
@@ -2844,9 +2824,6 @@ void JE_endLevelAni(void)
 	temp = (totalEnemy == 0) ? 0 : roundf(enemyKilled * 100 / totalEnemy);
 	snprintf(tempStr, sizeof(tempStr), "%s %d%%", miscText[63-1], temp);
 	JE_outTextGlow(VGAScreenSeg, 40, 90, tempStr);
-
-	if (!constantPlay)
-		editorLevel += temp / 5;
 
 	if (timedBattleMode)
 	{
@@ -3020,7 +2997,7 @@ void JE_operation(JE_byte slot)
 
 	if (!performSave)
 	{
-		if (saveFiles[slot-1].level > 0)
+		if (save_slot(slot)->level > 0)
 		{
 			gameJustLoaded = true;
 			JE_loadGame(slot);
@@ -3030,7 +3007,7 @@ void JE_operation(JE_byte slot)
 	else if (slot % 11 != 0)
 	{
 		strlcpy(stemp, "              ", sizeof(stemp));
-		memcpy(stemp, saveFiles[slot-1].name, strlen(saveFiles[slot-1].name));
+		memcpy(stemp, save_slot(slot)->name, strlen(save_slot(slot)->name));
 		temp = strlen(stemp);
 		while (stemp[temp-1] == ' ' && --temp);
 

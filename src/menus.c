@@ -891,7 +891,7 @@ bool timedBattleSelect(void)
 	}
 }
 
-int resumeSelect(const char *mode, const JE_SaveFileType *save)
+int resumeSelect(const char *mode, const SaveGame *save)
 {
 	if (shopSpriteSheet.data == NULL)
 		JE_loadCompShapes(&shopSpriteSheet, '1');  // need mouse pointer sprites
@@ -909,7 +909,7 @@ int resumeSelect(const char *mode, const JE_SaveFileType *save)
 
 	// Where Resume picks up, under it: as the Load Game screen shows a save.
 	char progress[64];
-	snprintf(progress, sizeof(progress), "%s %u   %s %s", miscTextB[1], save->episode, miscTextB[2], save->levelName);
+	snprintf(progress, sizeof(progress), "%s %u   %s %s", miscTextB[1], save->episode, miscTextB[2], save->level_name);
 
 	bool restart = true;
 
