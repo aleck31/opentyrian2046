@@ -17,16 +17,24 @@
 #include "view.h"
 
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct { const char *name; Uint16 block, slot, width, height; } HudPiece;
-typedef enum { HUD_ART, HUD_BAR, HUD_SEGMENTS, HUD_PIPS, HUD_LAMPS, HUD_SIDEKICK, HUD_ICON, HUD_ICONS, HUD_NUMBER } HudKind;
+typedef enum
+{
+	HUD_ART, HUD_BAR, HUD_SEGMENTS, HUD_PIPS, HUD_LAMPS, HUD_SIDEKICK, HUD_ICON, HUD_ICONS, HUD_NUMBER, HUD_WEAPON, HUD_LEDS
+} HudKind;
 typedef enum
 {
 	HUD_VALUE_NONE, HUD_VALUE_POWER, HUD_VALUE_SHIELD, HUD_VALUE_ARMOR, HUD_VALUE_WEAPON_POWER, HUD_VALUE_WEAPON_MODE,
-	HUD_VALUE_CHARGE, HUD_VALUE_SIDEKICK_LEVEL, HUD_VALUE_SPECIAL, HUD_VALUE_SUPERBOMBS, HUD_VALUE_LIVES, HUD_VALUE_CASH
+	HUD_VALUE_CHARGE, HUD_VALUE_SIDEKICK_LEVEL, HUD_VALUE_SPECIAL, HUD_VALUE_SUPERBOMBS, HUD_VALUE_LIVES, HUD_VALUE_CASH,
+	HUD_VALUE_WEAPON
 } HudValue;
+// HudElement.when: drawn in every game, only in one-player arcade, or everywhere else.
+enum { HUD_ALWAYS, HUD_ARCADE_ONLY, HUD_NOT_ARCADE };
 // Positions and sizes are half units, which are physical pixels of the density-2 wide display.
 typedef struct
 {
@@ -48,10 +56,18 @@ typedef struct
 #include "hud_layout.h"
 
 enum { UNIT = 2, MAX_ELEMENTS = 64, LEVEL_NAME_TICKS = 100 };
+// Generator power 0..900 shows as levels 0..90, scaled to the well's rows.
+enum { POWER_LEVELS = 90 };
+// Empty bombs draw their icon this many brightness steps darker.
+enum { EMPTY_DIM = -5 };
+// The unlit LCD colour (the power track's): the dash of an empty sidekick plate.
+enum { LCD_UNLIT = 0x22 };
 
 static RenderImage pieces[HUD_PIECE_COUNT];
 static bool art_tried, art_loaded;
-static int digit_piece, cap_left_piece, cap_right_piece;
+static int digit_piece, cap_left_piece, cap_right_piece, lamp_lit_piece, lamp_unlit_piece, rear_empty_piece, special_empty_piece;
+// Each weapon port's capsule cell in spriteSheet10 (0 when the weapon never drops as a capsule), from the episode's items.
+static Uint16 capsule_cell[PORT_NUM + 1];
 
 static int piece_named(const char *name)
 {
@@ -67,6 +83,9 @@ static const HudOverlays *overlays;
 static bool two_player_layout, arcade_lives, composed;
 static Uint64 cache[MAX_ELEMENTS];
 static bool cached[MAX_ELEMENTS];
+// Sidekick sprites composed into their element's window, rebuilt when the sidekick changes.
+static RenderImage sidekick_window[MAX_ELEMENTS];
+static unsigned int sidekick_window_id[MAX_ELEMENTS];
 static char message[256];
 static unsigned int level_name_ticks;
 static unsigned int boss_count, boss_armor[2], boss_flash[2];
@@ -94,9 +113,14 @@ bool hud_art_ready(void)
 		digit_piece = piece_named("digit_0");
 		cap_left_piece = piece_named("strip_cap_left");
 		cap_right_piece = piece_named("strip_cap_right");
+		lamp_lit_piece = piece_named("lamp_small_lit");
+		lamp_unlit_piece = piece_named("lamp_small_unlit");
+		rear_empty_piece = piece_named("icon_rear_empty");
+		special_empty_piece = piece_named("icon_special_empty");
 		for (int d = 1; d < 10; ++d)
 			assert(piece_named((char[]){ 'd', 'i', 'g', 'i', 't', '_', (char)('0' + d), 0 }) == digit_piece + d);
-		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 &&
+		art_loaded = digit_piece >= 0 && cap_left_piece >= 0 && cap_right_piece >= 0 && lamp_lit_piece >= 0 && lamp_unlit_piece >= 0 &&
+		             rear_empty_piece >= 0 && special_empty_piece >= 0 &&
 		             pack_ui("ui/hud2046", HUD_ART_IDENTITY, expected, HUD_PIECE_COUNT, pieces);
 	}
 	return art_loaded;
@@ -232,6 +256,11 @@ static void hud_sprite2x2(int px, int py, const Sprite2_array *sheet, unsigned i
 
 /* --- static composition --- */
 
+static bool shown(const HudElement *e)
+{
+	return e->when == HUD_ALWAYS || (e->when == HUD_ARCADE_ONLY) == arcade_lives;
+}
+
 static void compose(void)
 {
 	const bool two = twoPlayerMode && !galagaMode;
@@ -248,7 +277,7 @@ static void compose(void)
 	for (size_t i = 0; i < element_count; ++i)
 	{
 		const HudElement *e = &elements[i];
-		if (e->kind != HUD_ART || (e->when && !arcade_lives))
+		if (e->kind != HUD_ART || !shown(e))
 			continue;
 		const RenderImage *image = &pieces[e->piece];
 		const RenderPlanes planes = { image->hd_pixels, NULL, image->width, image->height, true };
@@ -258,7 +287,26 @@ static void compose(void)
 	hud_restore(0, 0, column, WIDE_UI_HEIGHT * UNIT);
 	hud_restore((WIDE_UI_WIDTH - WIDE_COLUMN_WIDTH) * UNIT, 0, column, WIDE_UI_HEIGHT * UNIT);
 	memset(cached, 0, sizeof(cached));
+	for (size_t i = 0; i < MAX_ELEMENTS; ++i)
+		if (sidekick_window_id[i])
+		{
+			render_image_free(&sidekick_window[i]);
+			sidekick_window_id[i] = 0;
+		}
 	composed = true;
+}
+
+// Weapon ports to capsule cells: the items whose value 30001..31999 gives a front or rear weapon, drawn 2x2 from the power-ups.
+static void map_capsules(void)
+{
+	memset(capsule_cell, 0, sizeof(capsule_cell));
+	for (unsigned int i = 0; i <= ENEMY_NUM; ++i)
+	{
+		const int value = enemyDat[i].value;
+		const int port = value > 31000 && value < 32000 ? value - 31000 : value > 30000 && value < 31000 ? value - 30000 : 0;
+		if (port > 0 && port <= PORT_NUM && !capsule_cell[port] && enemyDat[i].shapebank == 26 && enemyDat[i].esize == 1)
+			capsule_cell[port] = enemyDat[i].egraphic[0];
+	}
 }
 
 void hud_begin_level(void)
@@ -272,6 +320,13 @@ void hud_begin_level(void)
 	strip_change = 1;
 	if (!hud_art_ready())
 		return;
+	map_capsules();
+	if (shopSpriteSheet.images == NULL)  // weapons without a capsule show their shop icon
+#ifdef __CDROM__
+		JE_loadCompShapes(&shopSpriteSheet, '1', 0);
+#else
+		JE_loadCompShapes(&shopSpriteSheet, '1');
+#endif
 	view_init();
 	compose();
 	hud_update();
@@ -310,10 +365,7 @@ static Uint64 element_state(const HudElement *e)
 	case HUD_ART:
 		return e->warning >= 0 && warning_for(e->player) && flash_lit();
 	case HUD_SIDEKICK:
-	{
-		const unsigned int icon = options[p->items.sidekick[e->slot]].icongr;
-		return icon | (Uint64)p->sidekick[e->slot].ammo << 16 | (Uint64)p->sidekick[e->slot].ammo_max << 32;
-	}
+		return p->items.sidekick[e->slot] | (Uint64)p->sidekick[e->slot].ammo << 16 | (Uint64)p->sidekick[e->slot].ammo_max << 32;
 	default:
 		break;
 	}
@@ -332,6 +384,7 @@ static Uint64 element_state(const HudElement *e)
 	case HUD_VALUE_SUPERBOMBS: return p->superbombs;
 	case HUD_VALUE_LIVES: return *p->lives;
 	case HUD_VALUE_CASH: return p->cash;
+	case HUD_VALUE_WEAPON: return p->items.weapon[e->slot].id;
 	default: return 0;
 	}
 }
@@ -372,6 +425,119 @@ static void draw_armor(const HudElement *e, const Player *p)
 		hud_fill(e->x, bottom - (z + 1) * band, e->w, band, colour);
 }
 
+static const Uint8 *drawn_planes(const RenderImage *image)
+{
+	return image->hd_pixels ? image->hd_pixels : image->pixels;
+}
+
+/* A sidekick's in-game sprite, the first frame with covered pixels: spriteSheet10 2x2 for the companion ships (tr 1 or 2,
+ * as JE_mainGamePlayerFunctions draws them), else spriteSheet9 1x1. It is composed into a w x h window, its covered box
+ * centred in the left `area` pixels and clipped to them; false when every frame is blank. */
+static bool compose_sidekick(RenderImage *out, const JE_OptionType *option, int w, int h, int area)
+{
+	const bool big = option->tr == 1 || option->tr == 2;
+	const Sprite2_array *sheet = big ? &spriteSheet10 : &spriteSheet9;
+	const unsigned int cell_count = big ? 4 : 1;
+	for (unsigned int f = 0; f < COUNTOF(option->gr); ++f)
+	{
+		const unsigned int g = option->gr[f];
+		if (g == 0)
+			continue;
+		const unsigned int cells[4] = { g, g + 1, g + 19, g + 20 };
+		int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
+		for (unsigned int c = 0; c < cell_count; ++c)
+		{
+			const RenderImage *cell = sprite2_image(sheet, cells[c]);
+			if (!cell)
+				continue;
+			const Uint8 *coverage = drawn_planes(cell) + (size_t)cell->width * cell->height;
+			for (int y = 0; y < cell->height; ++y)
+				for (int x = 0; x < cell->width; ++x)
+					if (coverage[y * cell->width + x])
+					{
+						const int cx = (c & 1) * 12 * UNIT + x, cy = (c >> 1) * 14 * UNIT + y;
+						x0 = MIN(x0, cx); x1 = MAX(x1, cx + 1);
+						y0 = MIN(y0, cy); y1 = MAX(y1, cy + 1);
+					}
+		}
+		if (x0 >= x1)
+			continue;
+		Uint8 *planes = calloc(2, (size_t)w * h);
+		if (!planes)
+			abort();
+		const int dx = (area - (x1 - x0)) / 2 - x0, dy = (h - (y1 - y0)) / 2 - y0;
+		for (unsigned int c = 0; c < cell_count; ++c)
+		{
+			const RenderImage *cell = sprite2_image(sheet, cells[c]);
+			if (!cell)
+				continue;
+			const Uint8 *pixels = drawn_planes(cell), *coverage = pixels + (size_t)cell->width * cell->height;
+			for (int y = 0; y < cell->height; ++y)
+				for (int x = 0; x < cell->width; ++x)
+				{
+					const int tx = (c & 1) * 12 * UNIT + x + dx, ty = (c >> 1) * 14 * UNIT + y + dy;
+					if (coverage[y * cell->width + x] && tx >= 0 && tx < area && ty >= 0 && ty < h)
+					{
+						planes[ty * w + tx] = pixels[y * cell->width + x];
+						planes[(size_t)w * h + ty * w + tx] = coverage[y * cell->width + x];
+					}
+				}
+		}
+		*out = (RenderImage){ 0 };
+		render_image_wrap(out, w, h, planes);
+		return true;
+	}
+	return false;
+}
+
+// draw_segmented_gauge's cells (2x2 units, colour 112 + 12 when full, dimmer for the partial one), `per_row` to a row.
+static void draw_ammo(int x, int y, unsigned int ammo, unsigned int ammo_max, int per_row, unsigned int cells)
+{
+	const unsigned int segment = MAX(1, ammo_max / 10), full = ammo / segment;
+	for (unsigned int k = 0; k < cells && k <= full; ++k)
+	{
+		if (k == full && ammo % segment == 0)
+			break;
+		const Uint8 colour = k < full ? 112 + 12 : 112 + 12 * (ammo % segment) / segment;
+		hud_fill(x + (int)(k % per_row) * 3 * UNIT, y + (int)(k / per_row) * 3 * UNIT, 2 * UNIT, 2 * UNIT, colour);
+	}
+}
+
+// sidekick_window_id: the sidekick and sprite area the window was composed for; NO_SPRITE when every frame is blank.
+enum { NO_SPRITE = 1u << 31 };
+
+static void draw_sidekick(size_t index, const HudElement *e, const Player *p, unsigned int id)
+{
+	const unsigned int ammo = p->sidekick[e->slot].ammo, ammo_max = p->sidekick[e->slot].ammo_max;
+	if (id == 0 || id > OPTION_NUM)
+	{
+		hud_fill(e->x + (e->w - 10 * UNIT) / 2, e->y + (e->h - 2 * UNIT) / 2, 10 * UNIT, 2 * UNIT, LCD_UNLIT);
+		return;
+	}
+	// With ammo the sprite keeps the left 12 units and the gauge takes two rows of five beside it.
+	const int area = ammo_max ? 12 * UNIT : e->w;
+	const unsigned int key = id | (unsigned int)area << 8;
+	if ((sidekick_window_id[index] & ~NO_SPRITE) != key)
+	{
+		if (sidekick_window_id[index] && !(sidekick_window_id[index] & NO_SPRITE))
+			render_image_free(&sidekick_window[index]);
+		sidekick_window_id[index] = compose_sidekick(&sidekick_window[index], &options[id], e->w, e->h, area) ? key : key | NO_SPRITE;
+	}
+	if (!(sidekick_window_id[index] & NO_SPRITE))
+	{
+		hud_image(e->x, e->y, &sidekick_window[index], RENDER_COPY, 0, 0);
+		if (ammo_max)
+			draw_ammo(e->x + 13 * UNIT, e->y + (e->h - 5 * UNIT) / 2, ammo, ammo_max, 5, 10);
+		return;
+	}
+	// No visible sprite (MegaMissile): its name icon at the top, the gauge in one row 13 units below.
+	const unsigned int icon = options[id].icongr;
+	const RenderImage *image = icon > 0 ? sprite_image(OPTION_SHAPES, icon - 1) : NULL;
+	if (image)
+		hud_image(e->x + (e->w - image->width) / 2, e->y, image, RENDER_COPY, 0, 0);
+	draw_ammo(e->x + UNIT, e->y + 13 * UNIT, ammo, ammo_max, 10, (e->w - 3 * UNIT) / (3 * UNIT) + 1);
+}
+
 static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 {
 	const HudElement *e = &elements[index];
@@ -386,12 +552,14 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 	case HUD_BAR:
 		if (e->value == HUD_VALUE_POWER)
 		{
-			// Rows keep the colour of the level that filled them, like the classic generator bar.
-			const int level = MIN((int)state, e->h / UNIT), previous = had ? MIN((int)old, e->h / UNIT) : 0, bottom = e->y + e->h;
-			if (level > previous)
-				hud_fill(e->x, bottom - level * UNIT, e->w, (level - previous) * UNIT, e->colour + level / 7);
+			// Level L fills L x rows / 90 rows, so 900 power fills the well; rows keep the colour of the level that filled them.
+			const int rows = e->h / UNIT, bottom = e->y + e->h;
+			const int level = MIN((int)state, POWER_LEVELS), previous = had ? MIN((int)old, POWER_LEVELS) : 0;
+			const int filled = level * rows / POWER_LEVELS, before = previous * rows / POWER_LEVELS;
+			if (filled > before)
+				hud_fill(e->x, bottom - filled * UNIT, e->w, (filled - before) * UNIT, e->colour + level / 7);
 			else
-				hud_restore(e->x, bottom - previous * UNIT, e->w, (previous - level) * UNIT);
+				hud_restore(e->x, bottom - before * UNIT, e->w, (before - filled) * UNIT);
 			break;
 		}
 		hud_restore(e->x, e->y, e->w, e->h);
@@ -427,33 +595,47 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 		break;
 	}
 	case HUD_SIDEKICK:
-	{
 		hud_restore(e->x, e->y, e->w, e->h);
-		const unsigned int icon = state & 0xffff;
-		const RenderImage *image = icon > 0 ? sprite_image(OPTION_SHAPES, icon - 1) : NULL;
-		if (image)
-			hud_image(e->x + (e->w - image->width) / 2, e->y, image, RENDER_COPY, 0, 0);
-		// draw_segmented_gauge(colour 112, 2x2 segments one unit apart) 13 units below the icon's top.
-		const unsigned int ammo = p->sidekick[e->slot].ammo, segment = MAX(1, p->sidekick[e->slot].ammo_max / 10);
-		int gx = e->x + UNIT;
-		const int gy = e->y + 13 * UNIT;
-		for (unsigned int i = 0; i < ammo / segment && gx + 2 * UNIT <= e->x + e->w; ++i, gx += 3 * UNIT)
-			hud_fill(gx, gy, 2 * UNIT, 2 * UNIT, 112 + 12);
-		if (ammo % segment && gx + 2 * UNIT <= e->x + e->w)
-			hud_fill(gx, gy, 2 * UNIT, 2 * UNIT, 112 + 12 * (ammo % segment) / segment);
+		draw_sidekick(index, e, p, state & 0xffff);
 		break;
-	}
 	case HUD_ICON:
 		hud_restore(e->x, e->y, e->w, e->h);
 		if (state > 0)
 			hud_sprite2x2(e->x, e->y, &spriteSheet10, special[state].itemgraphic);
+		else
+			hud_image(e->x, e->y, &pieces[special_empty_piece], RENDER_COPY, 0, 0);
+		break;
+	case HUD_WEAPON:
+		hud_restore(e->x, e->y, e->w, e->h);
+		if (state == 0 || state > PORT_NUM)
+		{
+			if (state == 0 && e->slot == REAR_WEAPON)
+				hud_image(e->x, e->y, &pieces[rear_empty_piece], RENDER_COPY, 0, 0);
+		}
+		else if (capsule_cell[state])
+			hud_sprite2x2(e->x, e->y, &spriteSheet10, capsule_cell[state]);
+		else if (weaponPort[state].itemgraphic)
+			hud_sprite2x2(e->x, e->y, &shopSpriteSheet, weaponPort[state].itemgraphic);
+		break;
+	case HUD_LEDS:
+		hud_restore(e->x, e->y, e->w, e->h);
+		hud_image(e->x, e->y, &pieces[state == 1 ? lamp_lit_piece : lamp_unlit_piece], RENDER_COPY, 0, 0);
+		hud_image(e->x, e->y + 3 * UNIT, &pieces[state == 2 ? lamp_lit_piece : lamp_unlit_piece], RENDER_COPY, 0, 0);
 		break;
 	case HUD_ICONS:
 	{
 		hud_restore(e->x, e->y, e->w, e->h);
 		const int count = (int)state - e->minus;
 		const RenderImage *icon = sprite2_image(&spriteSheet9, e->sprite);
-		if (count <= 0 || !icon)
+		if (!icon)
+			break;
+		if (count == 0 && e->value == HUD_VALUE_SUPERBOMBS)
+		{
+			hud_image(e->x, e->y, icon, RENDER_SHADE, 0, EMPTY_DIM);
+			hud_text(e->x + e->cell_w + 3 * UNIT, e->y + 4 * UNIT, "x0", 2, 6, true);
+			break;
+		}
+		if (count <= 0)
 			break;
 		if (count >= e->count_from)
 		{
@@ -515,7 +697,7 @@ void hud_update(void)
 	for (size_t i = 0; i < element_count; ++i)
 	{
 		const HudElement *e = &elements[i];
-		if ((e->kind == HUD_ART && e->warning < 0) || (e->when && !arcade_lives))
+		if ((e->kind == HUD_ART && e->warning < 0) || !shown(e))
 			continue;
 		const Uint64 state = element_state(e);
 		if (cached[i] && cache[i] == state)

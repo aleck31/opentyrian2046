@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+### Added
+
+- The wide HUD shows weapons as icons: FRONT and REAR show each gun's capsule (its shop icon when it never drops as one), sidekick plates show the sidekick's in-game sprite instead of its name, and empty slots show dim placeholders. Player 2's rear-gun mode is two small lamps beside REAR; in one-player games the POWER well is shorter, with lives and bombs under it.
+
 ### Changed
 
 - Setup → Graphics has no Scaler, which only picked a window size; a saved scaler is ignored. The desktop window opens at 768×432 and can't be made smaller.
