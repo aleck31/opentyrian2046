@@ -5,6 +5,7 @@
 #include "file.h"
 #include "video.h"
 
+#include <assert.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -273,3 +274,148 @@ FILE *pack_fopen_die(const char *name)
 	}
 	return file;
 }
+
+enum { BANK_HEADER = 40, RECORD_SIZE = 20 };
+
+static size_t round_up(size_t value, size_t alignment)
+{
+	return (value + alignment - 1) / alignment * alignment;
+}
+
+static const Uint8 *bank_records(const PackBank *bank)
+{
+	return bank->data + round_up(BANK_HEADER + 2 * (size_t)bank->groups, 4);
+}
+
+static bool planes_valid(Uint32 offset, size_t length, bool present, size_t start, size_t size)
+{
+	if (!present)
+		return offset == 0;
+	return offset >= start && offset % ALIGNMENT == 0 && offset <= size && length <= size - offset;
+}
+
+static const char *bank_check(const Uint8 *data, size_t size)
+{
+	if (size < BANK_HEADER)
+		return "truncated header";
+	const Uint32 count = u32(data + 32);
+	const unsigned int groups = u16(data + 36);
+	if (!groups || u16(data + 38))
+		return "invalid header";
+	const size_t records = round_up(BANK_HEADER + 2 * (size_t)groups, 4);
+	if (records > size || count > (size - records) / RECORD_SIZE)
+		return "truncated records";
+	const size_t planes = round_up(records + (size_t)RECORD_SIZE * count, ALIGNMENT);
+	if (planes > size)
+		return "truncated records";
+	Uint32 previous = 0;
+	for (Uint32 i = 0; i < count; ++i)
+	{
+		const Uint8 *record = data + records + (size_t)RECORD_SIZE * i;
+		const unsigned int group = u16(record), slot = u16(record + 2), flags = record[8];
+		const Uint32 key = (Uint32)group << 16 | slot;
+		const size_t pixels = (size_t)u16(record + 4) * u16(record + 6);
+		if (i && key <= previous)
+			return "records not sorted";
+		if (group >= groups || slot > u16(data + BANK_HEADER + 2 * group))
+			return "record outside its group";
+		if (!pixels || flags & ~(PACK_BLANK | PACK_AUTHORED | PACK_HD | PACK_CLASSIC) || !(flags & (PACK_HD | PACK_CLASSIC)) || record[9] > 2)
+			return "invalid record";
+		if (!planes_valid(u32(record + 12), 2 * pixels, flags & PACK_CLASSIC, planes, size) ||
+		    !planes_valid(u32(record + 16), 8 * pixels, flags & PACK_HD, planes, size))
+			return "planes outside the bank";
+		previous = key;
+	}
+	return NULL;
+}
+
+bool pack_bank(const char *name, PackBank *bank)
+{
+	const PackEntry *entry = pack_find(name, PACK_IMAGES);
+	if (!entry)
+		return false;
+	size_t size;
+	const Uint8 *data = pack_bytes(entry, &size);
+	const char *reason = bank_check(data, size);
+	if (reason)
+	{
+		char what[96];
+		snprintf(what, sizeof(what), "%s: %s", name, reason);
+		pack_fail(what);
+	}
+	*bank = (PackBank){ entry, data, data, u32(data + 32), u16(data + 36) };
+	return true;
+}
+
+unsigned int pack_bank_slots(const PackBank *bank, unsigned int group)
+{
+	return group < bank->groups ? u16(bank->data + BANK_HEADER + 2 * group) : 0;
+}
+
+void pack_image_at(const PackBank *bank, unsigned int index, PackImage *record)
+{
+	assert(index < bank->records);
+	const Uint8 *r = bank_records(bank) + (size_t)RECORD_SIZE * index;
+	*record = (PackImage){ u16(r), u16(r + 2), u16(r + 4), u16(r + 6), r[8], r[9], (Sint8)r[10], (Sint8)r[11], u32(r + 12), u32(r + 16) };
+}
+
+bool pack_image(const PackBank *bank, unsigned int group, unsigned int slot, PackImage *record)
+{
+	const Uint32 key = (Uint32)group << 16 | slot;
+	unsigned int low = 0, high = bank->records;
+	while (low < high)
+	{
+		const unsigned int mid = low + (high - low) / 2;
+		const Uint8 *r = bank_records(bank) + (size_t)RECORD_SIZE * mid;
+		const Uint32 candidate = (Uint32)u16(r) << 16 | u16(r + 2);
+		if (candidate == key)
+		{
+			pack_image_at(bank, mid, record);
+			return true;
+		}
+		if (candidate < key)
+			low = mid + 1;
+		else
+			high = mid;
+	}
+	return false;
+}
+
+void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *record)
+{
+	const size_t pixels = (size_t)record->width * record->height, physical = 4 * pixels;
+	const Uint8 *hd = record->flags & PACK_HD ? bank->data + record->hd : NULL;
+	if (record->flags & PACK_CLASSIC)
+	{
+		const Uint8 *classic = bank->data + record->classic;
+		render_image_init(image, record->width, record->height, classic, classic + pixels);
+	}
+	else
+	{
+		Uint8 *blank = calloc(2, pixels);
+		if (!blank) abort();
+		render_image_init(image, record->width, record->height, blank, blank + pixels);
+		free(blank);
+		memcpy(image->pixels, hd, 2 * physical);
+	}
+	if (hd)
+	{
+		Uint8 *planes = malloc(2 * physical);
+		if (!planes) abort();
+		memcpy(planes, hd, 2 * physical);
+		image->hd_pixels = planes;
+		image->hd_coverage = planes + physical;
+	}
+	image->content_override = record->flags & PACK_AUTHORED;
+}
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+bool pack_entry(unsigned int index, const char **name, unsigned int *kind)
+{
+	if (!pack_data || index >= pack_count)
+		return false;
+	*name = (const char *)entry_at(pack_data, index);
+	*kind = u32(entry_at(pack_data, index) + 32);
+	return true;
+}
+#endif

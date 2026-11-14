@@ -2,14 +2,21 @@
 #define PACK_H
 
 #include "opentyr.h"
+#include "render.h"
 
 #include <stdio.h>
 
 // tyrian2046.pak: all game content, mapped read-only. Little-endian; a 64-byte
 // header, then a table of 48-byte entries sorted by name, then 16-byte aligned payloads.
 enum { PACK_FORMAT = 1, PACK_RAW = 1, PACK_IMAGES = 2 };
+enum { PACK_BLANK = 1, PACK_AUTHORED = 2, PACK_HD = 4, PACK_CLASSIC = 8 };
 
 typedef struct PackEntry PackEntry;
+// An image bank: identity, then the slot count of each group, then records sorted by (group, slot), then planes.
+typedef struct { const PackEntry *entry; const Uint8 *data, *identity; unsigned int records, groups; } PackBank;
+/* One record. Classic planes are w*h indices then w*h coverage (0/1); HD planes are 4*w*h indices then 4*w*h coverage
+ * (0/255); offsets are relative to the bank's start. Frame tables give a span (cells per side) and a drawing offset. */
+typedef struct { Uint16 group, slot, width, height; Uint8 flags, span; Sint8 dx, dy; Uint32 classic, hd; } PackImage;
 
 extern const char *pack_path;
 
@@ -28,6 +35,19 @@ bool pack_sha256(const char *name, Uint8 result[32]);
 // A raw entry as a read-only stream over the mapping, or NULL when absent; the _die variant stops the game.
 FILE *pack_fopen(const char *name);
 FILE *pack_fopen_die(const char *name);
+// The image bank `name`, its layout checked; false when absent. A damaged bank stops the game.
+bool pack_bank(const char *name, PackBank *bank);
+unsigned int pack_bank_slots(const PackBank *bank, unsigned int group);
+// The record at (group, slot); false when the bank has none.
+bool pack_image(const PackBank *bank, unsigned int group, unsigned int slot, PackImage *record);
+// Record `index` in (group, slot) order.
+void pack_image_at(const PackBank *bank, unsigned int index, PackImage *record);
+// Classic planes expanded to 2x; a record without them shows its HD planes as both.
+void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *record);
+#ifdef OPENTYRIAN_DEV_HARNESS
+// The name and kind of table entry `index`; false past the last.
+bool pack_entry(unsigned int index, const char **name, unsigned int *kind);
+#endif
 // One message box naming `what`, then exit.
 void pack_fail(const char *what);
 // zlib/IEEE CRC-32.

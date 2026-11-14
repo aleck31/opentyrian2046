@@ -1,7 +1,8 @@
-/* OPENTYRIAN_RASTER_TEST=planes writes the planes of every image, as the engine binds them, to OPENTYRIAN_DUMP, one sorted
- * line each: "<pack entry> <group> <slot> <w>x<h> <flags> <classic> <hd>". Flags are A (authored) and B (blank tile), or
- * "-"; frame tables append /span/dx/dy. Classic and HD are SHA-1s of a physical plane pair (indices, then coverage), or
- * "-" for none. Each .shp entry adds "<entry> <group> count <n>", the slot count the engine uses. */
+/* OPENTYRIAN_RASTER_TEST=planes writes the planes of every image, as the engine binds them through the companions, to
+ * OPENTYRIAN_DUMP, one sorted line each: "<pack entry> <group> <slot> <w>x<h> <flags> <classic> <hd>". Flags are A
+ * (authored) and B (blank tile), or "-"; frame tables append /span/dx/dy. Classic and HD are SHA-1s of a physical plane
+ * pair (indices, then coverage), or "-" for none. Each .shp entry adds "<entry> <group> count <n>", the slot count the
+ * engine uses. planes-pack writes the same lines for every image the pack holds. */
 
 static char **plane_lines;
 static size_t plane_line_count, plane_line_capacity;
@@ -163,6 +164,16 @@ static int planes_compare(const void *a, const void *b)
 	return strcmp(*(char *const *)a, *(char *const *)b);
 }
 
+static void planes_finish(void)
+{
+	qsort(plane_lines, plane_line_count, sizeof(*plane_lines), planes_compare);
+	for (size_t i = 0; i < plane_line_count; ++i)
+		fprintf(dump, "%s\n", plane_lines[i]);
+	if (fclose(dump)) exit(EXIT_FAILURE);
+	printf("planes: %zu lines\n", plane_line_count);
+	exit(EXIT_SUCCESS);
+}
+
 static void fixture_planes(void)
 {
 	if (!dump) input_fail("the planes fixture writes to OPENTYRIAN_DUMP");
@@ -193,10 +204,42 @@ static void fixture_planes(void)
 	planes_ui_source = "ui/menu2046";
 	menu_frames_each(planes_ui_piece);
 	pickup_art_each(planes_pickup);
-	qsort(plane_lines, plane_line_count, sizeof(*plane_lines), planes_compare);
-	for (size_t i = 0; i < plane_line_count; ++i)
-		fprintf(dump, "%s\n", plane_lines[i]);
-	if (fclose(dump)) exit(EXIT_FAILURE);
-	printf("planes: %zu lines\n", plane_line_count);
-	exit(EXIT_SUCCESS);
+	planes_finish();
+}
+
+static void fixture_planes_pack(void)
+{
+	if (!dump) input_fail("the planes fixture writes to OPENTYRIAN_DUMP");
+	const char *name;
+	unsigned int kind;
+	for (unsigned int entry = 0; pack_entry(entry, &name, &kind); ++entry)
+	{
+		PackBank bank;
+		if (kind != PACK_IMAGES)
+			continue;
+		if (!pack_bank(name, &bank)) abort();
+		const size_t length = strlen(name);
+		if (length > 4 && !strcmp(name + length - 4, ".shp"))
+			for (unsigned int group = 0; group < bank.groups; ++group)
+				planes_add("%s %02u count %u", name, group, pack_bank_slots(&bank, group));
+		for (unsigned int i = 0; i < bank.records; ++i)
+		{
+			PackImage record;
+			RenderImage image = { 0 };
+			char flags[32];
+			pack_image_at(&bank, i, &record);
+			PackImage found;
+			if (!pack_image(&bank, record.group, record.slot, &found) || found.classic != record.classic || found.hd != record.hd || found.flags != record.flags)
+				abort();
+			pack_image_bind(&image, &bank, &record);
+			const char *base = planes_flags(record.flags & PACK_AUTHORED, record.flags & PACK_BLANK);
+			if (!strncmp(name, "frames/", 7))
+				snprintf(flags, sizeof(flags), "%s/%u/%d/%d", base, record.span, record.dx, record.dy);
+			else
+				snprintf(flags, sizeof(flags), "%s", base);
+			planes_image(name, record.group, record.slot, &image, flags, record.flags & PACK_CLASSIC);
+			render_image_free(&image);
+		}
+	}
+	planes_finish();
 }

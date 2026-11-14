@@ -977,6 +977,8 @@ void dev_harness_raster(void)
 		fixture_frames();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "planes") == 0)
 		fixture_planes();
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "planes-pack") == 0)
+		fixture_planes_pack();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "pack") == 0)
 		fixture_pack();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
