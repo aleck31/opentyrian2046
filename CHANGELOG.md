@@ -12,6 +12,13 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 - Menus read confirm, back and the directions from keys, remotes and gamepads directly, instead of turning gamepad presses into fake key presses. A TV remote's OK and Back now work in every menu; Back on the title quits, as Escape and B do. Keypad Enter confirms too.
 - Setup → Graphics has no Art item: the game always shows HD art, and images without HD art draw their original pixels at 2×. A saved Art setting is ignored.
 - On Android, a custom ship (`newsh$.shp`) is read from `/sdcard/Android/data/org.libsdl.opentyrian/files/`, where a file manager or USB can put it.
+- Saves are kept in a text file, `saves.cfg`, which a save replaces only once the new file is complete. A `tyrian.sav` from OpenTyrian2000 or v1.0 is imported once and never written again; its saves keep their pages and rows. An unreadable `saves.cfg` is kept as `saves.cfg.bad`, and neither file can stop the game at startup any more.
+- Super Arcade and Super Tyrian games save on the 1 Player Arcade page and resume from 1 Player Arcade.
+
+### Fixed
+
+- A lost 1 Player Arcade or Super Tyrian game retries as the same game instead of going on as a full game. Demo recordings keep the original retry.
+- A two-player game's savepoint before a mini-game and Super Arcade games no longer overwrite the full game's latest save, the one 1 Player Full Game resumes.
 
 ## v1.0.0 — 2026-11-14
 

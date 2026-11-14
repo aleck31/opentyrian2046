@@ -52,8 +52,6 @@ typedef struct
 } SaveFile;
 
 extern SaveFile saves;
-// The score screens address the tables by their v1.0 name.
-#define t2kHighScores (saves.scores)
 
 // A game has one mode, fixed when it starts, and its saves go to that mode's page; flags the episode script changes
 // later don't move them.

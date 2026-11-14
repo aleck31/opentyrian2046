@@ -372,7 +372,7 @@ void JE_itemScreen(void)
 				/* Highlight if current selection */
 				temp2 = (x - min + 2 == curSel[curMenu]) ? 15 : 28;
 
-				/* Write save game slot */
+				/* Write the row's name */
 				if (x == max)
 					strlcpy(tempStr, miscText[6-1], sizeof(tempStr));
 				else if (!game)
@@ -384,14 +384,14 @@ void JE_itemScreen(void)
 
 				JE_textShade(VGAScreen, 163, tempY, tempStr, temp2 / 16, temp2 % 16 - 8, DARKEN);
 
-				if (x < max) /* x == max isn't a save slot */
+				if (x < max) /* x == max is Exit */
 				{
 					/* Highlight if current selection */
 					temp2 = (x - min + 2 == curSel[curMenu]) ? 252 : 250;
 
 					if (!game)
 					{
-						strlcpy(tempStr, "-----", sizeof(tempStr)); /* Empty save slot */
+						strlcpy(tempStr, "-----", sizeof(tempStr)); /* Empty row */
 					}
 					else
 					{

@@ -116,12 +116,12 @@ static void save_load_report(void)
 		for (unsigned int row = 0; row <= ROW_LATEST; ++row)
 			if (save_row(page, row))
 				save_print_row(page, row);
-	for (unsigned int table = 0; table < COUNTOF(t2kHighScores); ++table)
+	for (unsigned int table = 0; table < COUNTOF(saves.scores); ++table)
 	{
 		printf("save-test: scores %u", table);
-		for (unsigned int i = 0; i < COUNTOF(t2kHighScores[0]); ++i)
-			printf(" %d/%u/'%s'", t2kHighScores[table][i].score, t2kHighScores[table][i].difficulty,
-			       t2kHighScores[table][i].playerName);
+		for (unsigned int i = 0; i < COUNTOF(saves.scores[0]); ++i)
+			printf(" %d/%u/'%s'", saves.scores[table][i].score, saves.scores[table][i].difficulty,
+			       saves.scores[table][i].playerName);
 		printf("\n");
 	}
 	JE_saveConfiguration();

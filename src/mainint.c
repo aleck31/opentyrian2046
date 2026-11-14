@@ -1089,23 +1089,23 @@ void JE_sortHighScores(void)
 	T2KHighScoreType tempHiScore;
 	for (int table = 0; table < 20; ++table)
 	{
-		if (t2kHighScores[table][1].score > t2kHighScores[table][0].score)
+		if (saves.scores[table][1].score > saves.scores[table][0].score)
 		{
-			memcpy(&tempHiScore,             &t2kHighScores[table][0], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][0], &t2kHighScores[table][1], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][1], &tempHiScore,             sizeof(T2KHighScoreType));
+			memcpy(&tempHiScore,             &saves.scores[table][0], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][0], &saves.scores[table][1], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][1], &tempHiScore,             sizeof(T2KHighScoreType));
 		}
-		if (t2kHighScores[table][2].score > t2kHighScores[table][1].score)
+		if (saves.scores[table][2].score > saves.scores[table][1].score)
 		{
-			memcpy(&tempHiScore,             &t2kHighScores[table][1], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][1], &t2kHighScores[table][2], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][2], &tempHiScore,             sizeof(T2KHighScoreType));
+			memcpy(&tempHiScore,             &saves.scores[table][1], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][1], &saves.scores[table][2], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][2], &tempHiScore,             sizeof(T2KHighScoreType));
 		}
-		if (t2kHighScores[table][1].score > t2kHighScores[table][0].score)
+		if (saves.scores[table][1].score > saves.scores[table][0].score)
 		{
-			memcpy(&tempHiScore,             &t2kHighScores[table][0], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][0], &t2kHighScores[table][1], sizeof(T2KHighScoreType));
-			memcpy(&t2kHighScores[table][1], &tempHiScore,             sizeof(T2KHighScoreType));
+			memcpy(&tempHiScore,             &saves.scores[table][0], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][0], &saves.scores[table][1], sizeof(T2KHighScoreType));
+			memcpy(&saves.scores[table][1], &tempHiScore,             sizeof(T2KHighScoreType));
 		}
 	}
 }
@@ -1177,12 +1177,12 @@ void JE_highScoreScreen(void)
 		{
 			const int y = 75 + 10 * i;
 
-			if (t2kHighScores[boardOnePlayer][i].difficulty > 9)
-				t2kHighScores[boardOnePlayer][i].difficulty = 0;
+			if (saves.scores[boardOnePlayer][i].difficulty > 9)
+				saves.scores[boardOnePlayer][i].difficulty = 0;
 
-			const int rank = t2kHighScores[boardOnePlayer][i].difficulty;
-			const int score = t2kHighScores[boardOnePlayer][i].score;
-			const char *playerName = t2kHighScores[boardOnePlayer][i].playerName;
+			const int rank = saves.scores[boardOnePlayer][i].difficulty;
+			const int score = saves.scores[boardOnePlayer][i].score;
+			const char *playerName = saves.scores[boardOnePlayer][i].playerName;
 
 			snprintf(buffer, sizeof(buffer), "~#%d:~  %d", i + 1, score);
 			JE_textShade(VGAScreen, 20, y, buffer, 15, 0, FULL_SHADE);
@@ -1199,12 +1199,12 @@ void JE_highScoreScreen(void)
 			{
 				const int y = 135 + 10 * i;
 
-				if (t2kHighScores[boardTwoPlayer][i].difficulty > 9)
-					t2kHighScores[boardTwoPlayer][i].difficulty = 0;
+				if (saves.scores[boardTwoPlayer][i].difficulty > 9)
+					saves.scores[boardTwoPlayer][i].difficulty = 0;
 
-				const int rank = t2kHighScores[boardTwoPlayer][i].difficulty;
-				const int score = t2kHighScores[boardTwoPlayer][i].score;
-				const char *teamName = t2kHighScores[boardTwoPlayer][i].playerName;
+				const int rank = saves.scores[boardTwoPlayer][i].difficulty;
+				const int score = saves.scores[boardTwoPlayer][i].score;
+				const char *teamName = saves.scores[boardTwoPlayer][i].playerName;
 
 				snprintf(buffer, sizeof(buffer), "~#%d:~  %d", i + 1, score);
 				JE_textShade(VGAScreen, 20, y, buffer, 15, 0, FULL_SHADE);
@@ -2116,7 +2116,7 @@ void JE_highScoreCheck(void)
 		int slot;
 		for (slot = 0; slot < 3; ++slot)
 		{
-			if (temp_score > t2kHighScores[table][slot].score)
+			if (temp_score > saves.scores[table][slot].score)
 				break;
 		}
 
@@ -2125,7 +2125,7 @@ void JE_highScoreCheck(void)
 		{
 			// shift down old scores
 			for (int i = 2; i > slot; --i)
-				memcpy(&t2kHighScores[table][i], &t2kHighScores[table][i - 1], sizeof(T2KHighScoreType));
+				memcpy(&saves.scores[table][i], &saves.scores[table][i - 1], sizeof(T2KHighScoreType));
 
 			wait_noinput(false, true, false);
 
@@ -2286,9 +2286,9 @@ void JE_highScoreCheck(void)
 				// Timed Battle mode doesn't allow cancelling, so we ignore it
 				if (!cancel || timedBattleMode)
 				{
-					t2kHighScores[table][slot].score = temp_score;
-					strlcpy(t2kHighScores[table][slot].playerName, stemp, sizeof(t2kHighScores[table][slot].playerName));
-					t2kHighScores[table][slot].difficulty = difficultyLevel;
+					saves.scores[table][slot].score = temp_score;
+					strlcpy(saves.scores[table][slot].playerName, stemp, sizeof(saves.scores[table][slot].playerName));
+					saves.scores[table][slot].difficulty = difficultyLevel;
 				}
 
 				fade_black(15);
@@ -2305,9 +2305,9 @@ void JE_highScoreCheck(void)
 				{
 					if (i != slot)
 					{
-						snprintf(buffer, sizeof(buffer), "~#%d:~  %d", i+1, (int)t2kHighScores[table][i].score);
+						snprintf(buffer, sizeof(buffer), "~#%d:~  %d", i+1, (int)saves.scores[table][i].score);
 						JE_textShade(VGAScreen,  20, (i * 12) + 65, buffer, 15, 0, FULL_SHADE);
-						JE_textShade(VGAScreen, 150, (i * 12) + 65, t2kHighScores[table][i].playerName, 15, 2, FULL_SHADE);
+						JE_textShade(VGAScreen, 150, (i * 12) + 65, saves.scores[table][i].playerName, 15, 2, FULL_SHADE);
 					}
 				}
 
@@ -2315,7 +2315,7 @@ void JE_highScoreCheck(void)
 
 				fade_palette(colors, 15, 0, 255);
 
-				snprintf(buffer, sizeof(buffer), "~#%d:~  %d", slot+1, (int)t2kHighScores[table][slot].score);
+				snprintf(buffer, sizeof(buffer), "~#%d:~  %d", slot+1, (int)saves.scores[table][slot].score);
 
 				frameCountMax = 6;
 				textGlowFont = TINY_FONT;
@@ -2323,7 +2323,7 @@ void JE_highScoreCheck(void)
 				textGlowBrightness = 10;
 				JE_outTextGlow(VGAScreenSeg,  20, (slot * 12) + 65, buffer);
 				textGlowBrightness = 10;
-				JE_outTextGlow(VGAScreenSeg, 150, (slot * 12) + 65, t2kHighScores[table][slot].playerName);
+				JE_outTextGlow(VGAScreenSeg, 150, (slot * 12) + 65, saves.scores[table][slot].playerName);
 				textGlowBrightness = 10;
 				JE_outTextGlow(VGAScreenSeg, JE_fontCenter(miscText[4], TINY_FONT), 180, miscText[4]);
 
