@@ -1,7 +1,6 @@
 // Extra session recipes exercise real menus and SDL virtual-controller events.
 #include "joystick.h"
 #include "loudness.h"
-#include "video_scale.h"
 
 enum { EXTRA_NONE, EXTRA_MAP, EXTRA_SETUP, EXTRA_CONTROLLER };
 static struct
@@ -11,7 +10,7 @@ static struct
 	unsigned int detail_seen, speed_seen, juke_step;
 	Uint64 juke_frame_base;
 	int menu, selection, picker, picker_selection, picker_count, picker_saved, picker_size;
-	int saved_scaler, saved_display, saved_music_device;
+	int saved_display, saved_music_device;
 	unsigned int saved_detail, saved_speed, saved_music_volume, saved_effects_volume;
 	bool saved_art, saved_haze, saved_music_disabled, saved_samples_disabled;
 	bool top_done, live_done, quit_chosen, juke_started, juke_done, setup_poll_ready;
@@ -94,7 +93,6 @@ static void extra_push_key(SDL_Scancode key)
 
 static void extra_save_settings(void)
 {
-	extra.saved_scaler = scaler;
 	extra.saved_display = fullscreen_display;
 	extra.saved_music_device = music_device;
 	extra.saved_art = hd_art_enabled;
@@ -109,14 +107,29 @@ static void extra_save_settings(void)
 
 static void extra_settings_restored(void)
 {
-	extra_require(scaler == extra.saved_scaler &&
-	              fullscreen_display == extra.saved_display && music_device == extra.saved_music_device &&
+	extra_require(fullscreen_display == extra.saved_display && music_device == extra.saved_music_device &&
 	              hd_art_enabled == extra.saved_art && haze_setting == extra.saved_haze &&
 	              processorType == extra.saved_detail && gameSpeed == extra.saved_speed &&
 	              tyrMusicVolume == extra.saved_music_volume && fxVolume == extra.saved_effects_volume &&
 	              music_disabled == extra.saved_music_disabled && samples_disabled == extra.saved_samples_disabled,
 	              "Setup recipe did not restore its settings");
 }
+
+// The top-level Setup walk: Graphics (Display on desktop only), Sound, Jukebox, Done.
+enum { SETUP_PICKER_DISPLAY, SETUP_PICKER_ART, SETUP_PICKER_HAZE, SETUP_PICKER_MUSIC_DEVICE, SETUP_VOLUME, SETUP_JUKEBOX, SETUP_DONE };
+#if defined(__ANDROID__) || defined(ANDROID)
+#define SETUP_GRAPHICS_FIRST 0
+#else
+#define SETUP_GRAPHICS_FIRST 1
+#endif
+static const struct { int menu, selection, kind; } extra_setup_items[] = {
+#if !defined(__ANDROID__) && !defined(ANDROID)
+	{2, 0, SETUP_PICKER_DISPLAY},
+#endif
+	{2, SETUP_GRAPHICS_FIRST, SETUP_PICKER_ART}, {2, SETUP_GRAPHICS_FIRST + 1, SETUP_PICKER_HAZE}, {2, SETUP_GRAPHICS_FIRST + 2, SETUP_DONE},
+	{3, 0, SETUP_VOLUME}, {3, 1, SETUP_VOLUME}, {3, 2, SETUP_PICKER_MUSIC_DEVICE}, {3, 3, SETUP_DONE},
+	{1, 2, SETUP_JUKEBOX}, {1, 4, SETUP_DONE},
+};
 
 static void extra_session_start(void)
 {
@@ -197,8 +210,8 @@ static void extra_modal_end(void)
 {
 	if (extra.kind == EXTRA_SETUP && !strcmp(ui_modal, "setup-all"))
 	{
-		extra_require(extra.top_item == 11 && extra.top_seen == 0x7ff && extra.juke_done,
-		              "top-level Setup recipe is incomplete");
+		extra_require(extra.top_item == COUNTOF(extra_setup_items) && extra.top_seen == (1u << COUNTOF(extra_setup_items)) - 1 &&
+		              extra.juke_done, "top-level Setup recipe is incomplete");
 		extra_settings_restored();
 		extra.top_done = true;
 	}
@@ -277,7 +290,8 @@ void dev_harness_setup_poll(int menu, int selection, int picker, int picker_sele
 	if (extra.kind != EXTRA_SETUP || !ui_modal || strcmp(ui_modal, "setup-all")) return;
 	if (menu == -1)
 	{
-		extra_require(extra.top_item == 9 && !extra.juke_started, "unexpected Jukebox invocation");
+		extra_require(extra.top_item < COUNTOF(extra_setup_items) && extra_setup_items[extra.top_item].kind == SETUP_JUKEBOX &&
+		              !extra.juke_started, "unexpected Jukebox invocation");
 		extra.juke_started = true;
 		extra.juke_frame_base = frame_number;
 	}
@@ -300,24 +314,19 @@ void dev_harness_setup_poll(int menu, int selection, int picker, int picker_sele
 
 static int extra_picker_value(unsigned int item)
 {
-	switch (item)
+	switch (extra_setup_items[item].kind)
 	{
-	case 0: return fullscreen_display + 1;
-	case 1: return scaler;
-	case 2: return !hd_art_enabled;
-	case 3: return !haze_setting;
-	case 7: return music_device;
+	case SETUP_PICKER_DISPLAY: return fullscreen_display + 1;
+	case SETUP_PICKER_ART: return !hd_art_enabled;
+	case SETUP_PICKER_HAZE: return !haze_setting;
+	case SETUP_PICKER_MUSIC_DEVICE: return music_device;
 	default: input_fail("unexpected Setup picker");
 	}
 }
 
 static int extra_picker_applied_value(void)
 {
-	int selected = (extra.picker_saved + 1) % extra.picker_size;
-#if defined(__ANDROID__) || defined(ANDROID)
-	if (extra.top_item == 0 && selected == 0) selected = 1;
-#endif
-	return selected;
+	return (extra.picker_saved + 1) % extra.picker_size;
 }
 
 static SDL_Scancode extra_picker_key(void)
@@ -366,11 +375,9 @@ static SDL_Scancode extra_picker_key(void)
 
 static SDL_Scancode extra_setup_key(void)
 {
-	// Graphics: Display, Scaler, Art, Haze, Done; Sound: two volumes, device, Done; Jukebox, Done.
-	static const int menus[] = {2, 2, 2, 2, 2, 3, 3, 3, 3, 1, 1};
-	static const int selections[] = {0, 1, 2, 3, 4, 0, 1, 2, 3, 2, 4};
-	extra_require(extra.top_item < COUNTOF(menus), "extra top-level Setup input");
-	int menu = menus[extra.top_item], selection = selections[extra.top_item];
+	extra_require(extra.top_item < COUNTOF(extra_setup_items), "extra top-level Setup input");
+	const int menu = extra_setup_items[extra.top_item].menu, selection = extra_setup_items[extra.top_item].selection;
+	const int kind = extra_setup_items[extra.top_item].kind;
 	if (extra.menu != menu)
 	{
 		extra_require(extra.menu == 1 && extra.picker == 0, "unexpected Setup submenu");
@@ -382,8 +389,8 @@ static SDL_Scancode extra_setup_key(void)
 		extra_require(extra.picker == 0, "wrong menu item owns the Setup picker");
 		return SDL_SCANCODE_DOWN;
 	}
-	if (extra.top_item <= 3 || extra.top_item == 7) return extra_picker_key();
-	if (extra.top_item == 5 || extra.top_item == 6)
+	if (kind <= SETUP_PICKER_MUSIC_DEVICE) return extra_picker_key();
+	if (kind == SETUP_VOLUME)
 	{
 		static const SDL_Scancode keys[] = {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
 		                                  SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN};
@@ -392,7 +399,7 @@ static SDL_Scancode extra_setup_key(void)
 		extra.volume_step = 0;
 		return SDL_SCANCODE_DOWN;
 	}
-	if (extra.top_item == 9) return SDL_SCANCODE_RETURN;
+	if (kind == SETUP_JUKEBOX) return SDL_SCANCODE_RETURN;
 	extra.top_seen |= 1 << extra.top_item++;
 	return SDL_SCANCODE_RETURN;
 }

@@ -2,6 +2,13 @@
 
 This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## Unreleased
+
+### Changed
+
+- Setup → Graphics has no Scaler, which only picked a window size; a saved scaler is ignored. The desktop window opens at 768×432 and can't be made smaller.
+- On Android, Setup → Graphics has no Display item, since the game always runs fullscreen there.
+
 ## v1.0.0 — 2026-11-14
 
 These changes are relative to upstream [OpenTyrian2000](https://github.com/andyvand/opentyrian2000).

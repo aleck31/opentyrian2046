@@ -27,7 +27,6 @@
 #include "opentyr.h"
 #include "video.h"
 #include "view.h"
-#include "video_scale.h"
 #include "font.h"
 
 #include "player.h"
@@ -35,11 +34,7 @@
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
 #else
-#ifdef WITH_SDL
-#include <SDL.h>
-#else
 #include <SDL2/SDL.h>
-#endif
 #endif
 
 #include <stdio.h>
@@ -54,20 +49,12 @@ Sint32 lastmouse_x, lastmouse_y;
 JE_boolean mouse_pressed[4] = {false, false, false, false};
 Sint32 mouse_x, mouse_y;
 
-#ifdef WITH_SDL
-bool windowHasFocus = true;
-#else
 bool windowHasFocus = false;
-#endif
 
 #ifdef WITH_SDL3
 Uint8 keysactive[SDL_SCANCODE_COUNT] = { 0 };
 #else
 Uint8 keysactive[SDL_NUM_SCANCODES] = { 0 };
-#endif
-
-#ifdef WITH_SDL1
-bool fullscreen_enabled = false;
 #endif
 
 bool new_text;
@@ -125,52 +112,19 @@ void init_keyboard(void)
 	newkey = newmouse = false;
 	keydown = mousedown = false;
 
-#ifdef WITH_SDL
-#ifndef WITH_SDL1
-    inputInit();
-#else
-    SDL_EnableKeyRepeat(500, 60);
-#endif
-#endif
-
 #ifdef WITH_SDL3
     SDL_HideCursor();
 #else
 	SDL_ShowCursor(SDL_FALSE);
 #endif
 
-#ifndef WITH_SDL
 #if SDL_VERSION_ATLEAST(2, 26, 0)
 	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");
 #endif
 #ifdef WITH_SDL3
     SDL_SetHint(SDL_HINT_MOUSE_EMULATE_WARP_WITH_RELATIVE, "0");
 #endif
-#endif
 }
-
-#ifdef WITH_SDL1
-#ifdef _DEBUG
-bool input_grab_enabled = false;
-#else
-bool input_grab_enabled = true;
-#endif
-
-void input_grab( bool enable )
-{
-#if defined(TARGET_GP2X) || defined(TARGET_DINGUX)
-    enable = true;
-#endif
-    
-    input_grab_enabled = enable || fullscreen_enabled;
-    
-    SDL_ShowCursor(mouseRelativeEnabled ? SDL_DISABLE : SDL_ENABLE);
-
-#ifdef NDEBUG
-    SDL_WM_GrabInput(input_grab_enabled ? SDL_GRAB_ON : SDL_GRAB_OFF);
-#endif
-}
-#endif
 
 #ifdef WITH_SDL3
 void mouseSetRelative(SDL_Window *window, bool enable)
@@ -178,7 +132,7 @@ void mouseSetRelative(SDL_Window *window, bool enable)
 void mouseSetRelative(bool enable)
 #endif
 {
-#if !defined(ANDROID) && !defined(__ANDROID__) && !defined(IOS) && !defined(VITA) && !defined(WITH_SDL) && !defined(WITH_SDL3_ESP)
+#if !defined(ANDROID) && !defined(__ANDROID__) && !defined(IOS) && !defined(VITA) && !defined(WITH_SDL3_ESP)
 #ifdef WITH_SDL3
     SDL_SetWindowRelativeMouseMode(window, enable && windowHasFocus);
 #else
@@ -226,7 +180,7 @@ void keyboard_pointer_absolute(bool absolute)
 // Touch screens and air mice steer the ship towards the pointer; desktop mice move it by their relative motion.
 static bool pointer_absolute(void)
 {
-#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL) || defined(WITH_SDL3_ESP)
+#if defined(ANDROID) || defined(__ANDROID__) || defined(IOS) || defined(VITA) || defined(WITH_SDL3_ESP)
 	return true;
 #else
 	return pointer_absolute_forced;
@@ -278,15 +232,8 @@ void service_SDL_events(JE_boolean clear_new)
 #endif
 	SDL_Event ev;
 
-#if (defined(WITH_SDL) && CONFIG_TOUCH_ENABLED) || defined(WITH_SDL1)
-    Sint32 mxrel = 0;
-    Sint32 myrel = 0;
-#endif
-
-#ifndef WITH_SDL
     Sint32 bx = 0;
     Sint32 by = 0;
-#endif
 
 	if (clear_new)
 	{
@@ -295,7 +242,6 @@ void service_SDL_events(JE_boolean clear_new)
 		new_text = false;
 	}
 
-#ifndef WITH_SDL
 	while (SDL_PollEvent(&ev))
 	{
 #if defined(OPENTYRIAN_DEV_HARNESS) && defined(WITH_SDL3)
@@ -358,17 +304,13 @@ void service_SDL_events(JE_boolean clear_new)
                 if (ev.key.mod & SDL_KMOD_ALT && ev.key.scancode == SDL_SCANCODE_RETURN)
 #else
 			case SDL_KEYDOWN:
-#ifndef WITH_SDL
                 if (ev.key.keysym.mod & KMOD_ALT && ev.key.keysym.scancode == SDL_SCANCODE_RETURN)
 #endif
-#endif
-#ifndef WITH_SDL
 				/* <alt><enter> toggle fullscreen */
 				{
 					toggle_fullscreen();
 					break;
 				}
-#endif
 
 #ifdef WITH_SDL3
                 keysactive[ev.key.scancode] = 1;
@@ -586,196 +528,6 @@ void service_SDL_events(JE_boolean clear_new)
 				break;
 		}
 	}
-#else
-#ifndef WITH_SDL1
-    while(SDL_PollEvent(&ev))
-    {
-#if CONFIG_TOUCH_ENABLED
-        mouseInactive = false;
-        newmouse = true;
-
-        if (ev.motion.state == SDL_PRESSED)
-        {
-            mouse_x = ev.motion.x;
-            mouse_y = ev.motion.y;
-
-            mapWindowPointToScreen(&mouse_x, &mouse_y);
-
-            lastmouse_x = mouse_x;
-            lastmouse_y = mouse_y;
-        }
-                
-        if (mouseRelativeEnabled)
-        {
-            if (isNetworkGame)
-            {
-                mxrel = mouse_x - player[thisPlayerNum ? thisPlayerNum - 1 : 0].x;
-                myrel = mouse_y - player[thisPlayerNum ? thisPlayerNum - 1 : 0].y;
-            } else if (twoPlayerMode) {
-                mxrel = mouse_x - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].x;
-                myrel = mouse_y - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].y;
-            } else {
-                mxrel = mouse_x - player[0].x;
-                myrel = mouse_y - player[0].y;
-            }
-
-            if (ev.motion.state == SDL_PRESSED)
-            {
-                mouseWindowXRelative += mxrel;
-                mouseWindowYRelative += myrel;
-            }
-        }
-
-        mousedown = ev.motion.state == SDL_PRESSED ? true : false;
-        mouse_pressed[0] = ev.motion.state == SDL_PRESSED ? true : false;
-#endif
-
-        keysactive[ev.key.keysym.sym] = ev.key.state;
-        if(ev.key.state)
-        {
-            keysactive[ev.key.keysym.scancode] = 1;
-        } else {
-            keysactive[ev.key.keysym.scancode] = 0;
-        }
-        keydown = ev.key.state;
-        newkey = ev.key.state;
-        lastkey_scan = ev.key.keysym.scancode;
-        lastkey_mod = ev.key.keysym.mod;
-    }
-#else
-    while (SDL_PollEvent(&ev))
-        {
-            switch (ev.type)
-            {
-                case SDL_ACTIVEEVENT:
-                    if (ev.active.state == SDL_APPINPUTFOCUS && !ev.active.gain)
-                        input_grab(false);
-                    break;
-                
-                case SDL_MOUSEMOTION:
-                    mouse_x = ev.motion.x * vga_width / scalers[scaler].width;
-                    mouse_y = ev.motion.y * vga_height / scalers[scaler].height;
-
-                    if (mouseRelativeEnabled)
-                    {
-                        if (isNetworkGame)
-                        {
-                            mxrel = mouse_x - player[thisPlayerNum ? thisPlayerNum - 1 : 0].x;
-                            myrel = mouse_y - player[thisPlayerNum ? thisPlayerNum - 1 : 0].y;
-                        } else if (twoPlayerMode) {
-                            mxrel = mouse_x - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].x;
-                            myrel = mouse_y - player[mousePlayerNumber ? mousePlayerNumber - 1 : 0].y;
-                        } else {
-                            mxrel = mouse_x - player[0].x;
-                            myrel = mouse_y - player[0].y;
-                        }
-
-                        mouseWindowXRelative += mxrel;
-                        mouseWindowYRelative += myrel;
-                    }
-                    break;
-
-                case SDL_KEYDOWN:
-                    if (ev.key.keysym.mod & KMOD_CTRL)
-                    {
-                        /* <ctrl><bksp> emergency kill */
-                        if (ev.key.keysym.sym == SDLK_BACKSPACE)
-                        {
-                            puts("\n\n\nCtrl+Backspace pressed. Doing emergency quit.\n");
-                            SDL_Quit();
-                            exit(1);
-                        }
-                        
-                        /* <ctrl><f10> toggle input grab */
-                        if (ev.key.keysym.sym == SDLK_F10)
-                        {
-                            input_grab(!input_grab_enabled);
-                            break;
-                        }
-                    }
-                    
-                    if (ev.key.keysym.mod & KMOD_ALT)
-                    {
-                        /* <alt><enter> toggle fullscreen */
-                        if (ev.key.keysym.sym == SDLK_RETURN)
-                        {
-                            if (!init_scaler(scaler, !fullscreen_enabled) && // try new fullscreen state
-                                !init_any_scaler(!fullscreen_enabled) &&     // try any scaler in new fullscreen state
-                                !init_scaler(scaler, fullscreen_enabled))    // revert on fail
-                            {
-                                exit(EXIT_FAILURE);
-                            }
-                            break;
-                        }
-                        
-                        /* <alt><tab> disable input grab and fullscreen */
-                        if (ev.key.keysym.sym == SDLK_TAB)
-                        {
-                            if (!init_scaler(scaler, false) &&             // try windowed
-                                !init_any_scaler(false) &&                 // try any scaler windowed
-                                !init_scaler(scaler, fullscreen_enabled))  // revert on fail
-                            {
-                                exit(EXIT_FAILURE);
-                            }
-                            
-                            input_grab(false);
-                            break;
-                        }
-                    }
-
-                    keysactive[ev.key.keysym.sym] = 1;
-                    
-                    newkey = true;
-                    keydown = ev.key.state;
-                    newkey = ev.key.state;
-                    lastkey_scan = ev.key.keysym.sym;
-                    lastkey_mod = ev.key.keysym.mod;
-                    keydown = true;
-                    return;
-
-                case SDL_KEYUP:
-                    keysactive[ev.key.keysym.sym] = 0;
-                    keydown = false;
-                    return;
-
-                case SDL_MOUSEBUTTONDOWN:
-                    if (!input_grab_enabled)
-                    {
-                        input_grab(true);
-                        break;
-                    }
-                    // fall through
-                case SDL_MOUSEBUTTONUP:
-                    if (ev.type == SDL_MOUSEBUTTONDOWN)
-                    {
-                        newmouse = true;
-                        lastmouse_but = ev.button.button;
-                        lastmouse_x = ev.button.x * vga_width / scalers[scaler].width;
-                        lastmouse_y = ev.button.y * vga_height / scalers[scaler].height;
-                        mousedown = true;
-                    }
-                    else
-                    {
-                        mousedown = false;
-                    }
-                    switch (ev.button.button)
-                    {
-                        case SDL_BUTTON_LEFT:
-                            mouse_pressed[0] = mousedown; break;
-                        case SDL_BUTTON_RIGHT:
-                            mouse_pressed[1] = mousedown; break;
-                        case SDL_BUTTON_MIDDLE:
-                            mouse_pressed[2] = mousedown; break;
-                    }
-                    break;
-                case SDL_QUIT:
-                    /* TODO: Call the cleanup code here. */
-                    exit(0);
-                    break;
-            }
-        }
-#endif
-#endif
 }
 
 void JE_clearKeyboard(void)

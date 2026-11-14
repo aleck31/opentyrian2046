@@ -31,7 +31,6 @@
 #include "varz.h"
 #include "vga256d.h"
 #include "video.h"
-#include "video_scale.h"
 #include "wide_polish.h"
 
 #include <stdio.h>
@@ -275,11 +274,6 @@ bool load_opentyrian_config(void)
 	// defaults
 	i18n_chinese = false;
 	fullscreen_display = -1;
-#if defined(VITA) || defined(WITH_SDL3_ESP) || defined(ANDROID) || defined(__ANDROID__)
-    set_scaler_by_name("None");
-#else
-	set_scaler_by_name("Scale2x");
-#endif
 	memcpy(keySettings, defaultKeySettings, sizeof(keySettings));
 	memcpy(mouseSettings, defaultMouseSettings, sizeof(mouseSettings));
 	
@@ -301,12 +295,9 @@ bool load_opentyrian_config(void)
 	section = config_find_section(config, "video", NULL);
 	if (section != NULL)
 	{
+		// Old files may still hold a "scaler" item; nothing reads it.
 		config_get_int_option(section, "fullscreen", &fullscreen_display);
-		
-		const char *scaler;
-		if (config_get_string_option(section, "scaler", &scaler))
-			set_scaler_by_name(scaler);
-		
+
 		const char *art;
 		if (config_get_string_option(section, "art", &art))
 			hd_art_enabled = strcmp(art, "classic") != 0;
@@ -397,9 +388,7 @@ bool save_opentyrian_config(void)
 		exit(EXIT_FAILURE);  // out of memory
 	
 	config_set_int_option(section, "fullscreen", fullscreen_display);
-	
-	config_set_string_option(section, "scaler", scalers[scaler].name);
-	
+
 	config_set_string_option(section, "art", hd_art_enabled ? "hd" : "classic");
 	config_set_string_option(section, "haze", haze_setting ? "on" : "off");
 

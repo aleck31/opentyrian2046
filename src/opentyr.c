@@ -58,7 +58,6 @@
 #include "varz.h"
 #include "vga256d.h"
 #include "video.h"
-#include "video_scale.h"
 #include "view.h"
 #include "hud.h"
 #include "wide_polish.h"
@@ -119,27 +118,19 @@
 #endif
 #endif
 
-#ifdef WITH_SDL
-#define init_scaler(a) init_scaler(a, true)
-#endif
-
 const char *opentyrian_str = "OpenTyrian " TYRIAN_VERSION;
 const char *opentyrian_version = OPENTYRIAN_VERSION;
 
+// Android is always fullscreen, so Setup has no Display item there.
+#if !defined(ANDROID) && !defined(__ANDROID__)
+#define SETUP_DISPLAY_ITEM
+
 static size_t getDisplayPickerItemsCount(void)
 {
-#ifdef WITH_SDL
-    return 1;
-#else
-#ifdef WITH_SDL3
-    int count = 0;
-    SDL_GetDisplays(&count);
+	int count = 0;
+	SDL_free(SDL_GetDisplays(&count));
 
-    return 1 + count;
-#else
-	return 1 + (size_t)SDL_GetNumVideoDisplays();
-#endif
-#endif
+	return 1 + (size_t)count;
 }
 
 static const char * getDisplayPickerItem(size_t i, char *buffer, size_t bufferSize)
@@ -149,19 +140,6 @@ static const char * getDisplayPickerItem(size_t i, char *buffer, size_t bufferSi
 
 	snprintf(buffer, bufferSize, "Display %d", (int)i);
 	return buffer;
-}
-
-#ifndef WITH_SDL
-static size_t getScalerPickerItemsCount(void)
-{
-	return (size_t)scalers_count;
-}
-
-static const char * getScalerPickerItem(size_t i, char *buffer, size_t bufferSize)
-{
-	(void)buffer, (void)bufferSize;
-
-	return scalers[i].name;
 }
 #endif
 
@@ -231,9 +209,6 @@ void setupMenu(void)
 		MENU_ITEM_JUKEBOX,
 		MENU_ITEM_DESTRUCT,
 		MENU_ITEM_DISPLAY,
-#ifndef WITH_SDL
-		MENU_ITEM_SCALER,
-#endif
 		MENU_ITEM_ART,
 		MENU_ITEM_HAZE,
 		MENU_ITEM_MUSIC_VOLUME,
@@ -281,9 +256,8 @@ void setupMenu(void)
 		[MENU_GRAPHICS] = {
 			.header = "Graphics",
 			.items = {
+#ifdef SETUP_DISPLAY_ITEM
 				{ MENU_ITEM_DISPLAY, "Display:", "Change the display mode.", getDisplayPickerItemsCount, getDisplayPickerItem },
-#ifndef WITH_SDL
-				{ MENU_ITEM_SCALER, "Scaler:", "Change the pixel art scaling algorithm.", getScalerPickerItemsCount, getScalerPickerItem },
 #endif
 				{ MENU_ITEM_ART, "Art:", "Choose HD or classic artwork.", getArtPickerItemsCount, getArtPickerItem },
 				{ MENU_ITEM_HAZE, "Haze:", "Dims the wide view outside the classic playfield.", getHazePickerItemsCount, getHazePickerItem },
@@ -389,12 +363,6 @@ void setupMenu(void)
 
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, value, normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
 				break;
-
-#ifndef WITH_SDL
-			case MENU_ITEM_SCALER:
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, scalers[scaler].name, normal_font, left_aligned, 15, -3 + (selected ? 2 : 0) + (disabled ? -4 : 0), false, 2);
-				break;
-#endif
 
 			case MENU_ITEM_LANGUAGE:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, getLanguagePickerItem(i18n_chinese ? 1 : 0, NULL, 0), normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
@@ -529,9 +497,6 @@ void setupMenu(void)
 									switch (menuItems[*selectedMenuItemIndex].id)
 									{
 									case MENU_ITEM_DISPLAY:
-#ifndef WITH_SDL
-									case MENU_ITEM_SCALER:
-#endif
 									case MENU_ITEM_MUSIC_DEVICE:
 									case MENU_ITEM_LANGUAGE:
 									{
@@ -729,16 +694,6 @@ void setupMenu(void)
 					pickerSelectedIndex = (size_t)(fullscreen_display + 1);
 					break;
 				}
-#ifndef WITH_SDL
-				case MENU_ITEM_SCALER:
-				{
-					JE_playSampleNum(S_CLICK);
-
-					currentPicker = selectedMenuItemId;
-					pickerSelectedIndex = scaler;
-					break;
-				}
-#endif
 				case MENU_ITEM_LANGUAGE:
 					JE_playSampleNum(S_CLICK);
 					currentPicker = selectedMenuItemId;
@@ -891,27 +846,10 @@ void setupMenu(void)
 				{
 				case MENU_ITEM_DISPLAY:
 				{
-#ifndef WITH_SDL
 					if ((int)pickerSelectedIndex - 1 != fullscreen_display)
 						reinit_fullscreen((int)pickerSelectedIndex - 1);
-#endif
 					break;
 				}
-#ifndef WITH_SDL
-                case MENU_ITEM_SCALER:
-				{
-					if (pickerSelectedIndex != scaler)
-					{
-						const int oldScaler = scaler;
-						if (!init_scaler((unsigned int)pickerSelectedIndex) &&  // try new scaler
-							!init_scaler(oldScaler))              // revert on fail
-						{
-							exit(EXIT_FAILURE);
-						}
-					}
-					break;
-				}
-#endif
 				case MENU_ITEM_LANGUAGE:
 					i18n_chinese = pickerSelectedIndex == 1;
 					save_opentyrian_config();

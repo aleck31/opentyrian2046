@@ -25,7 +25,6 @@
 #include "keyboard.h"
 #include "opentyr.h"
 #include "palette.h"
-#include "video_scale.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -40,37 +39,25 @@ SDL_Surface *VGAScreen, *VGAScreenSeg;
 SDL_Surface *VGAScreen2;
 SDL_Surface *game_screen;
 
-#ifndef WITH_SDL
 SDL_Window *main_window = NULL;
 static SDL_Renderer *main_window_renderer = NULL;
-#endif
 
-#ifdef WITH_SDL3
 #if defined(ANDROID) || defined(__ANDROID__)
 SDL_PixelFormatDetailsPtr main_window_tex_format = NULL;
 #else
 const SDL_PixelFormatDetails *main_window_tex_format = NULL;
 #endif
-#else
-SDL_PixelFormat *main_window_tex_format = NULL;
-#endif
 
-#ifndef WITH_SDL
 static SDL_Texture *main_window_texture = NULL;
-#endif
-
-static ScalerFunction scaler_function;
 static Uint32 texture_format, texture_rgb_format;
 static SDL_Palette *texture_palette;
-
-#ifndef WITH_SDL
 static bool texture_linear;
 
 static SDL_Texture *create_output_texture(int width, int height, bool linear)
 {
 	SDL_Texture *texture = NULL;
 	texture_format = texture_rgb_format;
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 	// Palette shader interpolation rounds differently from RGB hardware filtering.
 	bool indexed = !linear, required = false;
 	texture_linear = linear;
@@ -110,9 +97,36 @@ static SDL_Texture *create_output_texture(int width, int height, bool linear)
 	return texture;
 }
 
+// Converts the indexed canvas through rgb_palette into a texture of the same size.
+static void upload_rgb(SDL_Surface *surface, SDL_Texture *texture)
+{
+	float texture_w, texture_h;
+	SDL_GetTextureSize(texture, &texture_w, &texture_h);
+	if ((int)texture_w != surface->w || (int)texture_h != surface->h)
+	{
+		SDL_Log("Texture upload skipped: %dx%d canvas, %gx%g texture", surface->w, surface->h, texture_w, texture_h);
+		return;
+	}
+	void *pixels;
+	int pitch;
+	if (!SDL_LockTexture(texture, NULL, &pixels, &pitch))
+	{
+		SDL_Log("Texture upload skipped: %s", SDL_GetError());
+		return;
+	}
+	for (int y = 0; y < surface->h; ++y)
+	{
+		const Uint8 *src = (const Uint8 *)surface->pixels + y * surface->pitch;
+		Uint32 *dst = (Uint32 *)((Uint8 *)pixels + y * pitch);
+		for (int x = 0; x < surface->w; ++x)
+			dst[x] = rgb_palette[src[x]];
+	}
+	SDL_UnlockTexture(texture);
+}
+
 static void upload_canvas(SDL_Surface *surface, SDL_Texture *texture, SDL_Palette *palette)
 {
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 	if (palette)
 	{
 		SDL_Color colors[256];
@@ -128,12 +142,9 @@ static void upload_canvas(SDL_Surface *surface, SDL_Texture *texture, SDL_Palett
 		return;
 	}
 #endif
-	nn_32(surface, texture);
+	upload_rgb(surface, texture);
 }
 
-#endif
-
-#ifndef WITH_SDL
 static void init_renderer(void);
 static void deinit_renderer(void);
 static void init_texture(void);
@@ -141,241 +152,23 @@ static void deinit_texture(void);
 
 static int window_get_display_index(void);
 static void window_center_in_display(int display_index);
+static SDL_Point minimum_window_size(void);
 static void calc_dst_render_rect(SDL_Surface *src_surface, SDL_Rect *dst_rect);
+static void scale_and_flip(SDL_Surface *);
 #ifdef OPENTYRIAN_DEV_HARNESS
 static void test_video_transforms(void);
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 static void test_palette_upload(void);
 #endif
 #endif
-#endif
 
-#ifndef WITH_SDL
-static void scale_and_flip(SDL_Surface *);
-#endif
-
-#ifdef WITH_SDL
-void init_video( void )
-{
-    if (SDL_WasInit(SDL_INIT_VIDEO))
-        return;
-
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == -1)
-    {
-        _fprintf(stderr, "error: failed to initialize SDL video: %s\n", SDL_GetError());
-        exit(1);
-    }
-
-    SDL_WM_SetCaption("OpenTyrian 2000", NULL);
-
-#ifndef WITH_SDL1
-    main_window_tex_format = malloc(sizeof(*main_window_tex_format));
-    main_window_tex_format->palette=NULL;
-    main_window_tex_format->BitsPerPixel=16;
-    main_window_tex_format->BytesPerPixel=2;
-    main_window_tex_format->Rshift=11;
-    main_window_tex_format->Gshift=5;
-    main_window_tex_format->Bshift=0;
-    main_window_tex_format->Ashift=0;
-    main_window_tex_format->Rmask=0x1f<<main_window_tex_format->Rshift;
-    main_window_tex_format->Gmask=0x3f<<main_window_tex_format->Gshift;
-    main_window_tex_format->Bmask=0x1f<<main_window_tex_format->Bshift;
-    main_window_tex_format->Amask=0;
-    main_window_tex_format->Rloss=3;
-    main_window_tex_format->Gloss=2;
-    main_window_tex_format->Bloss=3;
-    main_window_tex_format->Aloss=0;
-    main_window_tex_format->colorkey=0;
-    main_window_tex_format->alpha=0;
-#endif
-
-    VGAScreen = VGAScreenSeg = SDL_CreateRGBSurface(SDL_SWSURFACE, vga_width, vga_height, 8, 0, 0, 0, 0);
-    VGAScreen2 = SDL_CreateRGBSurface(SDL_SWSURFACE, vga_width, vga_height, 8, 0, 0, 0, 0);
-    game_screen = SDL_CreateRGBSurface(SDL_SWSURFACE, vga_width, vga_height, 8, 0, 0, 0, 0);
-    
-#ifndef WITH_SDL1
-    spi_lcd_clear();
-#endif
-
-    SDL_FillRect(VGAScreen, NULL, 0);
-
-#ifdef WITH_SDL1
-    if (!init_scaler(scaler, false) &&  // try desired scaler and desired fullscreen state
-        !init_any_scaler(false) &&      // try any scaler in desired fullscreen state
-        !init_any_scaler(!false))       // try any scaler in other fullscreen state
-    {
-        _fprintf(stderr, "error: failed to initialize any supported video mode\n");
-        while(1) SDL_Delay(1);
-        exit(EXIT_FAILURE);
-    }
-#endif
-}
-
-int can_init_scaler( unsigned int new_scaler, bool fullscreen )
-{
-    if (new_scaler >= scalers_count)
-        return false;
-    
-    int w = scalers[new_scaler].width,
-        h = scalers[new_scaler].height;
-    int flags = SDL_SWSURFACE | SDL_HWPALETTE | (fullscreen ? SDL_FULLSCREEN : 0);
-
-    // test each bitdepth
-    for (uint bpp = 32; bpp > 0; bpp -= 8)
-    {
-        uint temp_bpp = SDL_VideoModeOK(w, h, bpp, flags);
-        
-        if ((temp_bpp == 32 && scalers[new_scaler].scaler32) ||
-            (temp_bpp == 16 && scalers[new_scaler].scaler16))
-        {
-            return temp_bpp;
-        }
-        else if (temp_bpp == 24 && scalers[new_scaler].scaler32)
-        {
-            // scalers don't support 24 bpp because it's a pain
-            // so let SDL handle the conversion
-            return 32;
-        }
-    }
-    
-    return 0;
-}
-
-bool init_scaler( unsigned int new_scaler, bool fullscreen )
-{
-    int w = scalers[new_scaler].width,
-        h = scalers[new_scaler].height;
-    int bpp = can_init_scaler(new_scaler, fullscreen);
-    int flags = SDL_SWSURFACE | SDL_HWPALETTE | (fullscreen ? SDL_FULLSCREEN : 0);
-    
-    if (bpp == 0)
-        return false;
-    
-    SDL_Surface *const surface = SDL_SetVideoMode(w, h, bpp, flags);
-    
-    if (surface == NULL)
-    {
-        _fprintf(stderr, "error: failed to initialize %s video mode %dx%dx%d: %s\n", fullscreen ? "fullscreen" : "windowed", w, h, bpp, SDL_GetError());
-
-        return false;
-    }
-    
-    w = surface->w;
-    h = surface->h;
-    bpp = surface->format->BitsPerPixel;
-    
-    printf("initialized video: %dx%dx%d %s\n", w, h, bpp, fullscreen ? "fullscreen" : "windowed");
-
-    scaler = new_scaler;
-    main_window_tex_format = malloc(sizeof(*main_window_tex_format));
-    memcpy(main_window_tex_format, surface->format, sizeof(*main_window_tex_format));
-
-    switch (bpp)
-    {
-    case 32:
-        scaler_function = scalers[scaler].scaler32;
-        break;
-    case 16:
-        scaler_function = scalers[scaler].scaler16;
-        break;
-    default:
-        scaler_function = NULL;
-        break;
-    }
-    
-    if (scaler_function == NULL)
-    {
-        assert(false);
-        return false;
-    }
-
-    service_SDL_events(false);
-    
-    JE_showVGA();
-    
-    return true;
-}
-
-bool can_init_any_scaler( bool fullscreen )
-{
-    for (int i = scalers_count - 1; i >= 0; --i)
-        if (can_init_scaler(i, fullscreen) != 0)
-            return true;
-    
-    return false;
-}
-
-bool init_any_scaler( bool fullscreen )
-{
-    // attempts all scalers from last to first
-    for (int i = scalers_count - 1; i >= 0; --i)
-        if (init_scaler(i, fullscreen))
-            return true;
-    
-    return false;
-}
-
-void deinit_video( void )
-{
-    SDL_FreeSurface(VGAScreenSeg);
-    SDL_FreeSurface(VGAScreen2);
-    SDL_FreeSurface(game_screen);
-
-    if (main_window_tex_format)
-    {
-        free(main_window_tex_format);
-    }
-
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
-}
-
-void JE_clr256( SDL_Surface * screen)
-{
-    memset(screen->pixels, 0, screen->pitch * screen->h);
-}
-void JE_showVGA( void ) { scale_and_flip(VGAScreen); }
-
-void scale_and_flip( SDL_Surface *src_surface )
-{
-#ifdef WITH_SDL1
-    assert(src_surface->format->BitsPerPixel == 8);
-    
-    SDL_Surface *dst_surface = SDL_GetVideoSurface();
-    
-    assert(scaler_function != NULL);
-    scaler_function(src_surface, dst_surface);
-
-    SDL_Flip(dst_surface);
-#else
-    SDL_Flip(src_surface);
-#endif
-}
-#else
 void init_video(void)
 {
-#ifndef WITH_SDL3
-    if (SDL_WasInit(SDL_INIT_VIDEO) == -1)
-        return;
-
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == -1)
-    {
-        _fprintf(stderr, "error: failed to initialize SDL video: %s\n", SDL_GetError());
-        exit(1);
-    }
-#else
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) == false)
-    {
-        _fprintf(stderr, "error: failed to initialize SDL video: %s\n", SDL_GetError());
-        exit(1);
-    }
-
-    if (SDL_WasInit(SDL_INIT_VIDEO) == false)
-    {
-        if (SDL_Init(SDL_INIT_VIDEO) == false) {
-            return;
-        }
-    }
-#endif
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+	{
+		_fprintf(stderr, "error: failed to initialize SDL video: %s\n", SDL_GetError());
+		exit(1);
+	}
 
 	// Indexed composition dimensions are independent of the window.
 	VGAScreen = VGAScreenSeg = render_create_target(render_context.ui_width, render_context.ui_height, render_context.scale);
@@ -395,46 +188,19 @@ void init_video(void)
 
 	JE_clr256(VGAScreen);
 
-	// Create the window with a temporary initial size, hidden until we set up the
-	// scaler and find the true window size
-#ifdef WITH_SDL3
-#if defined(__PS2__)
-    main_window = SDL_CreateWindow(opentyrian_str, 640, 480, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN);
-#elif defined(IOS) || defined(__3DS__)
-    main_window = SDL_CreateWindow(opentyrian_str, vga_width, vga_height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN);
-#else
-#ifdef CONFIG_IDF_TARGET
-#if CONFIG_BSP_DISPLAY_ROTATION_SWAP_XY
-    main_window = SDL_CreateWindow(opentyrian_str, CONFIG_BSP_DISPLAY_HEIGHT, CONFIG_BSP_DISPLAY_WIDTH, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
-#else
-    main_window = SDL_CreateWindow(opentyrian_str, CONFIG_BSP_DISPLAY_WIDTH, CONFIG_BSP_DISPLAY_HEIGHT, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
-#endif
-#else
-    main_window = SDL_CreateWindow(opentyrian_str, vga_width, vga_height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
-#endif
-#endif
-#else
-#ifdef IOS
-    main_window = SDL_CreateWindow(opentyrian_str,
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        vga_width, vga_height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN);
-#else
-    main_window = SDL_CreateWindow(opentyrian_str,
-		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		vga_width, vga_height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
-#endif
-#endif
-
+	// Hidden until the display mode is applied
+	const SDL_Point minimum = minimum_window_size();
+	main_window = SDL_CreateWindow(opentyrian_str, minimum.x, minimum.y, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
 	if (main_window == NULL)
 	{
 		_fprintf(stderr, "error: failed to create window: %s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
+	SDL_SetWindowMinimumSize(main_window, minimum.x, minimum.y);
 
 	reinit_fullscreen(fullscreen_display);
 	init_renderer();
 	init_texture();
-	init_scaler(scaler);
 
 	SDL_ShowWindow(main_window);
 
@@ -444,7 +210,7 @@ void init_video(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 	if (getenv("OPENTYRIAN_VIDEO_TEST"))
 		test_video_transforms();
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 	if (getenv("OPENTYRIAN_PALETTE_TEST")) test_palette_upload();
 #endif
 	int window_w, window_h;
@@ -464,28 +230,18 @@ void deinit_video(void)
 
 	SDL_DestroyWindow(main_window);
 
-#ifdef WITH_SDL3
-    SDL_DestroySurface(VGAScreenSeg);
-    SDL_DestroySurface(VGAScreen2);
-    SDL_DestroySurface(game_screen);
-#else
-	SDL_FreeSurface(VGAScreenSeg);
-	SDL_FreeSurface(VGAScreen2);
-	SDL_FreeSurface(game_screen);
-#endif
+	SDL_DestroySurface(VGAScreenSeg);
+	SDL_DestroySurface(VGAScreen2);
+	SDL_DestroySurface(game_screen);
 
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
 static void init_renderer(void)
 {
-#ifdef WITH_SDL3
-    main_window_renderer = SDL_CreateRenderer(main_window, NULL);
-#else
-    main_window_renderer = SDL_CreateRenderer(main_window, -1, 0);
-#endif
+	main_window_renderer = SDL_CreateRenderer(main_window, NULL);
 
-    if (main_window_renderer == NULL)
+	if (main_window_renderer == NULL)
 	{
 		_fprintf(stderr, "error: failed to create renderer: %s\n", SDL_GetError());
 		exit(EXIT_FAILURE);
@@ -505,49 +261,22 @@ static void init_texture(void)
 {
 	assert(main_window_renderer != NULL);
 
-#ifdef WITH_SDL1
-    int bpp = main_window_tex_format->BitsPerPixel;
-#else
-#ifdef __PS2__
-    int bpp = 16;
-#else
-	int bpp = 32; // TODOSDL2
-#endif
-#endif
+	const Uint32 format = SDL_PIXELFORMAT_XRGB8888;
+	const int w = render_context.ui_width * render_context.scale;
+	const int h = render_context.ui_height * render_context.scale;
 
-#ifdef WITH_SDL3
-#ifdef __PS2__
-    Uint32 format = bpp == 32 ? SDL_PIXELFORMAT_XRGB8888 : SDL_PIXELFORMAT_ABGR1555;
-#else
-    Uint32 format = bpp == 32 ? SDL_PIXELFORMAT_XRGB8888 : SDL_PIXELFORMAT_RGB565;
-#endif
-#else
-#ifdef __PS2__
-    Uint32 format = bpp == 32 ? SDL_PIXELFORMAT_XRGB8888 : SDL_PIXELFORMAT_ABGR1555;
-#else
-	Uint32 format = bpp == 32 ? SDL_PIXELFORMAT_RGB888 : SDL_PIXELFORMAT_RGB565;
-#endif
-#endif
-
-	int scaler_w = render_context.ui_width * render_context.scale;
-	int scaler_h = render_context.ui_height * render_context.scale;
-
-#ifdef WITH_SDL3
 #if defined(ANDROID) || defined(__ANDROID__)
-    main_window_tex_format = (SDL_PixelFormatDetailsPtr)SDL_GetPixelFormatDetails(format);
+	main_window_tex_format = (SDL_PixelFormatDetailsPtr)SDL_GetPixelFormatDetails(format);
 #else
-    main_window_tex_format = SDL_GetPixelFormatDetails(format);
-#endif
-#else
-	main_window_tex_format = SDL_AllocFormat(format);
+	main_window_tex_format = SDL_GetPixelFormatDetails(format);
 #endif
 
 	texture_rgb_format = format;
-	main_window_texture = create_output_texture(scaler_w, scaler_h, false);
+	main_window_texture = create_output_texture(w, h, false);
 
 	if (main_window_texture == NULL)
 	{
-		_fprintf(stderr, "error: failed to create scaler texture %dx%dx%s: %s\n", scaler_w, scaler_h, SDL_GetPixelFormatName(format), SDL_GetError());
+		_fprintf(stderr, "error: failed to create canvas texture %dx%dx%s: %s\n", w, h, SDL_GetPixelFormatName(format), SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
 }
@@ -560,27 +289,16 @@ static void deinit_texture(void)
 		main_window_texture = NULL;
 	}
 
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 	SDL_DestroyPalette(texture_palette);
 	texture_palette = NULL;
 #endif
-	if (main_window_tex_format != NULL)
-    {
-#ifndef WITH_SDL3
-		SDL_FreeFormat(main_window_tex_format);
-#endif
-
-		main_window_tex_format = NULL;
-	}
+	main_window_tex_format = NULL;
 }
 
 static int window_get_display_index(void)
 {
-#ifdef WITH_SDL3
-    return SDL_GetDisplayForWindow(main_window);
-#else
-	return SDL_GetWindowDisplayIndex(main_window);
-#endif
+	return SDL_GetDisplayForWindow(main_window);
 }
 
 static void window_center_in_display(int display_index)
@@ -594,10 +312,10 @@ static void window_center_in_display(int display_index)
 	SDL_SetWindowPosition(main_window, bounds.x + (bounds.w - win_w) / 2, bounds.y + (bounds.h - win_h) / 2);
 }
 
-static SDL_Point minimum_window_size(unsigned int index)
+// The wide canvas's physical size: the window opens at it and may not get smaller.
+static SDL_Point minimum_window_size(void)
 {
-	return (SDL_Point){ MAX(scalers[index].width, render_context.ui_width * render_context.scale),
-		MAX(scalers[index].height, render_context.ui_height * render_context.scale) };
+	return (SDL_Point){ WIDE_UI_WIDTH * render_context.scale, WIDE_UI_HEIGHT * render_context.scale };
 }
 
 static void apply_display_mode(int new_display, bool fallback);
@@ -617,21 +335,13 @@ static void apply_display_mode(int new_display, bool fallback)
 {
 	fullscreen_display = new_display;
 
-#ifdef WITH_SDL3
-    int num_displays = 0;
-
-    SDL_GetDisplays(&num_displays);
-
-    if (fullscreen_display >= num_displays)
-#else
-	if (fullscreen_display >= SDL_GetNumVideoDisplays())
-#endif
-	{
+	int num_displays = 0;
+	SDL_free(SDL_GetDisplays(&num_displays));
+	if (fullscreen_display >= num_displays)
 		fullscreen_display = 0;
-	}
 
 	SDL_SetWindowFullscreen(main_window, false);
-	SDL_Point minimum = minimum_window_size(scaler);
+	const SDL_Point minimum = minimum_window_size();
 	SDL_SetWindowSize(main_window, minimum.x, minimum.y);
 
 	if (fullscreen_display == -1)
@@ -642,40 +352,24 @@ static void apply_display_mode(int new_display, bool fallback)
 	{
 		window_center_in_display(fullscreen_display);
 
-#ifdef WITH_SDL3
-        if (SDL_SetWindowFullscreen(main_window, true) == false)
-#else
-		if (SDL_SetWindowFullscreen(main_window, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
-#endif
+		if (!SDL_SetWindowFullscreen(main_window, true))
 		{
 			SDL_Log("Fullscreen on display %d failed: %s", fullscreen_display, SDL_GetError());
 			if (fallback)
 				apply_display_mode(-1, false);
 			return;
-        }
+		}
 	}
 }
 
 void video_on_win_resize(void)
 {
+	// The platform enforces the minimum size; this catches windows that still get smaller.
 	int w, h;
-	int scaler_w, scaler_h;
-
-	// Tell video to reinit if the window was manually resized by the user.
-	// Also enforce a minimum size on the window.
-
 	SDL_GetWindowSize(main_window, &w, &h);
-	SDL_Point minimum = minimum_window_size(scaler);
-	scaler_w = minimum.x;
-	scaler_h = minimum.y;
-
-	if (w < scaler_w || h < scaler_h)
-	{
-		w = w < scaler_w ? scaler_w : w;
-		h = h < scaler_h ? scaler_h : h;
-
-		SDL_SetWindowSize(main_window, w, h);
-	}
+	const SDL_Point minimum = minimum_window_size();
+	if (w < minimum.x || h < minimum.y)
+		SDL_SetWindowSize(main_window, MAX(w, minimum.x), MAX(h, minimum.y));
 }
 
 void toggle_fullscreen(void)
@@ -683,57 +377,7 @@ void toggle_fullscreen(void)
 	if (fullscreen_display != -1)
 		reinit_fullscreen(-1);
 	else
-#ifdef WITH_SDL3
-        reinit_fullscreen(SDL_GetDisplayForWindow(main_window));
-#else
-		reinit_fullscreen(SDL_GetWindowDisplayIndex(main_window));
-#endif
-}
-
-bool init_scaler(unsigned int new_scaler)
-{
-	SDL_Point minimum = minimum_window_size(new_scaler);
-	int w = minimum.x, h = minimum.y;
-	SDL_SetWindowMinimumSize(main_window, w, h);
-#ifdef WITH_SDL3
-    int bpp = main_window_tex_format->bits_per_pixel; // TODOSDL2
-#else
-	int bpp = main_window_tex_format->BitsPerPixel; // TODOSDL2
-#endif
-
-	scaler = new_scaler;
-
-	deinit_texture();
-	init_texture();
-
-	if (fullscreen_display == -1)
-	{
-		// Changing scalers, when not in fullscreen mode, forces the window
-		// to resize to exactly match the scaler's output dimensions.
-		SDL_SetWindowSize(main_window, w, h);
-		window_center_in_display(window_get_display_index());
-    }
-
-	switch (bpp)
-	{
-	case 32:
-		scaler_function = scalers[scaler].scaler32;
-		break;
-	case 16:
-		scaler_function = scalers[scaler].scaler16;
-		break;
-	default:
-		scaler_function = NULL;
-		break;
-	}
-
-	if (scaler_function == NULL)
-	{
-		assert(false);
-		return false;
-	}
-
-	return true;
+		reinit_fullscreen(SDL_GetDisplayForWindow(main_window));
 }
 
 void JE_clr256(SDL_Surface *screen)
@@ -825,14 +469,14 @@ static void match_texture(SDL_Surface *src_surface, bool linear)
 	render_context.ui_height = target.height;
 	texture_lost = false;
 	SDL_DestroyTexture(main_window_texture);
-#if defined(WITH_SDL3) && SDL_VERSION_ATLEAST(3, 4, 0)
+#if SDL_VERSION_ATLEAST(3, 4, 0)
 	SDL_DestroyPalette(texture_palette);
 	texture_palette = NULL;
 #endif
 	main_window_texture = create_output_texture(src_surface->w, src_surface->h, linear);
 	if (main_window_texture == NULL)
 	{
-		_fprintf(stderr, "error: failed to create scaler texture %dx%d: %s\n", src_surface->w, src_surface->h, SDL_GetError());
+		_fprintf(stderr, "error: failed to create canvas texture %dx%d: %s\n", src_surface->w, src_surface->h, SDL_GetError());
 		exit(EXIT_FAILURE);
 	}
 	SDL_Log("Presenting %dx%d canvas (logical %dx%d)", src_surface->w, src_surface->h, target.width, target.height);
@@ -856,24 +500,13 @@ static void scale_and_flip(SDL_Surface *src_surface)
 	}
 	DiagnosticScope present_scope = diagnostics_begin(DIAG_PRESENT);
 
-#ifdef WITH_SDL3
-	SDL_FRect dst_frect;
-#endif
-
-#ifdef WITH_SDL3
-    dst_frect.x = (float)dst_rect.x;
-    dst_frect.y = (float)dst_rect.y;
-    dst_frect.w = (float)dst_rect.w;
-    dst_frect.h = (float)dst_rect.h;
-#endif
-
 	// Clear the window and blit the output texture to it
 	SDL_SetRenderDrawColor(main_window_renderer, 0, 0, 0, 255);
-    SDL_RenderClear(main_window_renderer);
+	SDL_RenderClear(main_window_renderer);
 
-#ifdef WITH_SDL3
-    SDL_SetTextureScaleMode(main_window_texture, mode);
-    SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
+	const SDL_FRect dst_frect = { (float)dst_rect.x, (float)dst_rect.y, (float)dst_rect.w, (float)dst_rect.h };
+	SDL_SetTextureScaleMode(main_window_texture, mode);
+	SDL_RenderTexture(main_window_renderer, main_window_texture, NULL, &dst_frect);
 #ifdef OPENTYRIAN_DEV_HARNESS
 	char shot[512];
 	if (dev_harness_screenshot(shot, sizeof(shot)))
@@ -887,25 +520,14 @@ static void scale_and_flip(SDL_Surface *src_surface)
 		SDL_DestroySurface(output);
 	}
 #endif
-#else
-	SDL_RenderCopy(main_window_renderer, main_window_texture, NULL, &dst_rect);
-#endif
 
 	SDL_RenderPresent(main_window_renderer);
 	diagnostics_end(&present_scope);
 	diagnostics_frame_end();
 
-#ifdef WITH_SDL3
-    dst_rect.x = (int)dst_frect.x;
-    dst_rect.y = (int)dst_frect.y;
-    dst_rect.w = (int)dst_frect.w;
-    dst_rect.h = (int)dst_frect.h;
-#endif
-
 	// Save output rect to be used by mouse functions
 	last_output_rect = dst_rect;
 }
-#endif
 
 /** Maps a specified point in game screen coordinates to window coordinates. */
 void mapScreenPointToWindow(Sint32 *const inout_x, Sint32 *const inout_y)
@@ -968,20 +590,9 @@ static void test_video_transforms(void)
 	for (int y = 0; y < VGAScreen->h; ++y)
 		for (int x = 0; x < VGAScreen->w; ++x)
 			((Uint8 *)VGAScreen->pixels)[y * VGAScreen->pitch + x] = (x * 17 + y * 29) & 255;
-	for (unsigned int i = 0; i < scalers_count; ++i)
+	// Every canvas pixel converts and uploads unchanged.
+	upload_rgb(VGAScreen, main_window_texture);
 	{
-		if (!init_scaler(i))
-			abort();
-		int w, h;
-		SDL_Point minimum = minimum_window_size(i);
-		reinit_fullscreen(-1);
-		SDL_GetWindowSize(main_window, &w, &h);
-		if (w < minimum.x || h < minimum.y) abort();
-		SDL_SetWindowSize(main_window, 320, 200);
-		video_on_win_resize();
-		SDL_GetWindowSize(main_window, &w, &h);
-		if (w < minimum.x || h < minimum.y) abort();
-		nn_32(VGAScreen, main_window_texture);
 		SDL_FRect output = { 0, 0, VGAScreen->w, VGAScreen->h };
 		SDL_Rect region = { 0, 0, VGAScreen->w, VGAScreen->h };
 		SDL_SetTextureScaleMode(main_window_texture, SDL_SCALEMODE_NEAREST);
@@ -997,14 +608,68 @@ static void test_video_transforms(void)
 					abort();
 			}
 		SDL_DestroySurface(readback);
-		{
-			SDL_Rect rect;
-			calc_dst_render_rect(VGAScreen, &rect);
-			if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > w || rect.y + rect.h > h ||
-			    rect.x != (w - rect.w) / 2 || rect.y != (h - rect.h) / 2)
-				abort();
-		}
 	}
+
+	// Window presets: the canvas's physical size is the windowed default and the minimum.
+	const SDL_Point minimum = minimum_window_size();
+	if (minimum.x != 768 || minimum.y != 432) abort();
+	unsigned int presets = 0;
+#if !defined(ANDROID) && !defined(__ANDROID__)
+	{
+		int w, h;
+		// The windowed default, centred
+		reinit_fullscreen(-1);
+		SDL_SyncWindow(main_window);
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (fullscreen_display != -1 || w != minimum.x || h != minimum.y)
+		{
+			fprintf(stderr, "video gate: windowed default is %dx%d on display %d\n", w, h, fullscreen_display);
+			abort();
+		}
+		SDL_Rect rect;
+		calc_dst_render_rect(VGAScreen, &rect);
+		if (rect.x < 0 || rect.y < 0 || rect.x + rect.w > w || rect.y + rect.h > h ||
+		    rect.x != (w - rect.w) / 2 || rect.y != (h - rect.h) / 2 || presentation_minifies(&rect))
+			abort();
+		++presets;
+
+		// A resize below the minimum
+		SDL_SetWindowSize(main_window, 320, 200);
+		SDL_SyncWindow(main_window);
+		video_on_win_resize();
+		SDL_SyncWindow(main_window);
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (w != minimum.x || h != minimum.y)
+		{
+			fprintf(stderr, "video gate: a 320x200 resize leaves %dx%d\n", w, h);
+			abort();
+		}
+		++presets;
+
+		// Fullscreen on a missing display uses the first one, or the window if fullscreen fails.
+		reinit_fullscreen(99);
+		SDL_SyncWindow(main_window);
+		const bool fullscreen = SDL_GetWindowFlags(main_window) & SDL_WINDOW_FULLSCREEN;
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (fullscreen ? fullscreen_display != 0 : (fullscreen_display != -1 || w != minimum.x || h != minimum.y))
+		{
+			fprintf(stderr, "video gate: fullscreen request gives display %d, %dx%d, fullscreen %d\n", fullscreen_display, w, h, fullscreen);
+			abort();
+		}
+		++presets;
+
+		// Leaving fullscreen restores the windowed default.
+		if (fullscreen) toggle_fullscreen();
+		SDL_SyncWindow(main_window);
+		SDL_GetWindowSize(main_window, &w, &h);
+		if (fullscreen_display != -1 || (SDL_GetWindowFlags(main_window) & SDL_WINDOW_FULLSCREEN) || w != minimum.x || h != minimum.y)
+		{
+			fprintf(stderr, "video gate: leaving fullscreen gives display %d, %dx%d\n", fullscreen_display, w, h);
+			abort();
+		}
+		++presets;
+	}
+#endif
 	// A render device reset recreates the texture at the next presentation.
 	SDL_Event reset = { .type = SDL_EVENT_RENDER_DEVICE_RESET };
 	if (!SDL_PushEvent(&reset)) abort();
@@ -1072,8 +737,8 @@ static void test_video_transforms(void)
 		}
 	render_context.ui_width = saved_w;
 	render_context.ui_height = saved_h;
-	printf("video gate: 64000 mouse targets, full upload pixels and %u resize/fullscreen presets pass at %dx%d; in 1920x1080 the classic steering gain is 5x and the %dx%d wide canvas fills the window, sampled %s, and filters below its physical size\n",
-	       scalers_count, VGAScreen->w, VGAScreen->h, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, whole == SDL_SCALEMODE_NEAREST ? "nearest" : "pixel-art");
+	printf("video gate: 64000 mouse targets and full upload pixels pass at %dx%d; %u window presets keep the %dx%d minimum (windowed default, a resize below it, fullscreen on a missing display, leaving fullscreen); in 1920x1080 the classic steering gain is 5x and the %dx%d wide canvas fills the window, sampled %s, and filters below its physical size\n",
+	       VGAScreen->w, VGAScreen->h, presets, minimum.x, minimum.y, WIDE_UI_WIDTH, WIDE_UI_HEIGHT, whole == SDL_SCALEMODE_NEAREST ? "nearest" : "pixel-art");
 	exit(EXIT_SUCCESS);
 }
 #include "dev_palette.inc"
