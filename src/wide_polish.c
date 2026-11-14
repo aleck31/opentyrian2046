@@ -237,7 +237,7 @@ static Uint32 glow_uses;
 
 static const int cells[4][3] = { { 0, 0, 0 }, { 1, 0, 1 }, { 0, 1, 19 }, { 1, 1, 20 } };
 
-// A pickup art piece (pickup_art.h) is a whole 2x2-sized silhouette of its own.
+// A pickup piece (pickupFrames) is a whole 2x2-sized silhouette of its own.
 static bool silhouette(const Sprite2_array *sheet, unsigned int index, bool large, bool hd, const RenderImage *piece,
                        Uint64 rows[2 * CELL_H])
 {

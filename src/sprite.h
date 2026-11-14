@@ -94,13 +94,29 @@ void blit_sprite_hv(SDL_Surface *, int x, int y, unsigned int table, unsigned in
 void blit_sprite_hv_blend(SDL_Surface *, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value); // JE_newDrawCShapeModify
 void blit_sprite_dark(SDL_Surface *, int x, int y, unsigned int table, unsigned int index, bool black); // JE_newDrawCShapeDarken, JE_newDrawCShapeShadow
 
-// Cells 1..count of a 12x14 sheet.
+// A frame table's image, drawn in place of a frame's cells: span 2 replaces the 2x2 cells slot, +1, +19 and +20, span 1
+// the cell slot; it draws at the cells' top-left plus (dx, dy).
+typedef struct { Uint16 slot; Uint8 span; Sint8 dx, dy; RenderImage image; } SpriteFrame;
+// Frames sorted by slot.
+typedef struct { unsigned int count; SpriteFrame *frames; } SpriteFrames;
+
+// The pack's frame table `name`.
+void sprite_frames_load(SpriteFrames *frames, const char *name);
+void sprite_frames_free(SpriteFrames *frames);
+// The frame whose top-left cell is `slot`, with that span; else NULL.
+const SpriteFrame *sprite_frame(const SpriteFrames *frames, unsigned int slot, unsigned int span);
+
+// Cells 1..count of a 12x14 sheet; the 2x2 blits draw `frames` in place of their cells.
 typedef struct
 {
 	unsigned int count;
 	RenderImage *images;
+	const SpriteFrames *frames;
 }
 Sprite2_array;
+
+// The cash pickup pieces for spriteSheet11 frames, drawn by the enemy code rather than through the 2x2 blits.
+extern SpriteFrames pickupFrames;
 
 // Shop icons and arrows sprite sheet.
 extern Sprite2_array shopSpriteSheet;  // fka shapes6

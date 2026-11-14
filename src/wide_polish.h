@@ -28,7 +28,7 @@ void shot_tails_clear(void);
 // only lightens what lies behind it. Pickups whose graphics animate get none.
 // pickup_glows_classify reads the level's enemy data at level start; pickup_glows_tick advances the display-only
 // pulse once per gameplay tick; pickup_glow_draw records the glow of one cell, of a 2x2 enemy's four cells, or of the
-// pickup art `piece` drawn in their place (pickup_art.h).
+// pickup `piece` drawn in their place (pickupFrames).
 void pickup_glows_classify(void);
 void pickup_glows_tick(void);
 void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_type, bool large, const Sprite2_array *sheet,

@@ -26,6 +26,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <stdlib.h>
+#include <string.h>
 
 EXTATTR Sprite_array sprite_table[SPRITE_TABLES_MAX];
 
@@ -44,6 +45,9 @@ Sprite2_array spriteSheet10;
 Sprite2_array spriteSheet11;
 Sprite2_array spriteSheet12;
 Sprite2_array spriteSheetT2000;
+
+SpriteFrames pickupFrames;
+static SpriteFrames shipFrames;
 
 static void pack_missing(const char *name)
 {
@@ -216,6 +220,7 @@ void free_sprite2s(Sprite2_array *sprite2s)
 	free(sprite2s->images);
 	sprite2s->images = NULL;
 	sprite2s->count = 0;
+	sprite2s->frames = NULL;
 }
 
 void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
@@ -267,9 +272,20 @@ void blit_sprite2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array 
 	render_blit(surface, x, y, &sprites.images[index - 1], RENDER_FILTER, filter, 0, true);
 }
 
+// A frame of the sheet replaces the four cells and draws as one image with the same effect.
+static bool blit_frame(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, RenderEffect effect, Uint8 hue, Sint8 value, bool clip)
+{
+	const SpriteFrame *frame = sprite_frame(sprite2s.frames, index, 2);
+	if (frame)
+		render_blit(surface, x + frame->dx, y + frame->dy, &frame->image, effect, hue, value, clip);
+	return frame != NULL;
+}
+
 // does not clip on left or right edges of surface
 void blit_sprite2x2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_COPY, 0, 0, false))
+		return;
 	blit_sprite2(surface, x,      y,      sprite2s, index);
 	blit_sprite2(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2(surface, x,      y + 14, sprite2s, index + 19);
@@ -278,6 +294,8 @@ void blit_sprite2x2(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, 
 
 void blit_sprite2x2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_COPY, 0, 0, true))
+		return;
 	blit_sprite2_clip(surface, x,      y,      sprite2s, index);
 	blit_sprite2_clip(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_clip(surface, x,      y + 14, sprite2s, index + 19);
@@ -287,6 +305,8 @@ void blit_sprite2x2_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprit
 // does not clip on left or right edges of surface
 void blit_sprite2x2_blend(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_BLEND, 0, 0, false))
+		return;
 	blit_sprite2_blend(surface, x,      y,      sprite2s, index);
 	blit_sprite2_blend(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_blend(surface, x,      y + 14, sprite2s, index + 19);
@@ -296,6 +316,8 @@ void blit_sprite2x2_blend(SDL_Surface *surface, int x, int y, Sprite2_array spri
 // does not clip on left or right edges of surface
 void blit_sprite2x2_darken(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_DARK, 0, 0, false))
+		return;
 	blit_sprite2_darken(surface, x,      y,      sprite2s, index);
 	blit_sprite2_darken(surface, x + 12, y,      sprite2s, index + 1);
 	blit_sprite2_darken(surface, x,      y + 14, sprite2s, index + 19);
@@ -305,6 +327,8 @@ void blit_sprite2x2_darken(SDL_Surface *surface, int x, int y, Sprite2_array spr
 // does not clip on left or right edges of surface
 void blit_sprite2x2_filter(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_FILTER, filter, 0, false))
+		return;
 	blit_sprite2_filter(surface, x,      y,      sprite2s, index, filter);
 	blit_sprite2_filter(surface, x + 12, y,      sprite2s, index + 1, filter);
 	blit_sprite2_filter(surface, x,      y + 14, sprite2s, index + 19, filter);
@@ -313,10 +337,57 @@ void blit_sprite2x2_filter(SDL_Surface *surface, int x, int y, Sprite2_array spr
 
 void blit_sprite2x2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_array sprite2s, unsigned int index, Uint8 filter)
 {
+	if (blit_frame(surface, x, y, sprite2s, index, RENDER_FILTER, filter, 0, true))
+		return;
 	blit_sprite2_filter_clip(surface, x,      y,      sprite2s, index, filter);
 	blit_sprite2_filter_clip(surface, x + 12, y,      sprite2s, index + 1, filter);
 	blit_sprite2_filter_clip(surface, x,      y + 14, sprite2s, index + 19, filter);
 	blit_sprite2_filter_clip(surface, x + 12, y + 14, sprite2s, index + 20, filter);
+}
+
+void sprite_frames_free(SpriteFrames *frames)
+{
+	for (unsigned int i = 0; i < frames->count; ++i)
+		render_image_free(&frames->frames[i].image);
+	free(frames->frames);
+	*frames = (SpriteFrames){ 0 };
+}
+
+void sprite_frames_load(SpriteFrames *frames, const char *name)
+{
+	PackBank bank;
+	sprite_frames_free(frames);
+	if (!pack_bank(name, &bank))
+		pack_missing(name);
+	frames->frames = calloc(bank.records + 1, sizeof(*frames->frames));
+	if (!frames->frames)
+		abort();
+	for (unsigned int i = 0; i < bank.records; ++i)
+	{
+		PackImage record;
+		pack_image_at(&bank, i, &record);
+		if (record.group != 0 || (record.span != 1 && record.span != 2))
+			pack_fail("a frame table is damaged");
+		SpriteFrame *frame = &frames->frames[frames->count++];
+		*frame = (SpriteFrame){ record.slot, record.span, record.dx, record.dy, { 0 } };
+		pack_image_bind(&frame->image, &bank, &record);
+	}
+}
+
+const SpriteFrame *sprite_frame(const SpriteFrames *frames, unsigned int slot, unsigned int span)
+{
+	if (!frames)
+		return NULL;
+	unsigned int low = 0, high = frames->count;
+	while (low < high)
+	{
+		const unsigned int mid = low + (high - low) / 2;
+		if (frames->frames[mid].slot < slot)
+			low = mid + 1;
+		else
+			high = mid;
+	}
+	return low < frames->count && frames->frames[low].slot == slot && frames->frames[low].span == span ? &frames->frames[low] : NULL;
 }
 
 void JE_loadMainShapeTables(const char *shpfile)
@@ -335,6 +406,12 @@ void JE_loadMainShapeTables(const char *shpfile)
 	for (unsigned int sheet = 0; sheet < COUNTOF(sheets); ++sheet)
 		bind_sprite2s(sheets[sheet], &bank, 7 + sheet);
 	pack_bind_report(name, bank.records, start);
+	// The redrawn ships are whole 2x2 frames of spriteSheet9.
+	snprintf(name, sizeof(name), "frames/ships.%.*s", (int)(strlen(shpfile) - 4), shpfile);
+	sprite_frames_load(&shipFrames, name);
+	spriteSheet9.frames = &shipFrames;
+	if (!pickupFrames.count)
+		sprite_frames_load(&pickupFrames, "frames/pickups");
 }
 
 void free_main_shape_tables(void)
@@ -348,4 +425,5 @@ void free_main_shape_tables(void)
 	free_sprite2s(&spriteSheet11);
 	free_sprite2s(&spriteSheet12);
 	free_sprite2s(&spriteSheetT2000);
+	sprite_frames_free(&shipFrames);
 }

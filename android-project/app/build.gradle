@@ -128,7 +128,7 @@ tasks.register('stageTyrianData', Sync) {
     }
     from(packFile)
     if (hdDirectory != null) {
-        from(hdDirectory) { include 'hud2046.hd2', 'menu2046.hd2', 'pickups2046.hd2', 'mapedges.bin' }
+        from(hdDirectory) { include 'hud2046.hd2', 'menu2046.hd2', 'mapedges.bin' }
     }
     if (hudArt != null) from(hudArt)
     if (mapEdges != null) from(mapEdges)

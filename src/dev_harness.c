@@ -47,7 +47,6 @@
 #include "palette.h"
 #include "pcxmast.h"
 #include "hud.h"
-#include "pickup_art.h"
 #include "player.h"
 #include "shots.h"
 #include "varz.h"
@@ -884,6 +883,7 @@ static void fixture_integrity(void)
 #include "dev_cubes.inc"
 #include "dev_planes.inc"
 #include "dev_pack.inc"
+#include "dev_frame_art.inc"
 
 void dev_harness_raster(void)
 {
@@ -929,6 +929,11 @@ void dev_harness_raster(void)
 	if (strcmp(group, "ui") == 0)
 	{
 		fixture_ui(surface, scale);
+		goto finished;
+	}
+	if (strcmp(group, "frame-art") == 0)
+	{
+		fixture_frame_art(surface, scale);
 		goto finished;
 	}
 	if (strcmp(group, "wipes") == 0)

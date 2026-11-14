@@ -24,19 +24,17 @@ The game reads that data from one resource pack, `tyrian2046.pak`, built from `d
 
 ## HD art
 
-HD art lives in companion files next to the original data:
+The pack holds every sprite, tile and picture with its HD art at 2×, mapped into the original palettes, built from the companion files the development tools generate: the 2046™ title logo, the redrawn USP Talon, Stalker, Silver Ship and Dragonwing, and redrawn coins, gems, crystals, fruit and treasures. Images without HD art draw their original pixels at 2×. Three files still sit beside the data:
 
 | File | Contents | Without it |
 |---|---|---|
-| `<original>.hd2` | sprites, tiles and pictures at 2×, mapped into the original palettes; the 2046™ title logo; redrawn USP Talon, Stalker, Silver Ship and Dragonwing | the original pixels at 2× and the original "2000" logo |
 | `hud2046.hd2` | the widescreen HUD | the game stops with an error at startup |
 | `menu2046.hd2` | frames around menus and pictures in the wide view | empty margins |
-| `pickups2046.hd2` | redrawn SVG art for coins, gems, crystals, fruit and treasures | the original cash art |
 | `mapedges.bin` | extra tile columns where the wide view reaches past a level's map | nothing past the map |
 
 Tyrian 2000's data is freeware with no specific licence. So the HD files are generated on your machine from your own copy of the data, with the project's development tools, which aren't part of this repository. They are never committed or distributed.
 
-The game looks for companions in the `--hd=DIR` directory first, then in `data/hd/`, then in `data/`. Each directory needs a `thd2.index` integrity file with each companion's size and CRC-32; `android-project/thd2_index.py` writes one. If a companion is missing from the index or fails its check, the game ignores that file and draws the original art.
+The game looks for these files in the `--hd=DIR` directory first, then in `data/hd/`, then in `data/`. Each directory needs a `thd2.index` integrity file with each `.hd2` file's size and CRC-32; `android-project/thd2_index.py` writes one. If an `.hd2` file is missing from the index or fails its check, the game ignores it.
 
 ## Building
 

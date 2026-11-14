@@ -52,7 +52,7 @@ LOCAL_CFLAGS := -DWITH_SDL3=1 -O2
 ifeq ($(DEV_HARNESS),1)
 LOCAL_CFLAGS += -DOPENTYRIAN_DEV_HARNESS
 endif
-LOCAL_SRC_FILES := ../../../../src/gameplay_clock.c ../../../../src/display_list.c ../../../../src/render.c ../../../../src/wide_polish.c ../../../../src/pickup_art.c ../../../../src/backgrnd.c ../../../../src/tyrian2.c ../../../../src/starlib.c ../../../../src/vga256d.c ../../../../src/varz.c ../../../../src/game_menu.c ../../../../src/mouse.c ../../../../src/animlib.c
+LOCAL_SRC_FILES := ../../../../src/gameplay_clock.c ../../../../src/display_list.c ../../../../src/render.c ../../../../src/wide_polish.c ../../../../src/backgrnd.c ../../../../src/tyrian2.c ../../../../src/starlib.c ../../../../src/vga256d.c ../../../../src/varz.c ../../../../src/game_menu.c ../../../../src/mouse.c ../../../../src/animlib.c
 ifeq ($(DEV_HARNESS),1)
 LOCAL_SRC_FILES := $(subst ../../../../src/gameplay_clock.c,../../../../build/harness/gameplay_clock.c,$(LOCAL_SRC_FILES))
 LOCAL_C_INCLUDES += $(LOCAL_PATH)/../../../../src

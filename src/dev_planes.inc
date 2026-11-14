@@ -54,40 +54,15 @@ static void planes_image(const char *source, unsigned int group, unsigned int sl
 	planes_add("%s %02u %03u %ux%u %s %s %s", source, group, slot, image->width / 2, image->height / 2, flags, a, b);
 }
 
-// The top-left cells of the 2x2 ship frames whose four cells v1.0 overrides: Dragonwing, Silver Ship, Stalker, Talon.
-static const unsigned int planes_ship_frames[] = {
-	9, 11, 13, 15, 17, 47, 49, 51, 53, 55, 77, 79, 81, 83, 85, 191, 193, 195, 197, 199, 229, 231, 233, 235, 237
-};
-
-// A frame is the four cells blit_sprite2x2 draws (slot, +1, +19, +20), each with the planes it selects when authored.
-static void planes_ship_frame(const char *source, unsigned int slot)
+static void planes_frames(const char *source, const SpriteFrames *frames)
 {
-	enum { W = 48, H = 56 };
-	static Uint8 classic[2 * W * H], hd[2 * W * H];
-	const unsigned int quadrant[] = { 0, 1, 19, 20 };
-	unsigned int authored = 0;
-	bool any_hd = false;
-	for (unsigned int q = 0; q < 4; ++q)
+	for (unsigned int i = 0; i < frames->count; ++i)
 	{
-		const unsigned int index = slot + quadrant[q];
-		if (index > spriteSheet9.count) abort();
-		const RenderImage *cell = &spriteSheet9.images[index - 1];
-		authored += cell->authored;
-		any_hd |= cell->hd_pixels != NULL;
-		for (int y = 0; y < 28; ++y)
-			for (int x = 0; x < 24; ++x)
-			{
-				const size_t i = y * 24 + x, o = ((q >> 1) * 28 + y) * W + (q & 1) * 24 + x;
-				classic[o] = cell->pixels[i];
-				classic[W * H + o] = cell->coverage[i];
-				hd[o] = cell->hd_pixels ? cell->hd_pixels[i] : cell->pixels[i];
-				hd[W * H + o] = cell->hd_pixels ? cell->hd_coverage[i] : cell->coverage[i] ? 255 : 0;
-			}
+		const SpriteFrame *frame = &frames->frames[i];
+		char flags[32];
+		snprintf(flags, sizeof(flags), "%s/%u/%d/%d", planes_flags(frame->image.authored, false), frame->span, frame->dx, frame->dy);
+		planes_image(source, 0, frame->slot, &frame->image, flags, frame->image.pixels != frame->image.hd_pixels);
 	}
-	char a[41], b[41];
-	planes_hash(classic, classic + W * H, W * H, a);
-	planes_hash(any_hd ? hd : NULL, hd + W * H, W * H, b);
-	planes_add("%s %02u %03u 24x28 %s/2/0/0 %s %s", source, 0, slot, authored == 4 ? "A" : authored ? "M" : "-", a, b);
 }
 
 static void planes_main_shapes(const char *file)
@@ -117,8 +92,7 @@ static void planes_main_shapes(const char *file)
 			planes_image(source, block + 7, slot, image, planes_flags(image->authored, false), true);
 		}
 	}
-	for (unsigned int i = 0; i < COUNTOF(planes_ship_frames); ++i)
-		planes_ship_frame(frames, planes_ship_frames[i]);
+	planes_frames(frames, spriteSheet9.frames);
 }
 
 // Tiles bind as JE_loadMap binds them, every ordinal of the bank.
@@ -144,11 +118,6 @@ static const char *planes_ui_source;
 static void planes_ui_piece(unsigned int block, unsigned int slot, const RenderImage *image)
 {
 	planes_image(planes_ui_source, block, slot, image, "A", false);
-}
-
-static void planes_pickup(unsigned int slot, bool large, const RenderImage *image)
-{
-	planes_image("frames/pickups", 0, slot, image, large ? "-/2/-6/-7" : "-/1/-6/-7", false);
 }
 
 static int planes_compare(const void *a, const void *b)
@@ -195,7 +164,7 @@ static void fixture_planes(void)
 	hud_art_each(planes_ui_piece);
 	planes_ui_source = "ui/menu2046";
 	menu_frames_each(planes_ui_piece);
-	pickup_art_each(planes_pickup);
+	planes_frames("frames/pickups", &pickupFrames);
 	planes_finish();
 }
 
