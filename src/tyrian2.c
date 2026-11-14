@@ -2396,9 +2396,8 @@ draw_player_shot_loop_end:
 
 				if (!play_demo)
 				{
-					push_joysticks_as_keyboard();
-					service_SDL_events(true);
-					if ((newkey || button[0] || button[1] || button[2]) || newmouse)
+					menu_poll(true);
+					if ((menu_new() || button[0] || button[1] || button[2]) || newmouse)
 					{
 						reallyEndLevel = true;
 					}
@@ -2412,10 +2411,9 @@ draw_player_shot_loop_end:
 
 	if (play_demo) // input kills demo
 	{
-		push_joysticks_as_keyboard();
-		service_SDL_events(false);
+		menu_poll(false);
 
-		if (newkey || newmouse)
+		if (menu_new() || newmouse)
 		{
 			reallyEndLevel = true;
 

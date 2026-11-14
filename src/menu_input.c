@@ -40,6 +40,11 @@ void menu_poll(bool clear_new)
 	if (clear_new)
 		delivered = MENU_ACTION_NONE;
 
+	menu_poll_gamepads();
+}
+
+void menu_poll_gamepads(void)
+{
 	queue_gamepad_presses();
 
 	// One action per poll, as SDL delivered one pushed key event per call

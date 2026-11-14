@@ -21,6 +21,8 @@ typedef enum { MENU_KEYS_NAV, MENU_KEYS_TEXT, MENU_KEYS_NONE } MenuKeys;
 // service_SDL_events(clear_new), then queues new gamepad presses and delivers one while no key is new.
 // clear_new also drops the delivered action; the queue stays.
 void menu_poll(bool clear_new);
+// menu_poll's gamepad half, for loops that service SDL events elsewhere (service_wait_delay).
+void menu_poll_gamepads(void);
 // A new key, or a delivered gamepad action.
 bool menu_new(void);
 // The new key's action, else the delivered gamepad action.

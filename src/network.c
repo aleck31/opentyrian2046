@@ -23,6 +23,7 @@
 #include "helptext.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "mainint.h"
 #include "nortvars.h"
 #include "opentyr.h"
@@ -1049,10 +1050,9 @@ connect_reset:
 	// until opponent sends connect packet
 	while (true)
 	{
-		push_joysticks_as_keyboard();
-		service_SDL_events(false);
+		menu_poll(true);
 
-		if (newkey && lastkey_scan == SDL_SCANCODE_ESCAPE)
+		if (menu_action(MENU_KEYS_NAV) == MENU_ACTION_BACK)
 			network_tyrian_halt(0, false);
 
 		// never timeout

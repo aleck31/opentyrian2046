@@ -20,9 +20,25 @@ static struct
 	bool any;             // waits that publish nothing (text screens, wait_input) get Return
 	bool shop, pressed, toggle;
 	bool gameplay_key;    // one Return for gameplay, at the game-over banner
-	bool pad;             // answer on the first joystick, a virtual gamepad, instead of the keyboard
+	bool pad;             // answer published screens on the first joystick, a virtual gamepad, instead of the keyboard
+	SDL_Scancode pad_key; // the key the gamepad holds
 	unsigned int keys;
 } front;
+
+// Whether a joystick poll has seen the held key: A is fire, B change fire, the D-pad the directions.
+static bool front_pad_seen(SDL_Scancode key)
+{
+	switch (key)
+	{
+	case SDL_SCANCODE_RETURN: return joystick[0].action[0];
+	case SDL_SCANCODE_ESCAPE: return joystick[0].action[1];
+	case SDL_SCANCODE_UP: return joystick[0].direction[0];
+	case SDL_SCANCODE_RIGHT: return joystick[0].direction[1];
+	case SDL_SCANCODE_DOWN: return joystick[0].direction[2];
+	case SDL_SCANCODE_LEFT: return joystick[0].direction[3];
+	default: abort();
+	}
+}
 
 // Holds a walk key on the virtual gamepad: arrows on the D-pad, Return as A, Escape as B; SDL_SCANCODE_UNKNOWN releases.
 static void front_pad(SDL_Scancode key)
@@ -68,11 +84,17 @@ static bool front_events(bool clear_new)
 	{
 		keydown = false;
 		memset(keysactive, 0, sizeof(keysactive));
-		if (front.pad) front_pad(SDL_SCANCODE_UNKNOWN);
 		front.pressed = false;
+	}
+	// A gamepad press lasts until a joystick poll has seen it.
+	if (front.pad_key && front_pad_seen(front.pad_key))
+	{
+		front_pad(SDL_SCANCODE_UNKNOWN);
+		front.pad_key = SDL_SCANCODE_UNKNOWN;
 	}
 	const Uint64 frame = dev_harness_frame_number();
 	SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
+	bool walk = false;  // the walk's answer to a published screen, rather than a press for a wait
 	if (in_tick || gameplay_clock_running())
 	{
 		newkey = false;
@@ -88,6 +110,7 @@ static bool front_events(bool clear_new)
 			const int page = front.page, selection = front.selection;
 			front.ready = false;
 			key = front.key();
+			walk = true;
 			fprintf(stderr, "front: key=%u screen=%s page=%d selection=%d input=%s frame=%llu\n", front.keys++, screen, page,
 			        selection, SDL_GetScancodeName(key), (unsigned long long)(frame - 1));
 		}
@@ -99,10 +122,11 @@ static bool front_events(bool clear_new)
 		key = SDL_SCANCODE_RETURN;
 	}
 	if (key == SDL_SCANCODE_UNKNOWN) return true;
-	if (front.pad)
+	if (front.pad && walk)
 	{
+		if (front.pad_key) abort();
 		front_pad(key);
-		front.pressed = true;
+		front.pad_key = key;
 		return true;
 	}
 	keysactive[key] = true;

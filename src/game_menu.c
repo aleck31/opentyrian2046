@@ -29,6 +29,7 @@
 #include "fonthand.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "loudness.h"
 #include "mainint.h"
 #include "mouse.h"
@@ -839,7 +840,7 @@ void JE_itemScreen(void)
 		dev_harness_menu_poll("shop", curMenu, curSel[curMenu]);
 		dev_harness_cube_poll(curMenu, curSel[curMenu], yLoc, cube[currentCube].last_line, cube[currentCube].localized_text != NULL, false);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		if (constantPlay)
 		{
@@ -1028,7 +1029,6 @@ void JE_itemScreen(void)
 
 				wait_delay();
 
-				push_joysticks_as_keyboard();
 #ifdef OPENTYRIAN_DEV_HARNESS
 				if (curMenu == MENU_DATA_CUBE_SUB)
 				{
@@ -1036,9 +1036,9 @@ void JE_itemScreen(void)
 					dev_harness_cube_poll(curMenu, curSel[curMenu], yLoc, cube[currentCube].last_line, cube[currentCube].localized_text != NULL, true);
 				}
 #endif
-				service_SDL_events(false);
+				menu_poll(false);
 				mouseButton = JE_mousePosition(&mouseX, &mouseY);
-				inputDetected = newkey || mouseButton > 0;
+				inputDetected = menu_new() || mouseButton > 0;
 
 				if (curMenu != MENU_LOAD_SAVE)
 				{
@@ -1299,22 +1299,13 @@ void JE_itemScreen(void)
 				}
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			// Other keys, read before an action can open another screen and leave its own key
+			const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_SLASH:
-				// if in rear weapon upgrade screen
-				if (curMenu == MENU_UPGRADE_SUB && curSel[MENU_UPGRADES] == 4)
-				{
-					// cycle weapon modes
-					if (++player[0].weapon_mode > weaponPort[player[0].items.weapon[REAR_WEAPON].id].opnum)
-						player[0].weapon_mode = 1;
-				}
-				break;
-
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 				keyboardUsed = true;
 
 				// if front or rear weapon, update "Done" power level
@@ -1324,7 +1315,7 @@ void JE_itemScreen(void)
 				JE_menuFunction(curSel[curMenu]);
 				break;
 
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 				keyboardUsed = true;
 
 				JE_playSampleNum(S_SPRING);
@@ -1357,38 +1348,7 @@ void JE_itemScreen(void)
 				}
 				break;
 
-			case SDL_SCANCODE_F1:
-				if (!isNetworkGame)
-				{
-					fade_black(10);
-					JE_helpSystem(2);
-
-					play_song(songBuy);
-
-					JE_loadPic(VGAScreen, 1, false);
-					newPal = 1;
-
-					switch (curMenu)
-					{
-					case 3:
-						newPal = 18;
-						break;
-					case 7:
-					case 8:
-						break;
-					}
-
-					render_copy_all(VGAScreen2, VGAScreen);
-
-					curPal = newPal;
-					memcpy(colors, palettes[newPal-1], sizeof(colors));
-					JE_showVGA();
-					newPal = 0;
-					backFromHelp = true;
-				}
-				break;
-
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 				keyboardUsed = true;
 				lastDirection = -1;
 
@@ -1419,7 +1379,7 @@ void JE_itemScreen(void)
 
 				break;
 
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 				keyboardUsed = true;
 				lastDirection = 1;
 
@@ -1450,17 +1410,7 @@ void JE_itemScreen(void)
 
 				break;
 
-			case SDL_SCANCODE_HOME:
-				if (curMenu == MENU_DATA_CUBE_SUB)
-					yLoc = 0;
-				break;
-
-			case SDL_SCANCODE_END:
-				if (curMenu == MENU_DATA_CUBE_SUB)
-					yLoc = cube[currentCube].localized_text ? cube_scroll_end(currentCube) : (cube[currentCube].last_line - 9) * 12;
-				break;
-
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 				if (curMenu == MENU_JOYSTICK_CONFIG)
 				{
 					if (joysticks > 0)
@@ -1558,7 +1508,7 @@ void JE_itemScreen(void)
 				}
 				break;
 
-			case SDL_SCANCODE_RIGHT:
+			case MENU_ACTION_RIGHT:
 				if (curMenu == MENU_JOYSTICK_CONFIG)
 				{
 					if (joysticks > 0)
@@ -1649,6 +1599,62 @@ void JE_itemScreen(void)
 					}
 					break;
 				}
+				break;
+
+			default:
+				break;
+			}
+			switch (key)
+			{
+			case SDL_SCANCODE_SLASH:
+				// if in rear weapon upgrade screen
+				if (curMenu == MENU_UPGRADE_SUB && curSel[MENU_UPGRADES] == 4)
+				{
+					// cycle weapon modes
+					if (++player[0].weapon_mode > weaponPort[player[0].items.weapon[REAR_WEAPON].id].opnum)
+						player[0].weapon_mode = 1;
+				}
+				break;
+
+			case SDL_SCANCODE_F1:
+				if (!isNetworkGame)
+				{
+					fade_black(10);
+					JE_helpSystem(2);
+
+					play_song(songBuy);
+
+					JE_loadPic(VGAScreen, 1, false);
+					newPal = 1;
+
+					switch (curMenu)
+					{
+					case 3:
+						newPal = 18;
+						break;
+					case 7:
+					case 8:
+						break;
+					}
+
+					render_copy_all(VGAScreen2, VGAScreen);
+
+					curPal = newPal;
+					memcpy(colors, palettes[newPal-1], sizeof(colors));
+					JE_showVGA();
+					newPal = 0;
+					backFromHelp = true;
+				}
+				break;
+
+			case SDL_SCANCODE_HOME:
+				if (curMenu == MENU_DATA_CUBE_SUB)
+					yLoc = 0;
+				break;
+
+			case SDL_SCANCODE_END:
+				if (curMenu == MENU_DATA_CUBE_SUB)
+					yLoc = cube[currentCube].localized_text ? cube_scroll_end(currentCube) : (cube[currentCube].last_line - 9) * 12;
 				break;
 
 			default:
@@ -2449,9 +2455,13 @@ JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
 		Uint8 col = 8;
 		int colC = 1;
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("save-request", 0, save_selected);
+#endif
+
 		do
 		{
-			service_SDL_events(true);
+			menu_poll(true);
 			setDelay(4);
 
 			blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
@@ -2490,10 +2500,9 @@ JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
 
 			wait_delay();
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
-		} while (!newkey && !mousedown);
+		} while (!menu_new() && !mousedown);
 
 		if (mousedown)
 		{
@@ -2512,23 +2521,32 @@ JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
 			}
 			mousedown = false;
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			// Other keys, read before an action can open another screen and leave its own key
+			const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-				case SDL_SCANCODE_LEFT:
-				case SDL_SCANCODE_RIGHT:
-				case SDL_SCANCODE_TAB:
+				case MENU_ACTION_LEFT:
+				case MENU_ACTION_RIGHT:
 					save_selected = !save_selected;
 					JE_playSampleNum(S_CURSOR);
 					break;
-				case SDL_SCANCODE_RETURN:
-				case SDL_SCANCODE_SPACE:
+				case MENU_ACTION_CONFIRM:
 					done = true;
 					break;
-				case SDL_SCANCODE_ESCAPE:
+				case MENU_ACTION_BACK:
 					save_selected = false;
 					done = true;
+					break;
+				default:
+					break;
+			}
+			switch (key)
+			{
+				case SDL_SCANCODE_TAB:
+					save_selected = !save_selected;
+					JE_playSampleNum(S_CURSOR);
 					break;
 				default:
 					break;
@@ -2555,9 +2573,13 @@ JE_boolean JE_quitRequest(void)
 		Uint8 col = 8;
 		int colC = 1;
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("quit-request", 0, quit_selected);
+#endif
+
 		do
 		{
-			service_SDL_events(true);
+			menu_poll(true);
 			setDelay(4);
 
 			blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
@@ -2593,10 +2615,9 @@ JE_boolean JE_quitRequest(void)
 
 			wait_delay();
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
-		} while (!newkey && !mousedown);
+		} while (!menu_new() && !mousedown);
 
 		if (mousedown)
 		{
@@ -2615,23 +2636,32 @@ JE_boolean JE_quitRequest(void)
 			}
 			mousedown = false;
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			// Other keys, read before an action can open another screen and leave its own key
+			const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-				case SDL_SCANCODE_LEFT:
-				case SDL_SCANCODE_RIGHT:
-				case SDL_SCANCODE_TAB:
+				case MENU_ACTION_LEFT:
+				case MENU_ACTION_RIGHT:
 					quit_selected = !quit_selected;
 					JE_playSampleNum(S_CURSOR);
 					break;
-				case SDL_SCANCODE_RETURN:
-				case SDL_SCANCODE_SPACE:
+				case MENU_ACTION_CONFIRM:
 					done = true;
 					break;
-				case SDL_SCANCODE_ESCAPE:
+				case MENU_ACTION_BACK:
 					quit_selected = false;
 					done = true;
+					break;
+				default:
+					break;
+			}
+			switch (key)
+			{
+				case SDL_SCANCODE_TAB:
+					quit_selected = !quit_selected;
+					JE_playSampleNum(S_CURSOR);
 					break;
 				default:
 					break;

@@ -36,6 +36,7 @@
 #include "helptext.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "lds_play.h"
 #include "loudness.h"
 #include "menus.h"
@@ -249,7 +250,7 @@ void JE_helpSystem(JE_byte startTopic)
 			restart = false;
 		}
 
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -263,11 +264,10 @@ void JE_helpSystem(JE_byte startTopic)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -314,11 +314,11 @@ void JE_helpSystem(JE_byte startTopic)
 				done = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -327,7 +327,7 @@ void JE_helpSystem(JE_byte startTopic)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -336,13 +336,12 @@ void JE_helpSystem(JE_byte startTopic)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -490,7 +489,7 @@ static bool helpSystemPage(Uint8 *topic, bool *restart)
 		{
 			mouseCursor = mouse_x < xCenter ? MOUSE_POINTER_LEFT : MOUSE_POINTER_RIGHT;
 
-			service_SDL_events(true);
+			menu_poll(true);
 
 			JE_mouseStart();
 			JE_showVGA();
@@ -498,9 +497,8 @@ static bool helpSystemPage(Uint8 *topic, bool *restart)
 
 			SDL_Delay(16);
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
-		} while (!(newkey || newmouse));
+			menu_poll(false);
+		} while (!(menu_new() || newmouse));
 
 		// Handle interaction.
 
@@ -531,27 +529,26 @@ static bool helpSystemPage(Uint8 *topic, bool *restart)
 				break;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				page -= 1;
 				break;
 			}
-			case SDL_SCANCODE_RIGHT:
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_RIGHT:
+			case MENU_ACTION_CONFIRM:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				page += 1;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -729,7 +726,7 @@ bool JE_loadScreen(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("load", (int)playersIndex, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -743,11 +740,10 @@ bool JE_loadScreen(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -822,25 +818,25 @@ bool JE_loadScreen(void)
 				done = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				leftAction = true;
 				break;
 			}
-			case SDL_SCANCODE_RIGHT:
+			case MENU_ACTION_RIGHT:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				rightAction = true;
 				break;
 			}
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -849,7 +845,7 @@ bool JE_loadScreen(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -858,13 +854,12 @@ bool JE_loadScreen(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -1248,7 +1243,7 @@ void JE_highScoreScreen(void)
 #endif
 		do
 		{
-			service_SDL_events(true);
+			menu_poll(true);
 
 			JE_mouseStart();
 			JE_showVGA();
@@ -1256,9 +1251,8 @@ void JE_highScoreScreen(void)
 
 			SDL_Delay(16);
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
-		} while (!(newkey || newmouse));
+			menu_poll(false);
+		} while (!(menu_new() || newmouse));
 
 		// Handle interaction.
 
@@ -1303,27 +1297,26 @@ void JE_highScoreScreen(void)
 				break;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				leftAction = true;
 				break;
 			}
-			case SDL_SCANCODE_RIGHT:
+			case MENU_ACTION_RIGHT:
 			{
 				JE_playSampleNum(S_CURSOR);
 
 				rightAction = true;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_CONFIRM:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -1657,7 +1650,7 @@ JE_boolean JE_inGameSetup(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_menu_poll("setup", 0, selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -1671,13 +1664,12 @@ JE_boolean JE_inGameSetup(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			NETWORK_KEEP_ALIVE();
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -1768,11 +1760,13 @@ JE_boolean JE_inGameSetup(void)
 				done = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			// Other keys, read before an action can open another screen and leave its own key
+			const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -1781,7 +1775,7 @@ JE_boolean JE_inGameSetup(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -1790,29 +1784,33 @@ JE_boolean JE_inGameSetup(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 			{
 				leftAction = true;
 				break;
 			}
-			case SDL_SCANCODE_RIGHT:
+			case MENU_ACTION_RIGHT:
 			{
 				rightAction = true;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
 				done = true;
 				break;
 			}
+			default:
+				break;
+			}
+			switch (key)
+			{
 			case SDL_SCANCODE_W:
 			{
 				if (selectedIndex == MENU_ITEM_DETAIL_LEVEL)
@@ -2054,7 +2052,7 @@ void JE_inGameHelp(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_menu_poll("help", 0, 0);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -2062,11 +2060,10 @@ void JE_inGameHelp(void)
 
 		SDL_Delay(16);
 
-		push_joysticks_as_keyboard();
-		service_SDL_events(false);
+		menu_poll(false);
 
 		NETWORK_KEEP_ALIVE();
-	} while (!(newkey || newmouse));
+	} while (!(menu_new() || newmouse));
 
 #ifdef OPENTYRIAN_DEV_HARNESS
 	dev_harness_modal_end();
@@ -2170,7 +2167,7 @@ void JE_highScoreCheck(void)
 #else
 				do
 				{
-					service_SDL_events(true);
+					menu_poll(true);
 
 					JE_dString(VGAScreen, JE_fontCenter(miscText[51], FONT_SHAPES), 3, miscText[51], FONT_SHAPES);
 
@@ -2218,14 +2215,14 @@ void JE_highScoreCheck(void)
 							}
 							JE_mouseReplace();
 
-							push_joysticks_as_keyboard();
+							menu_poll_gamepads();
 							service_wait_delay();
 
-							if (newkey || newmouse)
+							if (menu_new() || newmouse)
 								break;
 						}
 
-					} while (!newkey && !newmouse && !new_text);
+					} while (!menu_new() && !newmouse && !new_text);
 
 					if (!playing)
 						play_song(31);
@@ -2255,9 +2252,23 @@ void JE_highScoreCheck(void)
 							}
 						}
 					}
-					else if (newkey)
+					else
 					{
-						switch (lastkey_scan)
+						// Other keys, read before an action can open another screen and leave its own key
+						const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+						switch (menu_action(MENU_KEYS_TEXT))
+						{
+							case MENU_ACTION_BACK:
+								quit = true;
+								cancel = true;
+								break;
+							case MENU_ACTION_CONFIRM:
+								quit = true;
+								break;
+							default:
+								break;
+						}
+						switch (key)
 						{
 							case SDL_SCANCODE_BACKSPACE:
 							case SDL_SCANCODE_DELETE:
@@ -2266,13 +2277,6 @@ void JE_highScoreCheck(void)
 									temp--;
 									stemp[temp] = ' ';
 								}
-								break;
-							case SDL_SCANCODE_ESCAPE:
-								quit = true;
-								cancel = true;
-								break;
-							case SDL_SCANCODE_RETURN:
-								quit = true;
 								break;
 							default:
 								break;
@@ -3032,7 +3036,10 @@ void JE_operation(JE_byte slot)
 		bool quit = false;
 		while (!quit)
 		{
-			service_SDL_events(true);
+#ifdef OPENTYRIAN_DEV_HARNESS
+			dev_harness_screen_poll("name", 0, 0);
+#endif
+			menu_poll(true);
 
 			blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
 
@@ -3061,17 +3068,17 @@ void JE_operation(JE_byte slot)
 				{
 					setDelay(1);
 
-					push_joysticks_as_keyboard();
+					menu_poll_gamepads();
 					service_wait_delay();
 
 					JE_mouseStart();
 					JE_showVGA();
 					JE_mouseReplace();
 
-					if (newkey || newmouse || new_text)
+					if (menu_new() || newmouse || new_text)
 						break;
 				}
-			} while (!newkey && !newmouse && !new_text);
+			} while (!menu_new() && !newmouse && !new_text);
 
 			if (mouseButton > 0)
 			{
@@ -3101,9 +3108,25 @@ void JE_operation(JE_byte slot)
 					}
 				}
 			}
-			else if (newkey)
+			else
 			{
-				switch (lastkey_scan)
+				// Other keys, read before an action can open another screen and leave its own key
+				const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
+				switch (menu_action(MENU_KEYS_TEXT))
+				{
+					case MENU_ACTION_BACK:
+						quit = true;
+						JE_playSampleNum(S_SPRING);
+						break;
+					case MENU_ACTION_CONFIRM:
+						quit = true;
+						if (JE_saveRequest(slot, stemp))
+							JE_saveGame(slot, stemp);
+						break;
+					default:
+						break;
+				}
+				switch (key)
 				{
 					case SDL_SCANCODE_BACKSPACE:
 					case SDL_SCANCODE_DELETE:
@@ -3113,15 +3136,6 @@ void JE_operation(JE_byte slot)
 							stemp[temp] = ' ';
 							JE_playSampleNum(S_CLICK);
 						}
-						break;
-					case SDL_SCANCODE_ESCAPE:
-						quit = true;
-						JE_playSampleNum(S_SPRING);
-						break;
-					case SDL_SCANCODE_RETURN:
-						quit = true;
-						if (JE_saveRequest(slot, stemp))
-							JE_saveGame(slot, stemp);
 						break;
 					default:
 						break;
@@ -3435,10 +3449,11 @@ void JE_pauseGame(void)
 	{
 		setDelay(2);
 
-		push_joysticks_as_keyboard();
-		service_SDL_events(true);
+		menu_poll(true);
 
-		if ((newkey && lastkey_scan != SDL_SCANCODE_LCTRL && lastkey_scan != SDL_SCANCODE_RCTRL && lastkey_scan != SDL_SCANCODE_LALT && lastkey_scan != SDL_SCANCODE_RALT) ||
+		// Any gamepad action, or any key but Ctrl and Alt
+		if (menu_action(MENU_KEYS_NONE) != MENU_ACTION_NONE ||
+		    (newkey && lastkey_scan != SDL_SCANCODE_LCTRL && lastkey_scan != SDL_SCANCODE_RCTRL && lastkey_scan != SDL_SCANCODE_LALT && lastkey_scan != SDL_SCANCODE_RALT) ||
 		    JE_mousePosition(&mouseX, &mouseY) > 0)
 		{
 #ifdef WITH_NETWORK
