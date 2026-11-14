@@ -134,8 +134,8 @@ void handle_got_purple_ball(Player *);
 // in two-player games. A new game clears them; saves keep them.
 extern Uint8 gun_weapons[2][3];
 
-// 1 Player Arcade, 2 Player Arcade and Super Tyrian outside recordings: guns remember their weapons and X and Y
-// switch them.
+// 1 Player Arcade, 2 Player Arcade and Super Tyrian outside recordings: guns remember their weapons, X and Y switch
+// them, and a capsule for the current weapon powers it up.
 bool arcade_weapon_rules(void);
 // A weapon capsule for this player's gun on a port.
 void take_weapon_capsule(Player *, uint port, Uint8 weapon);

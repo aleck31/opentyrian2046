@@ -1,6 +1,6 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
-// JE_playerCollide, switching, the original rules of recordings, the saved memory and the X and Y buttons of a
-// virtual Xbox pad. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+// JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory and the
+// X and Y buttons of a virtual Xbox pad. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -79,13 +79,23 @@ static void weapon_test_run(void)
 		              "a switch cycles the memory with the gun's power and the special weapon");
 	}
 
+	// The current weapon's capsule: one more power level, and 1000 more cash at the maximum.
+	weapon_capsule(1, 30002);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 5 && weapon_memory(FRONT_WEAPON, 2, 4, 3),
+	              "the current weapon's capsule powers it up");
+	player[0].items.weapon[FRONT_WEAPON].power = 11;
+	player[0].cash = 0;
+	weapon_capsule(1, 30002);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 11 && player[0].cash == 1000 + 250,
+	              "at the maximum the current weapon's capsule gives 1000 cash");
+
 	// The rear gun has its own memory; None is never remembered.
 	weapon_capsule(1, 31005);
 	weapon_capsule(1, 31006);
 	weapon_expect(weapon_memory(REAR_WEAPON, 6, 5, 0) && switch_gun_weapon(REAR_WEAPON) &&
 	              player[0].items.weapon[REAR_WEAPON].id == 5, "the rear gun remembers and switches on its own");
 
-	// Recordings keep the original rules: no memory.
+	// Recordings keep the original rules: no memory, and the current weapon's capsule leaves the power.
 	record_demo = true;
 	player[0].items.weapon[FRONT_WEAPON].power = 5;
 	weapon_capsule(1, 30002);

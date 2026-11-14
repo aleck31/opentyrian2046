@@ -85,6 +85,8 @@ void take_weapon_capsule(Player *this_player, uint port, Uint8 weapon)
 {
 	if (arcade_weapon_rules())
 	{
+		if (this_player->items.weapon[port].id == weapon)
+			power_up_weapon(this_player, port);
 		// The weapon it replaces stays remembered, ahead of older ones.
 		remember_weapon(port, this_player->items.weapon[port].id);
 		remember_weapon(port, weapon);

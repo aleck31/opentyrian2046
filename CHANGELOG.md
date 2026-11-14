@@ -7,6 +7,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 ### Added
 
 - In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each gun remembers its last three weapons. On a gamepad, X switches the front gun and Y the rear gun to the next remembered weapon, keeping its power; a front weapon brings its special weapon along. In two-player games each player's X or Y switches that player's own gun. Saves keep the remembered weapons, and a new game starts without any.
+- In the same modes, a capsule for the weapon a gun already fires raises its power by one; at the maximum it gives 1000 cash instead.
 
 ### Changed
 
