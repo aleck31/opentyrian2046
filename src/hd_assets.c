@@ -3,6 +3,7 @@
 #include "digest.h"
 #include "hd_integrity.h"
 #include "file.h"
+#include "pack.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -32,8 +33,11 @@ static Uint32 u32(const Uint8 *p)
 	return p[0] | (Uint32)p[1] << 8 | (Uint32)p[2] << 16 | (Uint32)p[3] << 24;
 }
 
+// A NULL directory means the pack's raw entry.
 static bool source_digest(const char *dir, const char *name, Uint8 result[32])
 {
+	if (!dir)
+		return pack_sha256(name, result);
 	FILE *file = dir_fopen(dir, name, "rb");
 	if (!file)
 		return false;
@@ -133,10 +137,11 @@ FILE *hd_companion_open(const char *name)
 HDBank *hd_bank_open(const char *source_dir, const char *name, unsigned int kind)
 {
 	char companion[256], subdir[1024];
+	const char *directory = source_dir ? source_dir : data_dir();
 	if (snprintf(companion, sizeof(companion), "%s.hd2", name) >= (int)sizeof(companion) ||
-	    snprintf(subdir, sizeof(subdir), "%s/hd", source_dir) >= (int)sizeof(subdir))
+	    snprintf(subdir, sizeof(subdir), "%s/hd", directory) >= (int)sizeof(subdir))
 		return NULL;
-	const char *directories[] = { hd_overlay_dir, subdir, source_dir };
+	const char *directories[] = { hd_overlay_dir, subdir, directory };
 	Uint8 source[32];
 	bool hashed = false;
 	for (unsigned int i = 0; i < COUNTOF(directories); ++i)

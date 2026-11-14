@@ -20,6 +20,7 @@
 #include "hd_assets.h"
 
 #include "file.h"
+#include "pack.h"
 #include "opentyr.h"
 #include "video.h"
 
@@ -93,10 +94,10 @@ static void decode_sprite(Sprite *sprite)
 void load_sprites_file(unsigned int table, const char *filename)
 {
 	free_sprites(table);
-	FILE *f = dir_fopen_die(data_dir(), filename, "rb");
+	FILE *f = pack_fopen_die(filename);
 
 	load_sprites(table, f);
-	HDBank *bank = hd_bank_open(data_dir(), filename, 5);
+	HDBank *bank = hd_bank_open(NULL, filename, 5);
 	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
 		hd_bank_apply(bank, table, i, &sprite(table, i)->image);
 	hd_bank_close(bank);
@@ -215,12 +216,12 @@ void JE_loadCompShapes(Sprite2_array *sprite2s, char s)
         snprintf(buffer, sizeof(buffer), "newsh%c%c.shp", tolower((unsigned char)s), tolower((unsigned char)s2));
     }
 #endif
-	FILE *f = dir_fopen_die(data_dir(), buffer, "rb");
+	FILE *f = pack_fopen_die(buffer);
 	
 	sprite2s->size = ftell_eof(f);
 	
 	JE_loadCompShapesB(sprite2s, f);
-	hd_sprite2_load(sprite2s, data_dir(), buffer);
+	hd_sprite2_load(sprite2s, NULL, buffer);
 	
 	efclose(f);
 }
@@ -385,7 +386,7 @@ void JE_loadMainShapeTables(const char *shpfile)
 {
 	enum { SHP_NUM = 13 };
 	
-	FILE *f = dir_fopen_die(data_dir(), shpfile, "rb");
+	FILE *f = pack_fopen_die(shpfile);
 
 	JE_word shpNumb;
 	JE_longint shpPos[SHP_NUM + 1]; // +1 for storing file length
@@ -437,7 +438,7 @@ void JE_loadMainShapeTables(const char *shpfile)
 	spriteSheetT2000.size = shpPos[i + 1] - shpPos[i];
 	JE_loadCompShapesB(&spriteSheetT2000, f);
 	
-	HDBank *bank = hd_bank_open(data_dir(), shpfile, 1);
+	HDBank *bank = hd_bank_open(NULL, shpfile, 1);
 	for (unsigned int table = 0; table < 7; ++table)
 		for (unsigned int slot = 0; slot < sprite_table[table].count; ++slot)
 			hd_bank_apply(bank, table, slot, &sprite(table, slot)->image);

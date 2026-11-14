@@ -21,6 +21,7 @@
 #include "config.h"
 #include "episodes.h"
 #include "file.h"
+#include "pack.h"
 #include "fonthand.h"
 #include "menus.h"
 #include "opentyr.h"
@@ -189,7 +190,7 @@ void JE_loadHelpText(void)
 {
 	const unsigned int menuInt_entries[MENU_MAX + 1] = { -1, 7, 9, 9, -1, -1, 11, -1, -1, -1, 6, 4, 7, 7, 5, 6 };
 	const unsigned int setup_entries[10] = {10, 5, 4, 4, 5, 7, 7, 21, 3, 3};
-    FILE *f = dir_fopen_die(data_dir(), "tyrian.hdt", "rb");
+    FILE *f = pack_fopen_die("tyrian.hdt");
 
 	fread_s32_die(&episode1DataLoc, 1, f);
 

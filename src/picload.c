@@ -22,6 +22,7 @@
 #include "hd_assets.h"
 
 #include "file.h"
+#include "pack.h"
 #include "keyboard.h"
 #include "nortsong.h"
 #include "opentyr.h"
@@ -36,12 +37,12 @@ static RenderImage pictures[PCX_NUM];
 
 static void load_pictures(void)
 {
-	FILE *file = dir_fopen_die(data_dir(), "tyrian.pic", "rb");
+	FILE *file = pack_fopen_die("tyrian.pic");
 	Uint16 count;
 	fread_u16_die(&count, 1, file);
 	fread_s32_die(pcxpos, PCX_NUM, file);
 	pcxpos[PCX_NUM] = (JE_longint)ftell_eof(file);
-	HDBank *bank = hd_bank_open(data_dir(), "tyrian.pic", 4);
+	HDBank *bank = hd_bank_open(NULL, "tyrian.pic", 4);
 	Uint8 pixels[320 * 200], coverage[320 * 200];
 	memset(coverage, 1, sizeof(coverage));
 	for (unsigned int picture = 0; picture < PCX_NUM; ++picture)

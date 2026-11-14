@@ -20,6 +20,7 @@
 
 #include "arg_parse.h"
 #include "file.h"
+#include "pack.h"
 #include "hd_assets.h"
 #include "i18n.h"
 #include "joystick.h"
@@ -60,6 +61,7 @@ void JE_paramCheck(int argc, char *argv[])
 		{ 'f', 'f', "soundfont",         true },
 		{ 259, 0,   "hd",                true },
 		{ 260, 0,   "i18n",              true },
+		{ 261, 0,   "pack",              true },
 
 		{ 'n', 'n', "net",               true },
 		{ 256, 0,   "net-player-name",   true }, // TODO: no short codes because there should
@@ -104,7 +106,8 @@ void JE_paramCheck(int argc, char *argv[])
 			       "  -s, --no-sound               Disable audio\n"
 			       "  -j, --no-joystick            Disable joystick/gamepad input\n"
 			       "  -x, --no-xmas                Disable Christmas mode\n\n"
-			       "  -t, --data=DIR               Set Tyrian data directory\n"
+			       "  -t, --data=DIR               Set the directory holding tyrian2046.pak\n"
+			       "      --pack=FILE              Read the game data from FILE\n"
 			       "      --i18n=DIR               Set the local story catalog/font directory\n"
                    "  --hd=DIR                    Overlay HD companions from DIR\n\n"
 			       "  -n, --net=HOST               Start a networked game\n"
@@ -150,6 +153,9 @@ void JE_paramCheck(int argc, char *argv[])
 			break;
 		case 259:
 			hd_overlay_dir = option.arg;
+			break;
+		case 261:
+			pack_path = option.arg;
 			break;
 		case 't':
 			custom_data_dir = option.arg;

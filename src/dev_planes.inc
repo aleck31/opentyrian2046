@@ -125,8 +125,8 @@ static void planes_tiles(char bank)
 	char name[32], source[48];
 	snprintf(name, sizeof(name), "shapes%c.dat", bank);
 	snprintf(source, sizeof(source), "img/%s", name);
-	FILE *file = dir_fopen_die(data_dir(), name, "rb");
-	HDBank *companion = hd_bank_open(data_dir(), name, 3);
+	FILE *file = pack_fopen_die(name);
+	HDBank *companion = hd_bank_open(NULL, name, 3);
 	for (unsigned int tile = 0; tile < 600; ++tile)
 	{
 		Uint8 pixels[24 * 28] = { 0 }, coverage[24 * 28];

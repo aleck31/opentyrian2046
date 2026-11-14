@@ -31,6 +31,7 @@
 #include "editship.h"
 #include "episodes.h"
 #include "file.h"
+#include "pack.h"
 #include "font.h"
 #include "fonthand.h"
 #include "hd_assets.h"
@@ -1202,6 +1203,7 @@ int main(int argc, char *argv[])
 	// Tyrian 2000 requires help text to be loaded before the configuration,
 	// because the default high score names are stored in help text
     JE_paramCheck(argc, (char **)argv);
+	pack_open(pack_locate());
 	diagnostics_enabled = getenv("OPENTYRIAN_PROFILE") && atoi(getenv("OPENTYRIAN_PROFILE"));
 	atexit(diagnostics_report);
 
@@ -1226,7 +1228,7 @@ int main(int argc, char *argv[])
     init_keyboard();
     init_joysticks();
 
-    if (xmas && (!dir_file_exists(data_dir(), "tyrianc.shp") || !dir_file_exists(data_dir(), "voicesc.snd")))
+    if (xmas && (!pack_has("tyrianc.shp") || !pack_has("voicesc.snd")))
 	{
 		xmas = false;
 

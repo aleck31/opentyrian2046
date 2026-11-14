@@ -70,7 +70,7 @@ const char *custom_data_dir = NULL;
 #define TYRIAN_DIR "."
 #endif
 
-// finds the Tyrian data directory
+// The directory holding tyrian2046.pak, else --data, else "".
 const char * data_dir(void)
 {
     static const char *dir = NULL;
@@ -188,17 +188,15 @@ const char * data_dir(void)
 		if (dirs[i] == NULL)
 			continue;
 
-		FILE *f = dir_fopen(dirs[i], "tyrian1.lvl", "rb");
-		if (f)
+		if (dir_file_exists(dirs[i], "tyrian2046.pak"))
 		{
-			efclose(f);
 			dir = dirs[i];
 			break;
 		}
 	}
 
-	if (dir == NULL) // data not found
-		dir = "";
+	if (dir == NULL)
+		dir = custom_data_dir ? custom_data_dir : "";
 
 	return dir;
 }

@@ -8,7 +8,7 @@ Requires JDK 17, Android SDK platform 35, build-tools 35.0.0 and NDK 27.0.120779
 
 Bundled SDL is 3.4.20 (upstream revision `f00dc919ca35b9756316e86c4777392de442f9b2`). Headers and four native ABI libraries come from the official `SDL3-devel-3.4.20-android.zip` (SHA-256 `535320e58f3bd7235b3e15f940595cdeeb9b8c0aa6b3810ff127345e3567d4da`); the 12 `org/libsdl/app` Java sources come from the matching `SDL3-3.4.20.zip` (SHA-256 `9850235fa6c9e99631dbe6f30dd620e4fba2e9c879b551a8c479e505e9e3f617`). The native package targets API 21 and uses no STL. SDL3_net and libc++ are separate prebuilt dependencies. The unused riscv64 SDL binary is a legacy package excluded from the supported APK ABIs.
 
-The Tyrian 2000 data files go in `../data/` (the repo's top-level `data/`, gitignored) and must be unmodified. Every APK you build includes them under `assets/data/`.
+The game data comes from the resource pack `tyrian2046.pak`, which the development tools build from your unmodified Tyrian 2000 files in `../data/` (the repo's top-level `data/`, gitignored). The build stages `../.dev/assets/tyrian2046.pak`, or the file `-Ppack=FILE` names, under `assets/data/` and stops without it.
 
 HD files are generated from your own data with the project's development tools, which aren't part of this repository. Pass the sealed pack with `-PhdAssets=DIR`, using an absolute path. The build packages its `.hd2` files and `mapedges.bin`; only the AI set is packaged, and Setup → Graphics → Art: Classic shows the original pixels. `-PhudArt=FILE` and `-PmapEdges=FILE` supply those files when the pack lacks them. A release build fails without `hud2046.hd2`, because the APK ships the wide view. The game rejects any `.hd2` file without a matching `thd2.index` entry, so every pack needs one; the build writes a fresh index for the files it stages.
 
@@ -17,7 +17,7 @@ HD files are generated from your own data with the project's development tools, 
 ./build.sh assembleDebug -PhdAssets="$PWD/../build/hd"    # any other Gradle tasks
 ```
 
-The release APK lands at `app/build/outputs/apk/release/app-release.apk`. It is signed with the local debug key (`~/.android/debug.keystore`), so reinstalls from the same machine keep the same signature. The APK contains your data and HD files: install it on your own devices and never distribute it.
+The release APK lands at `app/build/outputs/apk/release/app-release.apk`. It is signed with the local debug key (`~/.android/debug.keystore`), so reinstalls from the same machine keep the same signature. The APK contains your game data and HD files: install it on your own devices and never distribute it.
 
 ## Install
 

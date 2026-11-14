@@ -20,6 +20,7 @@
 
 #include "config.h"
 #include "file.h"
+#include "pack.h"
 #include "lvllib.h"
 #include "lvlmast.h"
 #include "opentyr.h"
@@ -57,14 +58,14 @@ void JE_loadItemDat(void)
 
 	if (episodeNum <= 3)
 	{
-		f = dir_fopen_die(data_dir(), "tyrian.hdt", "rb");
+		f = pack_fopen_die("tyrian.hdt");
 		fread_s32_die(&episode1DataLoc, 1, f);
 		efseek(f, episode1DataLoc, SEEK_SET);
 	}
 	else
 	{
 		// episode 4 stores item data in the level file
-		f = dir_fopen_die(data_dir(), levelFile, "rb");
+		f = pack_fopen_die(levelFile);
 		efseek(f, lvlPos[lvlNum-1], SEEK_SET);
 	}
 
@@ -246,7 +247,7 @@ void JE_scanForEpisodes(void)
 	{
 		char ep_file[20];
 		snprintf(ep_file, sizeof(ep_file), "tyrian%d.lvl", i + 1);
-		episodeAvail[i] = dir_file_exists(data_dir(), ep_file);
+		episodeAvail[i] = pack_has(ep_file);
 	}
 }
 

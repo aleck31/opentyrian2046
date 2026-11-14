@@ -69,7 +69,7 @@ android {
         assets.srcDirs += file("${buildDir}/generated/tyrianAssets").absolutePath
     }
     androidResources {
-        noCompress 'tsv', 'index', 'hd2', 'bin', 'dat', 'shp', 'mus', 'snd', 'lvl', 'pic', 'cdt', 'cd1', 'cd2', 'cd3', 'cd4', 'cd5', 'sd2', '1', '2', '3', '4', '5'
+        noCompress 'pak', 'tsv', 'index', 'hd2', 'bin'
     }
     lint {
         abortOnError false
@@ -107,6 +107,10 @@ tasks.register('requireHudArt') {
     }
 }
 
+// The resource pack holds the game data; the development tools build it from the Tyrian 2000 data.
+def packChoice = project.findProperty('pack')?.toString()
+def packFile = packChoice != null ? file(packChoice) : rootProject.file('../.dev/assets/tyrian2046.pak')
+
 // Local story translations are optional; the licensed font and notices are bundled.
 def i18nChoice = project.findProperty('i18nAssets')?.toString()
 def i18nDirectory = i18nChoice != null ? file(i18nChoice) : rootProject.file('../.dev/assets/chinese/assets')
@@ -117,9 +121,12 @@ def storyFont = (storyCatalog.isFile() || cubeCatalog.isFile()) ? new File(i18nD
 if ((storyCatalog.isFile() || cubeCatalog.isFile()) && !storyFont.isFile()) throw new GradleException("Chinese story assets need story-font.bin: ${i18nDirectory}")
 
 tasks.register('stageTyrianData', Sync) {
-    description = "Stage original data, the selected HD companions and the wide-camera companions into APK assets."
+    description = "Stage the resource pack, the selected HD companions and the wide-camera companions into APK assets."
     inputs.file(rootProject.file('thd2_index.py'))
-    from rootProject.file('../data')
+    doFirst {
+        if (!packFile.isFile()) throw new GradleException("Missing resource pack: ${packFile}; build it from the Tyrian 2000 data or pass -Ppack=FILE.")
+    }
+    from(packFile)
     if (hdDirectory != null) {
         from(hdDirectory) { include '*.hd2', 'mapedges.bin', 'thd2.index' }
     }

@@ -97,7 +97,7 @@ static void fixture_i18n_cubes(void)
 		cube_fixture_episode = episode;
 		char filename[32], text[256];
 		snprintf(filename, sizeof(filename), "cubetxt%u.dat", episode);
-		FILE *file = dir_fopen_die(data_dir(), filename, "rb");
+		FILE *file = pack_fopen_die(filename);
 		unsigned index = 0, fields = 0, populated = 0;
 		for (;;)
 		{

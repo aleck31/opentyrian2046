@@ -2,37 +2,13 @@
 
 #include "diagnostics.h"
 #include "file.h"
+#include "pack.h"
 
 #include <stdio.h>
 #include <string.h>
 
 #define INDEX_HEADER "THD2INDEX 2 CRC32\n"
 enum { INDEX_MAX_FILES = 1024, INDEX_MAX_BYTES = 384 * INDEX_MAX_FILES, COMPANION_MAX_BYTES = 64 * 1024 * 1024 };
-
-#include "hd_crc32_table.inc"
-
-static Uint32 crc32(const void *data, size_t size)
-{
-	const Uint8 *bytes = data;
-	Uint32 crc = 0xffffffffu;
-	while (size >= 8)
-	{
-		Uint32 first, second;
-		memcpy(&first, bytes, 4);
-		memcpy(&second, bytes + 4, 4);
-		first = SDL_Swap32LE(first) ^ crc;
-		second = SDL_Swap32LE(second);
-		crc = crc32_table[7][first & 255] ^ crc32_table[6][(first >> 8) & 255] ^
-		      crc32_table[5][(first >> 16) & 255] ^ crc32_table[4][first >> 24] ^
-		      crc32_table[3][second & 255] ^ crc32_table[2][(second >> 8) & 255] ^
-		      crc32_table[1][(second >> 16) & 255] ^ crc32_table[0][second >> 24];
-		bytes += 8;
-		size -= 8;
-	}
-	while (size--)
-		crc = (crc >> 8) ^ crc32_table[0][(crc ^ *bytes++) & 255];
-	return crc ^ 0xffffffffu;
-}
 
 static int hex_digit(char c)
 {
@@ -122,7 +98,7 @@ const char *hd_integrity_check(const char *directory, const char *name, const vo
 		return "integrity entry missing";
 	if (size != expected_size)
 		return "integrity size mismatch";
-	if (crc32(data, size) != expected)
+	if (pack_crc32(data, size) != expected)
 		return "integrity CRC-32 mismatch";
 	if (diagnostics_enabled)
 		SDL_Log("HD integrity %s: %zu bytes verified in %.3f ms", name, size, (SDL_GetTicksNS() - start) / 1e6);

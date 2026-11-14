@@ -34,6 +34,7 @@
 #include "backgrnd.h"
 #include "episodes.h"
 #include "file.h"
+#include "pack.h"
 #include "font.h"
 #include "fonthand.h"
 #include "game_menu.h"
@@ -2684,7 +2685,7 @@ new_game:
 	{
 		do
 		{
-			FILE *ep_f = dir_fopen_die(data_dir(), episode_file, "rb");
+			FILE *ep_f = pack_fopen_die(episode_file);
 			unsigned story_record = 0;
 
 			jumpSection = false;
@@ -3146,7 +3147,7 @@ new_game:
 	else
 		fade_black(50);
 
-	FILE *level_f = dir_fopen_die(data_dir(), levelFile, "rb");
+	FILE *level_f = pack_fopen_die(levelFile);
 	efseek(level_f, lvlPos[(lvlFileNum-1) * 2], SEEK_SET);
 
 	JE_char char_mapFile;
@@ -3190,8 +3191,8 @@ new_game:
 
 	/* Read Shapes.DAT */
 	snprintf(tempStr, sizeof(tempStr), "shapes%c.dat", tolower((unsigned char)char_shapeFile));
-	FILE *shpFile = dir_fopen_die(data_dir(), tempStr, "rb");
-	HDBank *tileBank = hd_bank_open(data_dir(), tempStr, 3);
+	FILE *shpFile = pack_fopen_die(tempStr);
+	HDBank *tileBank = hd_bank_open(NULL, tempStr, 3);
 	background_images_clear();
 	map_edges_begin_level();
 

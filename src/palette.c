@@ -19,6 +19,7 @@
 #include "palette.h"
 
 #include "file.h"
+#include "pack.h"
 #include "nortsong.h"
 #include "menu_frames.h"
 #include "opentyr.h"
@@ -45,7 +46,7 @@ Palette colors;
 
 void JE_loadPals(void)
 {
-	FILE *f = dir_fopen_die(data_dir(), "palette.dat", "rb");
+	FILE *f = pack_fopen_die("palette.dat");
 	palette_count = (int)(ftell_eof(f) / (256 * 3));
 	assert(palette_count == PALETTE_COUNT);
 

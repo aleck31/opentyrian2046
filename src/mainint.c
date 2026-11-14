@@ -30,6 +30,7 @@
 #include "editship.h"
 #include "episodes.h"
 #include "file.h"
+#include "pack.h"
 #include "font.h"
 #include "fonthand.h"
 #include "game_menu.h"
@@ -2409,7 +2410,7 @@ bool load_next_demo(void)
 
 	char demo_filename[9];
 	snprintf(demo_filename, sizeof(demo_filename), "demo.%d", demo_num);
-	demo_file = dir_fopen_die(data_dir(), demo_filename, "rb"); // TODO: only play demos from existing file (instead of dying)
+	demo_file = pack_fopen_die(demo_filename); // TODO: only play demos from existing file (instead of dying)
 
 	difficultyLevel = DIFFICULTY_NORMAL;
 	bonusLevelCurrent = false;
@@ -2608,7 +2609,7 @@ void JE_playCredits(void)
 	play_song(8);
 
 	// load credits text
-	FILE *f = dir_fopen_die(data_dir(), "tyrian.cdt", "rb");
+	FILE *f = pack_fopen_die("tyrian.cdt");
 	for (lines = 0; lines < lines_max; ++lines)
 	{
 		read_encrypted_pascal_string(credstr[lines], sizeof(credstr[lines]), f);

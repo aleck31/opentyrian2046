@@ -19,6 +19,7 @@
 #include "lvllib.h"
 
 #include "file.h"
+#include "pack.h"
 #include "opentyr.h"
 
 JE_LvlPosType lvlPos;
@@ -28,7 +29,7 @@ JE_word lvlNum;
 
 void JE_analyzeLevel(void)
 {
-	FILE *f = dir_fopen_die(data_dir(), levelFile, "rb");
+	FILE *f = pack_fopen_die(levelFile);
 
 	fread_u16_die(&lvlNum, 1, f);
 

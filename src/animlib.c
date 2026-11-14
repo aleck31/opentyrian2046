@@ -20,6 +20,7 @@
 #include "animlib.h"
 
 #include "file.h"
+#include "pack.h"
 #include "keyboard.h"
 #include "menu_frames.h"
 #include "network.h"
@@ -211,7 +212,7 @@ int JE_loadAnim(const char *filename)
 	char temp[4];
 
 	Curlpnum = -1;
-	InFile = dir_fopen(data_dir(), filename, "rb");
+	InFile = pack_fopen(filename);
 	if (InFile == NULL)
 		return -1;
 

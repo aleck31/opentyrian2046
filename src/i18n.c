@@ -2,6 +2,7 @@
 #include "digest.h"
 #include "cjk_font.h"
 #include "file.h"
+#include "pack.h"
 #include "helptext.h"
 
 #include <stdlib.h>
@@ -70,18 +71,10 @@ static bool source_matches(unsigned episode, const char *expected, bool cubes)
 {
 	char filename[32], actual[65];
 	snprintf(filename, sizeof(filename), cubes ? "cubetxt%u.dat" : "levels%u.dat", episode);
-	FILE *file = dir_fopen(data_dir(), filename, "rb");
-	if (!file) return false;
-	Digest digest;
-	unsigned char buffer[4096], result[32];
-	digest_init(&digest, 256);
-	size_t count;
-	while ((count = fread(buffer, 1, sizeof(buffer), file))) digest_update(&digest, buffer, count);
-	bool ok = !ferror(file);
-	fclose(file);
-	digest_final(&digest, result);
+	Uint8 result[32];
+	if (!pack_sha256(filename, result)) return false;
 	digest_hex(result, sizeof(result), actual);
-	return ok && !strcmp(expected, actual);
+	return !strcmp(expected, actual);
 }
 
 static void free_catalog(Catalog *catalog)

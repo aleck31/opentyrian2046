@@ -19,6 +19,7 @@
 #include "loudness.h"
 
 #include "file.h"
+#include "pack.h"
 #include "lds_play.h"
 #include "nortsong.h"
 #include "opentyr.h"
@@ -812,7 +813,7 @@ void load_music(void)  // FKA NortSong.loadSong
 {
 	if (music_file == NULL)
 	{
-		music_file = dir_fopen_die(data_dir(), "music.mus", "rb");
+		music_file = pack_fopen_die("music.mus");
 
 		fread_u16_die(&song_count, 1, music_file);
 

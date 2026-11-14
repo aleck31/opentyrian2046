@@ -121,7 +121,7 @@ static void fixture_i18n_story(void)
 	{
 		char filename[32], text[256];
 		snprintf(filename, sizeof(filename), "levels%u.dat", episode);
-		FILE *file = dir_fopen_die(data_dir(), filename, "rb");
+		FILE *file = pack_fopen_die(filename);
 		unsigned record = 0, block = 0;
 		const char *context = NULL;
 		levelWarningLines = 0;

@@ -76,7 +76,7 @@ static bool cube_wrap_paragraph(struct cube_struct *item, const char *text)
 static bool cube_load_translation(int slot, unsigned index)
 {
 	struct cube_struct *item = &cube[slot];
-	FILE *file = dir_fopen(data_dir(), cube_file, "rb");
+	FILE *file = pack_fopen(cube_file);
 	if (!file) return false;
 	char source[256];
 	for (unsigned found = 0; found < index;)

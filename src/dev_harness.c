@@ -25,6 +25,7 @@
 #include "hd_assets.h"
 #include "hd_integrity.h"
 #include "file.h"
+#include "pack.h"
 #include "mainint.h"
 #include "keyboard.h"
 #include "config.h"
@@ -947,6 +948,7 @@ static void fixture_integrity(void)
 #include "dev_i18n.inc"
 #include "dev_cubes.inc"
 #include "dev_planes.inc"
+#include "dev_pack.inc"
 
 void dev_harness_raster(void)
 {
@@ -975,6 +977,8 @@ void dev_harness_raster(void)
 		fixture_frames();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "planes") == 0)
 		fixture_planes();
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "pack") == 0)
+		fixture_pack();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
 	const int scale = density ? atoi(density) : 1;
 	if (scale != 1 && scale != 2)

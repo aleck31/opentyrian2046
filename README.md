@@ -20,6 +20,8 @@ No other platform is supported. The upstream OpenTyrian2000 ports (DOS, ESP32, P
 
 The game needs the Tyrian 2000 data files. They are freeware and are not included. Download [tyrian2000.zip](https://www.camanis.net/tyrian/tyrian2000.zip) and put its files in `data/` at the repository root. Don't modify these files: HD art matches each original file by checksum.
 
+The game reads that data from one resource pack, `tyrian2046.pak`, built from `data/` with the project's development tools, which check every file against its pinned checksum. Like the HD files, the pack is generated on your machine and never committed or distributed. The game finds it with `--pack=FILE`, or as `tyrian2046.pak` in the `--data=DIR` directory.
+
 ## HD art
 
 HD art lives in companion files next to the original data:
@@ -40,7 +42,7 @@ The game looks for companions in the `--hd=DIR` directory first, then in `data/h
 
 ### Android
 
-You need JDK 17, Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, the game data in `data/` and an HD pack that contains `hud2046.hd2`. Release builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
+You need JDK 17, Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, the resource pack (`.dev/assets/tyrian2046.pak`, or `-Ppack=FILE`) and an HD pack that contains `hud2046.hd2`. Release builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
 
 ```sh
 android-project/build.sh -PhdAssets="$PWD/build/hd"

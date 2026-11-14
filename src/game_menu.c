@@ -25,6 +25,7 @@
 #include "backgrnd.h"
 #include "config.h"
 #include "file.h"
+#include "pack.h"
 #include "fonthand.h"
 #include "joystick.h"
 #include "keyboard.h"
@@ -1831,7 +1832,7 @@ bool load_cube(int cube_slot, int cube_index)
 {
 	const unsigned requested_cube = cube_index;
 	cube_release_translation(&cube[cube_slot]);
-	FILE *f = dir_fopen_die(data_dir(), cube_file, "rb");
+	FILE *f = pack_fopen_die(cube_file);
 	char buf[256];
 
 	// seek to the cube

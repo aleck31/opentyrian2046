@@ -8,6 +8,7 @@
 typedef struct HDBank HDBank;
 extern bool hd_art_enabled;
 extern const char *hd_overlay_dir;
+// The companion of original `name` in `source_dir`, or of the pack's raw entry when `source_dir` is NULL.
 HDBank *hd_bank_open(const char *source_dir, const char *name, unsigned int kind);
 typedef struct { Uint16 block, slot, width, height; } HDUiPiece;
 // Loads indexed kind-8 art with matching manifest identity, exact pieces and CONTENT_OVERRIDE flags; rejects the whole file on failure.

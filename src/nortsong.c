@@ -21,6 +21,7 @@
 
 #include "dev_harness.h"
 #include "file.h"
+#include "pack.h"
 #include "joystick.h"
 #include "keyboard.h"
 #include "loudness.h"
@@ -151,7 +152,7 @@ void wait_delayorinput(void)
 void loadSndFile(bool xmas)
 {
 	FILE *f;
-	f = dir_fopen_die(data_dir(), "tyrian.snd", "rb");
+	f = pack_fopen_die("tyrian.snd");
 
 	Uint16 sfxCount;
 	Uint32 sfxPositions[SFX_COUNT + 1];
@@ -184,7 +185,7 @@ void loadSndFile(bool xmas)
 	}
 
 	efclose(f);
-	f = dir_fopen_die(data_dir(), xmas ? "voicesc.snd" : "voices.snd", "rb");
+	f = pack_fopen_die(xmas ? "voicesc.snd" : "voices.snd");
 
 	Uint16 voiceCount;
 	Uint32 voicePositions[VOICE_COUNT + 1];

@@ -174,16 +174,27 @@ static void input_session_init(void)
 void dev_harness_session_options(void)
 {
 	if (!session.loaded) return;
+	// The pack's sources list every original its importer read, including those it leaves out.
+	const PackEntry *sources = pack_find("sources", PACK_RAW);
+	if (!sources) input_fail("pack has no sources");
+	size_t size;
+	const char *text = (const char *)pack_bytes(sources, &size), *end = text + size;
 	for (unsigned int i = 0; i < session.files; ++i)
 	{
-		FILE *file = dir_fopen(data_dir(), session.data[i].name, "rb");
-		if (!file) input_fail("data file missing");
-		Digest digest; digest_init(&digest, 256);
-		unsigned char block[4096], hash[32]; char text[65]; size_t bytes;
-		while ((bytes = fread(block, 1, sizeof(block), file))) digest_update(&digest, block, bytes);
-		if (ferror(file)) input_fail("cannot read data file");
-		fclose(file); digest_final(&digest, hash); digest_hex(hash, sizeof(hash), text);
-		if (strcmp(text, session.data[i].digest)) input_fail("data identity mismatch");
+		bool found = false;
+		for (const char *line = text; line < end && !found; )
+		{
+			const char *next = memchr(line, '\n', end - line), *name = next ? memchr(line, '\t', next - line) : NULL;
+			if (!next) input_fail("invalid sources entry");
+			name = name ? memchr(name + 1, '\t', next - name - 1) : NULL;
+			if (name && (size_t)(next - name - 1) == strlen(session.data[i].name) && !memcmp(name + 1, session.data[i].name, next - name - 1))
+			{
+				if (next - line < 65 || memcmp(line, session.data[i].digest, 64) || line[64] != '\t') input_fail("data identity mismatch");
+				found = true;
+			}
+			line = next + 1;
+		}
+		if (!found) input_fail("data file missing");
 	}
 	xmas = session.christmas != 0;
 	override_xmas = true;

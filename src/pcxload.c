@@ -20,6 +20,7 @@
 #include "pcxload.h"
 
 #include "file.h"
+#include "pack.h"
 #include "opentyr.h"
 #include "palette.h"
 #include "menu_frames.h"
@@ -32,7 +33,7 @@ void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 	menu_frames_clear();
 	Uint8 pixels[320 * 200], coverage[320 * 200];
 	memset(coverage, 1, sizeof(coverage));
-    FILE *f = dir_fopen_die(data_dir(), file, "rb");
+    FILE *f = pack_fopen_die(file);
 	efseek(f, -769, SEEK_END);
 
 	Uint8 temp;
@@ -71,7 +72,7 @@ void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 	efclose(f);
 	RenderImage image = { 0 };
 	render_image_init(&image, 320, 200, pixels, coverage);
-	HDBank *bank = hd_bank_open(data_dir(), file, 7);
+	HDBank *bank = hd_bank_open(NULL, file, 7);
 	hd_bank_apply(bank, 0, 0, &image);
 	hd_bank_close(bank);
 	render_blit(VGAScreen, 0, 0, &image, RENDER_COPY, 0, 0, true);

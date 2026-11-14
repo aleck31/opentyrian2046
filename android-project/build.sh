@@ -11,11 +11,6 @@ for arg in "${TASKS[@]}"; do
 done
 if [ "$HAS_TASK" -eq 0 ]; then TASKS=(assembleRelease "${TASKS[@]}"); fi
 
-if [ ! -f ../data/tyrian.hdt ]; then
-  echo "error: ../data must hold the Tyrian 2000 data files (see README.md)" >&2
-  exit 1
-fi
-
 for arg in "${TASKS[@]}"; do
   if [[ "$arg" == -PdevHarness* ]]; then
     # The development harness needs the local development tools in .dev/tools, which aren't part of the repository.
