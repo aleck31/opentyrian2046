@@ -250,15 +250,13 @@ void resolve_input_devices(void)
 // sends SDL KEYDOWN and KEYUP events for a key
 void push_key(SDL_Scancode key)
 {
+	// Unset fields must be zero: a stray Alt modifier turns a pushed Return into the Alt+Enter fullscreen toggle
 	SDL_Event e;
+	memset(&e, 0, sizeof(e));
 	
 #ifdef WITH_SDL3
-    memset(&e.key.scancode, 0, sizeof(e.key.scancode));
-
     e.key.scancode = key;
 #else
-    memset(&e.key.keysym, 0, sizeof(e.key.keysym));
-
     e.key.keysym.scancode = key;
 #endif
 
