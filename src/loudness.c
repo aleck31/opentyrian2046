@@ -64,10 +64,6 @@ bool unwated_loop = false;
 MusicDevice music_device = OPL;
 char soundfont[4096] = {0};
 
-#ifdef WITH_SDL3
-SDL_Mutex *AudioDeviceLock = NULL;
-#endif
-
 const char *const music_device_names[MUSIC_DEVICE_MAX] = {
 	"OPL3",
 	"FluidSynth",
@@ -102,6 +98,33 @@ static SDL_AudioDeviceID audioDevice = 0;
 #ifdef WITH_SDL3
 static SDL_AudioStream *auStream = NULL;
 #endif
+
+// Excludes the audio callback while the main thread changes music or sample state: SDL3 runs a stream's callback with the stream locked.
+static void lock_audio(void)
+{
+#ifdef WITH_SDL3
+#ifndef WITH_SDL3_ESP
+	SDL_LockAudioStream(auStream);
+#endif
+#elif !defined(WITH_SDL)
+	SDL_LockAudioDevice(audioDevice);
+#else
+	SDL_LockAudio();
+#endif
+}
+
+static void unlock_audio(void)
+{
+#ifdef WITH_SDL3
+#ifndef WITH_SDL3_ESP
+	SDL_UnlockAudioStream(auStream);
+#endif
+#elif !defined(WITH_SDL)
+	SDL_UnlockAudioDevice(audioDevice);
+#else
+	SDL_UnlockAudio();
+#endif
+}
 
 static Uint8 musicVolume = 255;
 static Uint8 sampleVolume = 255;
@@ -340,10 +363,6 @@ bool load_midi(unsigned int song_num){
 
 bool init_audio(void)
 {
-#ifdef WITH_SDL3
-    AudioDeviceLock = SDL_CreateMutex();
-#endif
-
 #ifndef WITH_MIDI
 	// Force OPL if compiled without MIDI support
 	music_device = OPL;
@@ -465,27 +484,11 @@ bool init_audio(void)
 bool restart_audio(void){
 	if (audio_disabled)
 		return false;
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#endif
-#endif
+    lock_audio();
 
 	unsigned int prev_song = song_playing;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#endif
-#endif
+    unlock_audio();
 
 	deinit_audio();
 	if (!init_audio()){
@@ -802,10 +805,6 @@ void deinit_audio(void)
 	memset(channelSampleCount, 0, sizeof(channelSampleCount));
 
 	lds_free();
-
-#ifdef WITH_SDL3
-    SDL_free(AudioDeviceLock);
-#endif
 }
 
 
@@ -865,17 +864,7 @@ void play_song(unsigned int song_num)  // FKA NortSong.playSong
 			return;
 		}
 #endif
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-        SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-		SDL_LockAudioDevice(audioDevice);
-#else
-        SDL_LockAudio();
-#endif
-#endif
+        lock_audio();
 
 		music_stopped = true;
 
@@ -889,17 +878,7 @@ void play_song(unsigned int song_num)  // FKA NortSong.playSong
 		time_playing = 0;
 		song_playing = song_num;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-        SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-		SDL_UnlockAudioDevice(audioDevice);
-#else
-        SDL_UnlockAudio();
-#endif
-#endif
+        unlock_audio();
 
 		if (music_device == OPL)
 		{
@@ -908,31 +887,11 @@ void play_song(unsigned int song_num)  // FKA NortSong.playSong
 
 	}
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 	music_stopped = false;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }
 
 void restart_song(void)  // FKA Player.selectSong(1)
@@ -940,17 +899,7 @@ void restart_song(void)  // FKA Player.selectSong(1)
 	if (audio_disabled)
 		return;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 	#ifdef WITH_MIDI
 	if (music_device & IS_MIDI_DEVICE){
@@ -968,17 +917,7 @@ void restart_song(void)  // FKA Player.selectSong(1)
 	time_playing = 0;
 	music_stopped = false;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }
 
 void stop_song(void)  // FKA Player.selectSong(0)
@@ -986,17 +925,7 @@ void stop_song(void)  // FKA Player.selectSong(0)
 	if (audio_disabled)
 		return;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 #ifdef WITH_MIDI
 	if (music_device & IS_MIDI_DEVICE){
@@ -1008,17 +937,7 @@ void stop_song(void)  // FKA Player.selectSong(0)
 
 	music_stopped = true;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }
 
 void fade_song(void)  // FKA Player.selectSong($C001)
@@ -1026,17 +945,7 @@ void fade_song(void)  // FKA Player.selectSong($C001)
 	if (audio_disabled)
 		return;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 	fading_out = true;
 #ifdef WITH_MIDI
@@ -1052,17 +961,7 @@ void fade_song(void)  // FKA Player.selectSong($C001)
 		lds_fade(1);
 	}
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }
 
 void set_volume(Uint8 musicVolume_, Uint8 sampleVolume_)  // FKA NortSong.setVol and Player.setVol
@@ -1070,32 +969,12 @@ void set_volume(Uint8 musicVolume_, Uint8 sampleVolume_)  // FKA NortSong.setVol
 	if (audio_disabled)
 		return;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-    SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 	musicVolume = musicVolume_;
 	sampleVolume = sampleVolume_;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }
 
 void multiSamplePlay(const Sint16 *samples, size_t sampleCount, Uint8 chan, Uint8 vol)  // FKA Player.multiSamplePlay
@@ -1106,31 +985,11 @@ void multiSamplePlay(const Sint16 *samples, size_t sampleCount, Uint8 chan, Uint
 	if (audio_disabled || samples_disabled)
 		return;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_LockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_LockAudioDevice(audioDevice);
-#else
-    SDL_LockAudio();
-#endif
-#endif
+    lock_audio();
 
 	channelSamples[chan] = samples;
 	channelSampleCount[chan] = sampleCount;
 	channelVolume[chan] = vol;
 
-#ifdef WITH_SDL3
-#ifndef WITH_SDL3_ESP
-    SDL_UnlockMutex(AudioDeviceLock);
-#endif
-#else
-#ifndef WITH_SDL
-	SDL_UnlockAudioDevice(audioDevice);
-#else
-    SDL_UnlockAudio();
-#endif
-#endif
+    unlock_audio();
 }

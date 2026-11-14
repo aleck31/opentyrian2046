@@ -20,6 +20,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - A lost 1 Player Arcade or Super Tyrian game retries as the same game instead of going on as a full game. Demo recordings keep the original retry.
 - A two-player game's savepoint before a mini-game and Super Arcade games no longer overwrite the full game's latest save, the one 1 Player Full Game resumes.
+- Starting a level no longer crashes the game now and then: music changes no longer race the audio thread on SDL3.
 
 ## v1.0.0 — 2026-11-14
 
