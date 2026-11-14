@@ -2,6 +2,7 @@
 #define MENU_FRAMES_H
 
 #include "opentyr.h"
+#include "render.h"
 
 // Classic 320x200 screens in the wide view: the screen at (32, 8) of a 384x216 canvas whose margins show a
 // menu2046.hd2 frame. Gameplay presents the wide camera instead.
@@ -24,6 +25,8 @@ bool menu_frames_canvas(const SDL_Surface *surface);
 // The frame now shown, as "<style>_p<palette>", or NULL for index-0 margins; whether menu2046.hd2 loaded.
 const char *menu_frames_shown(void);
 bool menu_frames_art(void);
+// Visits every loaded frame piece at its manifest block (variant) and slot (side).
+void menu_frames_each(void (*visit)(unsigned int block, unsigned int slot, const RenderImage *image));
 #endif
 
 #endif

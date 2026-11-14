@@ -20,6 +20,7 @@
 #define PICLOAD_H
 
 #include "opentyr.h"
+#include "render.h"
 
 #ifdef WITH_SDL3
 #include <SDL3/SDL.h>
@@ -33,5 +34,9 @@
 
 void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal);
 void JE_transitionPic(SDL_Surface *screen, SDL_Surface *previous, JE_byte number, char kind);
+#ifdef OPENTYRIAN_DEV_HARNESS
+// The loaded picture `number` (from 1).
+const RenderImage *picture_image(unsigned int number);
+#endif
 
 #endif /* PICLOAD_H */

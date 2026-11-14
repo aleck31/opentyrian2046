@@ -661,3 +661,12 @@ void hud_banner_end(void)
 	--banner_depth;
 #endif
 }
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+void hud_art_each(void (*visit)(unsigned int block, unsigned int slot, const RenderImage *image))
+{
+	if (hud_art_ready())
+		for (unsigned int i = 0; i < HUD_PIECE_COUNT; ++i)
+			visit(hud_pieces[i].block, hud_pieces[i].slot, &pieces[i]);
+}
+#endif

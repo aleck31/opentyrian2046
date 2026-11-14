@@ -87,6 +87,15 @@ void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 		set_palette(colors, 0, 255);
 }
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+const RenderImage *picture_image(unsigned int number)
+{
+	if (!pictures[0].pixels)
+		load_pictures();
+	return number >= 1 && number <= PCX_NUM ? &pictures[number - 1] : NULL;
+}
+#endif
+
 void JE_transitionPic(SDL_Surface *screen, SDL_Surface *previous, JE_byte number, char kind)
 {
 	render_copy_all(previous, screen);

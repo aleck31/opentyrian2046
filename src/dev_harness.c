@@ -45,11 +45,13 @@
 #include "palette.h"
 #include "pcxmast.h"
 #include "hud.h"
+#include "pickup_art.h"
 #include "player.h"
 #include "shots.h"
 #include "varz.h"
 #include "video.h"
 
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <errno.h>
@@ -944,6 +946,7 @@ static void fixture_integrity(void)
 
 #include "dev_i18n.inc"
 #include "dev_cubes.inc"
+#include "dev_planes.inc"
 
 void dev_harness_raster(void)
 {
@@ -970,6 +973,8 @@ void dev_harness_raster(void)
 		fixture_spans();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "frames") == 0)
 		fixture_frames();
+	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "planes") == 0)
+		fixture_planes();
 	const char *density = getenv("OPENTYRIAN_RASTER_SCALE");
 	const int scale = density ? atoi(density) : 1;
 	if (scale != 1 && scale != 2)

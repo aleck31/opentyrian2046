@@ -37,3 +37,12 @@ const RenderImage *pickup_art_piece(const Sprite2_array *sheet, unsigned int slo
 		}
 	return NULL;
 }
+
+#ifdef OPENTYRIAN_DEV_HARNESS
+void pickup_art_each(void (*visit)(unsigned int slot, bool large, const RenderImage *image))
+{
+	if (art_ready())
+		for (unsigned int i = 0; i < PICKUP_PIECES; ++i)
+			visit(pickup_pieces[i].slot, pickup_pieces[i].large, &pieces[i]);
+}
+#endif

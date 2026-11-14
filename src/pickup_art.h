@@ -11,5 +11,9 @@
 
 // The piece for frame `slot` (1-based) of `sheet`, or NULL; `large` says whether it replaces a 2x2 enemy's four cells.
 const RenderImage *pickup_art_piece(const Sprite2_array *sheet, unsigned int slot, bool *large);
+#ifdef OPENTYRIAN_DEV_HARNESS
+// Visits every loaded piece with its spriteSheet11 slot and size class.
+void pickup_art_each(void (*visit)(unsigned int slot, bool large, const RenderImage *image));
+#endif
 
 #endif

@@ -122,6 +122,14 @@ bool menu_frames_art(void)
 {
 	return art_ready();
 }
+
+void menu_frames_each(void (*visit)(unsigned int block, unsigned int slot, const RenderImage *image))
+{
+	if (art_ready())
+		for (unsigned int v = 0; v < MENU_FRAME_VARIANTS; ++v)
+			for (unsigned int s = 0; s < 4; ++s)
+				visit(v, s, &pieces[v][s]);
+}
 #endif
 
 bool menu_frames_canvas(const SDL_Surface *surface)
