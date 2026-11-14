@@ -675,9 +675,9 @@ bool JE_loadScreen(void)
 				continue;
 			}
 
-			const SaveGame *const saveFile = save_slot(playersIndex * 11 + i + 1);
+			const SaveGame *const saveFile = save_row(playersIndex, i);
 
-			const bool disabled = saveFile->level == 0;
+			const bool disabled = saveFile == NULL;
 
 			char buffer[64];
 
@@ -889,9 +889,7 @@ bool JE_loadScreen(void)
 			}
 			else
 			{
-				const size_t saveFileIndex = playersIndex * 11 + selectedIndex;
-
-				if (save_slot(saveFileIndex + 1)->level == 0)  // "EMPTY SLOT"
+				if (!save_row(playersIndex, selectedIndex))  // "EMPTY SLOT"
 				{
 					JE_playSampleNum(S_CLINK);
 				}
@@ -900,7 +898,7 @@ bool JE_loadScreen(void)
 					JE_playSampleNum(S_SELECT);
 
 					performSave = false;
-					JE_operation(saveFileIndex + 1);
+					JE_operation(playersIndex, selectedIndex);
 
 					fade_black(15);
 
@@ -2991,7 +2989,7 @@ bool str_pop_int(char *str, int *val)
 	return success;
 }
 
-void JE_operation(JE_byte slot)
+void JE_operation(SavePage page, unsigned int row)
 {
 #ifndef __PS2__
 	JE_byte flash;
@@ -2999,19 +2997,21 @@ void JE_operation(JE_byte slot)
 #endif
     char stemp[21];
 
+	const SaveGame *existing = save_row(page, row);
 	if (!performSave)
 	{
-		if (save_slot(slot)->level > 0)
+		if (existing)
 		{
 			gameJustLoaded = true;
-			JE_loadGame(slot);
+			save_load(page, row);
 			gameLoaded = true;
 		}
 	}
-	else if (slot % 11 != 0)
+	else if (row != ROW_LATEST)
 	{
+		const char *original = existing ? existing->name : "";
 		strlcpy(stemp, "              ", sizeof(stemp));
-		memcpy(stemp, save_slot(slot)->name, strlen(save_slot(slot)->name));
+		memcpy(stemp, original, strlen(original));
 		temp = strlen(stemp);
 		while (stemp[temp-1] == ' ' && --temp);
 
@@ -3022,12 +3022,12 @@ void JE_operation(JE_byte slot)
 		JE_barShade(VGAScreen, 65, 55, 255, 155);
 
 #if defined(__PS2__)
-        if (JE_saveRequest(slot, stemp))
-            JE_saveGame(slot, stemp);
+        if (JE_saveRequest(original, stemp))
+            save_store(row, stemp);
 #elif defined(VITA)
         char *str = keyboard_vita_get("Enter a name", 20);
         if(str != NULL) {
-            JE_saveGame(slot, str);
+            save_store(row, str);
             JE_playSampleNum(S_SELECT);
         } else {
             JE_playSampleNum(S_SPRING);
@@ -3085,8 +3085,8 @@ void JE_operation(JE_byte slot)
 				if (lastmouse_x > 56 && lastmouse_x < 142 && lastmouse_y > 123 && lastmouse_y < 149)
 				{
 					quit = true;
-					if (JE_saveRequest(slot, stemp))
-						JE_saveGame(slot, stemp);
+					if (JE_saveRequest(original, stemp))
+						save_store(row, stemp);
 				}
 				else if (lastmouse_x > 151 && lastmouse_x < 237 && lastmouse_y > 123 && lastmouse_y < 149)
 				{
@@ -3120,8 +3120,8 @@ void JE_operation(JE_byte slot)
 						break;
 					case MENU_ACTION_CONFIRM:
 						quit = true;
-						if (JE_saveRequest(slot, stemp))
-							JE_saveGame(slot, stemp);
+						if (JE_saveRequest(original, stemp))
+							save_store(row, stemp);
 						break;
 					default:
 						break;
@@ -4791,8 +4791,8 @@ const char * JE_getName(JE_byte pnum)
 	return miscText[47 + pnum];
 }
 
-// Demos and the harness's recorded sessions use the original pickup reach they were recorded under.
-static bool original_pickup_reach(void)
+// Demos and the harness's recorded sessions play by the original rules they were recorded under (ADR 0002, decision 12).
+bool original_gameplay(void)
 {
 #ifdef OPENTYRIAN_DEV_HARNESS
 	if (dev_harness_session_active())
@@ -4804,7 +4804,7 @@ static bool original_pickup_reach(void)
 void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 {
 	char tempStr[256];
-	const bool touch_pickups = !original_pickup_reach();
+	const bool touch_pickups = !original_gameplay();
 
 	for (int z = 0; z < 100; z++)
 	{

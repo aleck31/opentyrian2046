@@ -54,14 +54,19 @@ static void save_print_saved_items(const char *label, const SaveItems *items)
 	       items->special, items->sidekick_level, items->sidekick_series);
 }
 
-static void save_print_slot(unsigned int slot)
+static const char *const save_mode_names[GAME_MODE_COUNT] = { "full", "arcade", "two-player", "super-arcade", "super-tyrian", "timed" };
+static const char *const save_page_names[PAGE_COUNT] = { "full", "two-player", "arcade" };
+
+static void save_print_row(SavePage page, unsigned int row)
 {
-	const SaveGame *save = save_slot(slot);
-	printf("save-test: slot %u level=%u episode=%u name='%.14s' level_name='%s' cash=%d,%d power=%u,%u cubes=%u "
-	       "difficulty=%u initial_difficulty=%u secret_hint=%u input=%u,%u repeated=%u", slot, save->level,
-	       save->episode, save->name, save->level_name, save->cash[0], save->cash[1], save->power[0], save->power[1],
-	       save->cubes, save->difficulty, save->initial_difficulty, save->secret_hint, save->input[0], save->input[1],
-	       save->game_has_repeated);
+	const SaveGame *save = &saves.rows[page][row];
+	char label[16];
+	snprintf(label, sizeof(label), row == ROW_LATEST ? "latest" : "%u", row + 1);
+	printf("save-test: row %s %s mode=%s level=%u episode=%u name='%.14s' level_name='%s' cash=%d,%d power=%u,%u cubes=%u "
+	       "difficulty=%u initial_difficulty=%u secret_hint=%u input=%u,%u repeated=%u", save_page_names[page], label,
+	       save->mode < GAME_MODE_COUNT ? save_mode_names[save->mode] : "?", save->level, save->episode, save->name,
+	       save->level_name, save->cash[0], save->cash[1], save->power[0], save->power[1], save->cubes, save->difficulty,
+	       save->initial_difficulty, save->secret_hint, save->input[0], save->input[1], save->game_has_repeated);
 	save_print_saved_items("items", &save->items[0]);
 	printf(",initial_episode:%u", save->initial_episode);
 	save_print_saved_items("last", &save->items[1]);
@@ -77,22 +82,22 @@ static void save_print_items(const char *label, const PlayerItems *items)
 	       items->shield, items->special, items->sidekick_level, items->sidekick_series);
 }
 
-// The flags, items, cash and level a game starts its next JE_loadMap from, then the three latest slots.
+// The flags, items, cash and level a game starts its next JE_loadMap from, then the three latest rows.
 static void save_print_state(const char *phase)
 {
 	printf("save-test: retry case=%s phase=%s main_level=%u save_level=%u episode=%u initial_episode=%u "
 	       "level_name='%s' one_player_action=%u two_player=%u timed=%u super_arcade=%u super_tyrian=%u galaga=%u "
-	       "difficulty=%d initial_difficulty=%d repeated=%u secret_hint=%u cubes=%u input=%u,%u cash=%lu,%lu",
+	       "difficulty=%d initial_difficulty=%d repeated=%u secret_hint=%u cubes=%u input=%u,%u cash=%lu,%lu game_mode=%s",
 	       save_test.name, phase, mainLevel, saveLevel, episodeNum, initial_episode_num, lastLevelName,
 	       onePlayerAction, twoPlayerMode, timedBattleMode, superArcadeMode, superTyrian, galagaMode,
 	       difficultyLevel, initialDifficulty, gameHasRepeated, secretHint, cubeMax, inputDevice[0], inputDevice[1],
-	       player[0].cash, player[1].cash);
+	       player[0].cash, player[1].cash, save_mode_names[game_mode]);
 	save_print_items("p1", &player[0].items);
 	save_print_items("p1_last", &player[0].last_items);
 	save_print_items("p2", &player[1].items);
 	printf("\n");
-	for (unsigned int slot = 11; slot <= SAVE_SLOTS; slot += 11)
-		save_print_slot(slot);
+	for (SavePage page = 0; page < PAGE_COUNT; ++page)
+		save_print_row(page, ROW_LATEST);
 }
 
 static void save_load_report(void)
@@ -107,9 +112,10 @@ static void save_load_report(void)
 	digest_final(&digest, rng);
 	digest_hex(rng, sizeof(rng), text);
 	printf("save-test: load rng=%s\n", text);
-	for (unsigned int slot = 1; slot <= SAVE_SLOTS; ++slot)
-		if (save_slot(slot)->level)
-			save_print_slot(slot);
+	for (SavePage page = 0; page < PAGE_COUNT; ++page)
+		for (unsigned int row = 0; row <= ROW_LATEST; ++row)
+			if (save_row(page, row))
+				save_print_row(page, row);
 	for (unsigned int table = 0; table < COUNTOF(t2kHighScores); ++table)
 	{
 		printf("save-test: scores %u", table);

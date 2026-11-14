@@ -817,6 +817,7 @@ void JE_main(void)
 	/* ----------- GAME ROUTINES ------------------------------------- */
 	/* We need to jump to the beginning to make space for the routines */
 	/* --------------------------------------------------------------- */
+	game_mode = game_mode_from_flags();
 	goto start_level_first;
 
 	/*------------------------------GAME LOOP-----------------------------------*/
@@ -893,24 +894,21 @@ start_level:
 			fade_song();
 			fade_black(10);
 
-			if (timedBattleMode)
+			// A timed battle has no retry, and neither has a game without a latest save.
+			if (timedBattleMode || !save_row(save_page(game_mode), ROW_LATEST))
 			{
 				mainLevel = 0;
 				view_gameplay_end();
 				return;
 			}
 
-			/* Retry from the level's start. 1 Player Arcade keeps it in slot 33, but the retry goes on as the original's
-			 * reload of slot 11 did, where only Super Arcade stays an arcade game. */
-			const JE_byte retrySlot = latest_save_slot();
-			JE_loadGame(retrySlot);
-			if (retrySlot > SAVE_FILES_NUM)
-				onePlayerAction = superArcadeMode != SA_NONE;
-			if (doNotSaveBackup)
+			// Retry from the latest save: the level's start, or the savepoint before a mini-game.
+			save_load(save_page(game_mode), ROW_LATEST);
+			// Recordings keep the original retry, after which 1 Player Arcade and Super Tyrian lost their arcade rules.
+			if (original_gameplay() && (game_mode == GAME_ARCADE || game_mode == GAME_SUPER_TYRIAN))
 			{
-				superTyrian = false;
 				onePlayerAction = false;
-				player[0].items.super_arcade_mode = SA_NONE;
+				game_mode = game_mode_from_flags();
 			}
 			if (bonusLevelCurrent && !playerEndLevel)
 			{
@@ -1152,10 +1150,8 @@ start_level_first:
 	set_volume(tyrMusicVolume, fxVolume);
 
 	/*Save backup game*/
-	if (!play_demo && !doNotSaveBackup && !timedBattleMode)
-	{
-		JE_saveGame(latest_save_slot(), "LAST LEVEL    ");
-	}
+	if (!play_demo && !doNotSaveBackup)
+		save_checkpoint();
 
 	if (!play_demo && record_demo)
 	{
@@ -2839,8 +2835,7 @@ new_game:
 						break; /*store savepoint*/
 
 					case 'b':
-						// The original stores savepoints in slot 11 in every mode; 1 Player Arcade retries from slot 33.
-						JE_saveGame(latest_save_slot() > SAVE_FILES_NUM ? latest_save_slot() : 11, "LAST LEVEL    ");
+						save_checkpoint();
 						break;
 
 					case 'i':
@@ -3774,17 +3769,19 @@ bool newGame(void)
 		// A mode with saved progress first offers to resume its latest save, which is selected.
 		if (!timedBattleMode)
 		{
-			const JE_byte slot = twoPlayerMode ? 22 : onePlayerAction ? 33 : 11;
-			if (save_slot(slot)->level > 0)
+			const SavePage page = twoPlayerMode ? PAGE_TWO_PLAYER : onePlayerAction ? PAGE_ARCADE : PAGE_FULL;
+			const SaveGame *latest = save_row(page, ROW_LATEST);
+			if (latest)
 			{
 				// The large font has no digits, so the headers spell the modes out.
-				const int choice = resumeSelect(slot == 11 ? "One Player Full Game" : slot == 22 ? "Two Player Arcade" : "One Player Arcade", save_slot(slot));
+				const char *const headers[PAGE_COUNT] = { "One Player Full Game", "Two Player Arcade", "One Player Arcade" };
+				const int choice = resumeSelect(headers[page], latest);
 				if (choice < 0)
 					return false;
 				if (choice > 0)
 				{
 					gameJustLoaded = true;
-					JE_loadGame(slot);
+					save_load(page, ROW_LATEST);
 					gameLoaded = true;
 					return true;
 				}

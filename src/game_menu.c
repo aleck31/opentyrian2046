@@ -120,7 +120,7 @@ static PlayerItems old_items[2];  // TODO: should not be global if possible
 
 static struct cube_struct cube[4];
 
-static const JE_MenuChoiceType menuChoicesDefault = { 7, 9, 9, 0, 0, 11, (SAVE_FILES_NUM / 2) + 2, 0, 0, 6, 4, 6, 7, 5, 6 };
+static const JE_MenuChoiceType menuChoicesDefault = { 7, 9, 9, 0, 0, 11, SAVE_ROWS + 3, 0, 0, 6, 4, 6, 7, 5, 6 };
 static const JE_byte menuEsc[MENU_MAX] = { 0, 1, 1, 1, 2, 3, 3, 1, 8, 0, 0, 11, 3, 0, 2 };
 static const JE_byte itemAvailMap[7] = { 1, 2, 3, 9, 4, 6, 7 };
 static const JE_word planetX[21] = { 200, 150, 240, 300, 270, 280, 320, 260, 220, 150, 160, 210, 80, 240, 220, 180, 310, 330, 150, 240, 200 };
@@ -361,31 +361,24 @@ void JE_itemScreen(void)
 		/* load/save menu */
 		if (curMenu == MENU_LOAD_SAVE)
 		{
-			int min, max;
-
-			if (twoPlayerMode)
-			{
-				min = 13;
-				max = 24;
-			}
-			else
-			{
-				min = 2;
-				max = 13;
-			}
+			// The game's page: ten manual rows, the latest row, then Exit.
+			const SavePage page = save_page(game_mode);
+			const int min = 2, max = min + ROW_LATEST + 1;
 
 			for (int x = min; x <= max; x++)
 			{
+				const SaveGame *game = x < max ? save_row(page, x - min) : NULL;
+
 				/* Highlight if current selection */
 				temp2 = (x - min + 2 == curSel[curMenu]) ? 15 : 28;
 
 				/* Write save game slot */
 				if (x == max)
 					strlcpy(tempStr, miscText[6-1], sizeof(tempStr));
-				else if (save_slot(x - 1)->level == 0)
+				else if (!game)
 					strlcpy(tempStr, miscText[3-1], sizeof(tempStr));
 				else
-					strlcpy(tempStr, save_slot(x - 1)->name, sizeof(tempStr));
+					strlcpy(tempStr, game->name, sizeof(tempStr));
 
 				int tempY = 38 + (x - min)*11;
 
@@ -396,7 +389,7 @@ void JE_itemScreen(void)
 					/* Highlight if current selection */
 					temp2 = (x - min + 2 == curSel[curMenu]) ? 252 : 250;
 
-					if (save_slot(x - 1)->level == 0)
+					if (!game)
 					{
 						strlcpy(tempStr, "-----", sizeof(tempStr)); /* Empty save slot */
 					}
@@ -404,9 +397,9 @@ void JE_itemScreen(void)
 					{
 						char buf[20];
 
-						strlcpy(tempStr, save_slot(x - 1)->level_name, sizeof(tempStr));
+						strlcpy(tempStr, game->level_name, sizeof(tempStr));
 
-						snprintf(buf, sizeof buf, "%s%d", miscTextB[1-1], save_slot(x - 1)->episode);
+						snprintf(buf, sizeof buf, "%s%d", miscTextB[1-1], game->episode);
 						JE_textShade(VGAScreen, 297, tempY, buf, temp2 / 16, temp2 % 16 - 8, DARKEN);
 					}
 
@@ -2440,7 +2433,7 @@ void JE_drawMainMenuHelpText(void)
 	JE_textShade(VGAScreen, 10, 187, tempStr, 14, 1, DARKEN);
 }
 
-JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
+JE_boolean JE_saveRequest(const char *original, const char *savename)
 {
 	bool save_selected = true, done = false;
 
@@ -2469,7 +2462,7 @@ JE_boolean JE_saveRequest(JE_byte slot, const char *savename)
 			JE_textShade(VGAScreen, 74, 90, miscText[1], 12, 1, FULL_SHADE); // Save name:
 			JE_textShade(VGAScreen, 135, 90, savename, 12, 1, FULL_SHADE);
 			JE_textShade(VGAScreen, 74, 100, miscText[69], 12, 1, FULL_SHADE); // Original save:
-			JE_textShade(VGAScreen, 140, 100, save_slot(slot)->name, 12, 1, FULL_SHADE);
+			JE_textShade(VGAScreen, 140, 100, original, 12, 1, FULL_SHADE);
 
 			col += colC;
 			if (col > 8 || col < 2)
@@ -2967,11 +2960,7 @@ void JE_menuFunction(JE_byte select)
 		}
 		else
 		{
-			if (twoPlayerMode)
-				temp = 11;
-			else
-				temp = 0;
-			JE_operation(curSelect - 1 + temp);
+			JE_operation(save_page(game_mode), curSelect - 2);
 			if (quikSave)
 			{
 				curMenu = oldMenu;

@@ -46,10 +46,6 @@
 #endif
 #endif
 
-#ifndef SAVE_FILES_NUM
-#define SAVE_FILES_NUM (11 * 2)
-#endif /*  SAVE_FILES_NUM */
-
 enum
 {
 	DIFFICULTY_WIMP = 0,

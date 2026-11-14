@@ -51,27 +51,46 @@ static const struct { const char *key; size_t offset; } item_fields[] = {
 	{ "sidekick series", offsetof(SaveItems, sidekick_series) },
 };
 
-SaveGame *save_slot(unsigned int slot)
+GameMode game_mode;
+
+GameMode game_mode_from_flags(void)
 {
-	assert(slot >= 1 && slot <= SAVE_SLOTS);
-	return &saves.rows[(slot - 1) / (SAVE_ROWS + 1)][(slot - 1) % (SAVE_ROWS + 1)];
+	if (twoPlayerMode)
+		return GAME_TWO_PLAYER;
+	if (timedBattleMode)
+		return GAME_TIMED;
+	if (superTyrian)
+		return GAME_SUPER_TYRIAN;
+	if (superArcadeMode != SA_NONE)
+		return GAME_SUPER_ARCADE;
+	return onePlayerAction ? GAME_ARCADE : GAME_FULL;
 }
 
-GameMode save_slot_mode(unsigned int slot, Uint8 super_arcade_mode)
+SavePage save_page(GameMode mode)
 {
-	if (slot > SAVE_ROWS + 1)
-		return slot > 2 * (SAVE_ROWS + 1) ? GAME_ARCADE : GAME_TWO_PLAYER;
-	if (super_arcade_mode == SA_NONE)
-		return GAME_FULL;
-	if (super_arcade_mode <= SA_LASTSHIP)
-		return GAME_SUPER_ARCADE;
-	return super_arcade_mode == SA_SUPERTYRIAN ? GAME_SUPER_TYRIAN : GAME_ARCADE;
+	switch (mode)
+	{
+	case GAME_FULL:
+		return PAGE_FULL;
+	case GAME_TWO_PLAYER:
+		return PAGE_TWO_PLAYER;
+	default:
+		return PAGE_ARCADE;
+	}
+}
+
+const SaveGame *save_row(SavePage page, unsigned int row)
+{
+	assert(page < PAGE_COUNT && row <= ROW_LATEST);
+	const SaveGame *game = &saves.rows[page][row];
+	return game->level ? game : NULL;
 }
 
 // Every value the game can store, within the tables it indexes.
 bool save_valid(const SaveGame *game)
 {
 	if (game->mode >= GAME_MODE_COUNT || !game->level || game->level > 255 || game->episode < 1 ||
+	    (game->mode == GAME_SUPER_ARCADE && (game->items[0].super_arcade_mode == SA_NONE || game->items[0].super_arcade_mode > SA_LASTSHIP)) ||
 	    game->episode > EPISODE_AVAILABLE || game->initial_episode > EPISODE_AVAILABLE || game->cubes > 4 ||
 	    game->secret_hint > 3 || game->power[0] > 11 || game->power[1] > 11)
 		return false;
@@ -89,7 +108,7 @@ bool save_valid(const SaveGame *game)
 	return memchr(game->name, '\0', sizeof(game->name)) && memchr(game->level_name, '\0', sizeof(game->level_name));
 }
 
-/*** Playing a slot ***/
+/*** Playing a saved game ***/
 
 static void items_from_player(SaveItems *out, const PlayerItems *items)
 {
@@ -116,16 +135,9 @@ static void items_to_player(PlayerItems *items, const SaveItems *in)
 	items->ship = in->ship;
 }
 
-JE_byte latest_save_slot(void)
+static void store_game(SaveGame *game, const char *name)
 {
-	if (twoPlayerMode)
-		return 22;
-	return onePlayerAction && !timedBattleMode && !galagaMode && superArcadeMode == SA_NONE ? 33 : 11;
-}
-
-static void store_game(JE_byte slot, const char *name)
-{
-	SaveGame *game = save_slot(slot);
+	game->mode = game_mode;
 	game->initial_difficulty = initialDifficulty;
 	game->game_has_repeated = gameHasRepeated;
 	game->level = saveLevel;
@@ -137,7 +149,6 @@ static void store_game(JE_byte slot, const char *name)
 		player[0].items.super_arcade_mode = SA_ARCADE;
 	else
 		player[0].items.super_arcade_mode = superArcadeMode;
-	game->mode = save_slot_mode(slot, player[0].items.super_arcade_mode);
 
 	items_from_player(&game->items[0], &player[0].items);
 	game->initial_episode = initial_episode_num;
@@ -149,17 +160,11 @@ static void store_game(JE_byte slot, const char *name)
 	memcpy(game->level_name, lastLevelName, sizeof(game->level_name));
 	game->cubes = lastCubeMax;
 
+	// After an episode's last level the save names that episode; loading it starts the next.
 	if (strcmp(lastLevelName, "Completed") == 0)
-	{
-		temp = episodeNum - 1;
-		if (temp < 1)
-			temp = EPISODE_AVAILABLE;
-		game->episode = temp;
-	}
+		game->episode = episodeNum > 1 ? episodeNum - 1 : EPISODE_AVAILABLE;
 	else
-	{
 		game->episode = episodeNum;
-	}
 
 	game->difficulty = difficultyLevel;
 	game->secret_hint = secretHint;
@@ -173,54 +178,44 @@ static void store_game(JE_byte slot, const char *name)
 		game->power[port] = player[twoPlayerMode ? port : 0].items.weapon[port].power;
 }
 
-// Slots 11, 22 and 33 always hold their mode's latest save: a manual save is copied there too.
-void JE_saveGame(JE_byte slot, const char *name)
+void save_store(unsigned int row, const char *name)
 {
-	store_game(slot, name);
-	if (slot % 11 != 0)
-		store_game(latest_save_slot(), "LAST LEVEL    ");
-
+	SaveGame *page = saves.rows[save_page(game_mode)];
+	store_game(&page[row], name);
+	if (row != ROW_LATEST)
+		store_game(&page[ROW_LATEST], "LAST LEVEL    ");
 	JE_saveConfiguration();
 }
 
-void JE_loadGame(JE_byte slot)
+void save_checkpoint(void)
 {
-	const SaveGame *game = save_slot(slot);
+	if (game_mode == GAME_TIMED)
+		return;
+	store_game(&saves.rows[save_page(game_mode)][ROW_LATEST], "LAST LEVEL    ");
+	JE_saveConfiguration();
+}
 
-	superTyrian = false;
-	onePlayerAction = false;
-	twoPlayerMode = false;
+void save_load(SavePage page, unsigned int row)
+{
+	const SaveGame *game = save_row(page, row);
+	assert(game != NULL);
+
+	game_mode = game->mode;
+	superTyrian = game_mode == GAME_SUPER_TYRIAN;
+	onePlayerAction = game_mode == GAME_ARCADE || game_mode == GAME_SUPER_ARCADE || superTyrian;
+	twoPlayerMode = game_mode == GAME_TWO_PLAYER;
+	superArcadeMode = game_mode == GAME_SUPER_ARCADE ? game->items[0].super_arcade_mode : SA_NONE;
 	extraGame = false;
 	galagaMode = false;
 	timedBattleMode = false;
 
 	initialDifficulty = game->initial_difficulty;
 	gameHasRepeated = game->game_has_repeated;
-	twoPlayerMode = slot >= 12 && slot <= 22;
 	difficultyLevel = game->difficulty;
 
 	items_to_player(&player[0].items, &game->items[0]);
 	initial_episode_num = game->initial_episode;
-
-	superArcadeMode = player[0].items.super_arcade_mode;
-	if (superArcadeMode == SA_SUPERTYRIAN)
-		superTyrian = true;
-	if (superArcadeMode != SA_NONE)
-		onePlayerAction = true;
-	if (superArcadeMode > SA_LASTSHIP)
-		superArcadeMode = SA_NONE;
-
-	if (slot > SAVE_FILES_NUM)
-		onePlayerAction = true;  // the 1 Player Arcade page
-	if (twoPlayerMode)
-	{
-		onePlayerAction = false;
-		items_to_player(&player[1].items, &game->items[1]);
-	}
-	else
-	{
-		items_to_player(&player[0].last_items, &game->items[1]);
-	}
+	items_to_player(twoPlayerMode ? &player[1].items : &player[0].last_items, &game->items[1]);
 
 	// Saves from before two-player sidekick levels.
 	if (player[1].items.sidekick_level < 101)
@@ -498,12 +493,12 @@ static void saves_format(FILE *file, const SaveFile *in)
 	config_deinit(&config);
 }
 
-// What a first run without saves gets: no games and the Tyrian 2000 default scores. The original also drew per-slot
-// scores that nothing shows; those draws stay, so the RNG continues as it always has.
+// What a first run without saves gets: no games and the Tyrian 2000 default scores. The original also drew scores for
+// its 22 slots that nothing shows; those draws stay, so the RNG continues as it always has.
 static void saves_defaults(void)
 {
 	memset(&saves, 0, sizeof(saves));
-	for (int slot = 0; slot < SAVE_FILES_NUM; ++slot)
+	for (int slot = 0; slot < 22; ++slot)
 	{
 		mt_rand();
 		mt_rand();

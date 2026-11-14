@@ -18,7 +18,6 @@
 typedef enum { GAME_FULL, GAME_ARCADE, GAME_TWO_PLAYER, GAME_SUPER_ARCADE, GAME_SUPER_TYRIAN, GAME_TIMED, GAME_MODE_COUNT } GameMode;
 typedef enum { PAGE_FULL, PAGE_TWO_PLAYER, PAGE_ARCADE, PAGE_COUNT } SavePage;  // the Load Game page order
 enum { SAVE_ROWS = 10, ROW_LATEST = SAVE_ROWS };                                // rows 0-9 manual, row 10 latest
-enum { SAVE_SLOTS = PAGE_COUNT * (SAVE_ROWS + 1) };                             // slots 1-33 number the rows page by page
 
 typedef struct  // PlayerItems without weapon power, which SaveGame.power holds
 {
@@ -56,21 +55,20 @@ extern SaveFile saves;
 // The score screens address the tables by their v1.0 name.
 #define t2kHighScores (saves.scores)
 
-// The row behind a v1.0 slot number: 1-11 the full game page, 12-22 two players, 23-33 arcade.
-SaveGame *save_slot(unsigned int slot);
-// The mode a slot's game loads as: its page, and on the full game page items[0].super_arcade_mode.
-GameMode save_slot_mode(unsigned int slot, Uint8 super_arcade_mode);
+// A game has one mode, fixed when it starts, and its saves go to that mode's page; flags the episode script changes
+// later don't move them.
+extern GameMode game_mode;            // set at the top of JE_main, and by save_load
+GameMode game_mode_from_flags(void);
+SavePage save_page(GameMode mode);    // Super Arcade and Super Tyrian share the arcade page
+const SaveGame *save_row(SavePage page, unsigned int row);  // NULL when the row is empty
+void save_store(unsigned int row, const char *name);        // the game's page; a manual row also refreshes the latest row
+void save_checkpoint(void);           // level start and the 'b' savepoint: the latest row; nothing in a timed battle
+void save_load(SavePage page, unsigned int row);           // the game, its flags from the saved mode
 bool save_valid(const SaveGame *game);
 
 void saves_read(void);   // saves.cfg, else tyrian.sav once, else first-run defaults; a bad saves.cfg becomes saves.cfg.bad
 bool saves_write(void);  // saves.cfg, replaced atomically
 // tyrian.sav from the original or v1.0 into out; false if it is missing or fails its checksums.
 bool save_import(const char *directory, SaveFile *out);
-
-void JE_saveGame(JE_byte slot, const char *name);
-/* The slot holding the latest save of the game being played: 22 for two players; 33 for a one-player arcade game that
- * is not timed, Galaga or Super Arcade, which includes Super Tyrian; else 11. */
-JE_byte latest_save_slot(void);
-void JE_loadGame(JE_byte slot);
 
 #endif

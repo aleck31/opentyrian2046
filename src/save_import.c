@@ -11,6 +11,7 @@
 
 #include "file.h"
 #include "opentyr.h"
+#include "varz.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -22,7 +23,8 @@ enum
 	SHIP_EDIT_SIZE = 100,                                   // ship-edit flags and the editor level, never read
 	PLAIN_SIZE = ORIGINAL_SLOTS * RECORD_SIZE + SHIP_EDIT_SIZE,
 	ENCRYPTED_SIZE = PLAIN_SIZE + 4,                        // and four checksums
-	ARCADE_PAGE_SIZE = 8 + (SAVE_SLOTS - ORIGINAL_SLOTS) * RECORD_SIZE,
+	SLOTS = PAGE_COUNT * (SAVE_ROWS + 1),                   // 1-11 the full game page, 12-22 two players, 23-33 arcade
+	ARCADE_PAGE_SIZE = 8 + (SLOTS - ORIGINAL_SLOTS) * RECORD_SIZE,
 };
 
 static const Uint8 crypt_key[10] = { 15, 50, 89, 240, 147, 34, 86, 9, 32, 208 };
@@ -64,6 +66,18 @@ static void copy_text(char *out, size_t size, const Uint8 *text, size_t length)
 	out[length] = '\0';
 }
 
+// The mode v1.0 loads a slot as: its page, and on the full game page items[0].super_arcade_mode.
+static GameMode slot_mode(unsigned int slot, Uint8 super_arcade_mode)
+{
+	if (slot > SAVE_ROWS + 1)
+		return slot > 2 * (SAVE_ROWS + 1) ? GAME_ARCADE : GAME_TWO_PLAYER;
+	if (super_arcade_mode == SA_NONE)
+		return GAME_FULL;
+	if (super_arcade_mode <= SA_LASTSHIP)
+		return GAME_SUPER_ARCADE;
+	return super_arcade_mode == SA_SUPERTYRIAN ? GAME_SUPER_TYRIAN : GAME_ARCADE;
+}
+
 static void decode_record(unsigned int slot, const Uint8 *p, SaveGame *game)
 {
 	memset(game, 0, sizeof(*game));
@@ -92,7 +106,7 @@ static void decode_record(unsigned int slot, const Uint8 *p, SaveGame *game)
 	}
 	game->game_has_repeated = p[68] != 0;
 	game->initial_difficulty = p[69];
-	game->mode = save_slot_mode(slot, game->items[0].super_arcade_mode);
+	game->mode = slot_mode(slot, game->items[0].super_arcade_mode);
 }
 
 static void import_record(unsigned int slot, const Uint8 *p, SaveFile *out)
@@ -136,13 +150,28 @@ bool save_import(const char *directory, SaveFile *out)
 		}
 	static Uint8 page[ARCADE_PAGE_SIZE];
 	if (ok && fread(page, 1, sizeof(page), file) == sizeof(page) && !memcmp(page, arcade_page_magic, sizeof(arcade_page_magic)))
-		for (unsigned int slot = ORIGINAL_SLOTS + 1; slot <= SAVE_SLOTS; ++slot)
+		for (unsigned int slot = ORIGINAL_SLOTS + 1; slot <= SLOTS; ++slot)
 			import_record(slot, page + sizeof(arcade_page_magic) + (slot - ORIGINAL_SLOTS - 1) * RECORD_SIZE, &imported);
 	efclose(file);
 	if (!ok)
 	{
 		_fprintf(stderr, "warning: tyrian.sav is truncated or fails its checksums; it is not imported\n");
 		return false;
+	}
+	// Slot 11, the full game's latest save, can hold an arcade-mode game in both layouts. It moves to the arcade latest
+	// row if that is empty, else to the full game page's first free manual row.
+	SaveGame *latest = &imported.rows[PAGE_FULL][ROW_LATEST];
+	if (latest->level && latest->mode != GAME_FULL)
+	{
+		SaveGame *to = imported.rows[PAGE_ARCADE][ROW_LATEST].level ? NULL : &imported.rows[PAGE_ARCADE][ROW_LATEST];
+		for (unsigned int row = 0; !to && row < SAVE_ROWS; ++row)
+			if (!imported.rows[PAGE_FULL][row].level)
+				to = &imported.rows[PAGE_FULL][row];
+		if (to)
+		{
+			*to = *latest;
+			memset(latest, 0, sizeof(*latest));
+		}
 	}
 	*out = imported;
 	return true;

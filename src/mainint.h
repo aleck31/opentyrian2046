@@ -77,7 +77,9 @@ void JE_drawCube(SDL_Surface * screen, JE_word x, JE_word y, JE_byte filter, JE_
 void JE_handleChat(void);
 bool str_pop_int(char *str, int *val);
 bool JE_loadScreen(void);
-void JE_operation(JE_byte slot);
+// Loads a row or, with performSave, names it and saves the game there; saves go to the game's page.
+void JE_operation(SavePage page, unsigned int row);
+bool original_gameplay(void);
 void JE_mainKeyboardInput(void);
 void JE_pauseGame(void);
 
