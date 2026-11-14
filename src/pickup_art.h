@@ -5,7 +5,7 @@
 #include "sprite.h"
 
 /* SVG redraws of the cash pickups (pickups2046.hd2): every spriteSheet11 frame of a coin, gem,
- * crystal, fruit or treasure has a 24x28 piece. A 1x1 item's piece shows it at twice its size, a 2x2 item's piece
+ * crystal, fruit or treasure has a 24x28 piece. A 1x1 item's piece shows it at 1.5 times its size, a 2x2 item's piece
  * replaces its four cells at their size; both draw at the cell's top-left minus (6, 7), centred on the original.
  * Display only, with HD art on; without the file, or with Art: Classic, pickups keep their original look. */
 
