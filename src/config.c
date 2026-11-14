@@ -493,7 +493,15 @@ static void pitems_to_playeritems(PlayerItems *items, JE_PItemsType pItems, JE_b
 	items->ship                     = pItems[11];
 }
 
-void JE_saveGame(JE_byte slot, const char *name)
+JE_byte latest_save_slot(void)
+{
+	if (twoPlayerMode)
+		return 22;
+	return onePlayerAction && !timedBattleMode && !galagaMode && superArcadeMode == SA_NONE ? 33 : 11;
+}
+
+// Writes the game's fields of a slot; the high score fields the original keeps in the same records stay.
+static void store_game(JE_byte slot, const char *name)
 {
 	saveFiles[slot-1].initialDifficulty = initialDifficulty;
 	saveFiles[slot-1].gameHasRepeated = gameHasRepeated;
@@ -545,7 +553,15 @@ void JE_saveGame(JE_byte slot, const char *name)
 		// if two-player, use first player's front and second player's rear weapon
 		saveFiles[slot-1].power[port] = player[twoPlayerMode ? port : 0].items.weapon[port].power;
 	}
-	
+}
+
+// Slots 11, 22 and 33 always hold their mode's latest save: a manual save is copied there too.
+void JE_saveGame(JE_byte slot, const char *name)
+{
+	store_game(slot, name);
+	if (slot % 11 != 0)
+		store_game(latest_save_slot(), "LAST LEVEL    ");
+
 	JE_saveConfiguration();
 }
 
@@ -560,7 +576,7 @@ void JE_loadGame(JE_byte slot)
 
 	initialDifficulty = saveFiles[slot-1].initialDifficulty;
 	gameHasRepeated   = saveFiles[slot-1].gameHasRepeated;
-	twoPlayerMode     = (slot-1) > 10;
+	twoPlayerMode     = slot >= 12 && slot <= 22;
 	difficultyLevel   = saveFiles[slot-1].difficulty;
 	
 	pitems_to_playeritems(&player[0].items, saveFiles[slot-1].items, &initial_episode_num);
@@ -574,6 +590,8 @@ void JE_loadGame(JE_byte slot)
 	if (superArcadeMode > SA_LASTSHIP)
 		superArcadeMode = SA_NONE;
 	
+	if (slot > SAVE_FILES_NUM)
+		onePlayerAction = true;  // the 1 Player Arcade page
 	if (twoPlayerMode)
 	{
 		onePlayerAction = false;
@@ -935,6 +953,179 @@ Uint8 joyButtonAssign[4] = {1, 4, 5, 5};
 Uint8 inputDevice_ = 0, jConfigure = 0, midiPort = 1;
 bool configuration_loaded = false;
 
+enum { SAVE_RECORD_SIZE = SAVE_FILES_SIZE / SAVE_FILES_NUM, ARCADE_PAGE_SIZE = 8 + (SAVE_SLOTS_NUM - SAVE_FILES_NUM) * SAVE_RECORD_SIZE };
+// The 1 Player Arcade page follows the original data in tyrian.sav, which older versions never read.
+static const char arcade_page_magic[8] = { 'O', 'T', '2', '0', '4', '6', 'A', '1' };
+
+// One save slot in the original's encrypted record layout.
+static JE_byte *encode_save_file(JE_byte *p, const JE_SaveFileType *save)
+{
+	JE_SaveFileType tempSaveFile;
+	memcpy(&tempSaveFile, save, sizeof(tempSaveFile));
+
+#ifdef WITH_SDL3
+        tempSaveFile.encode = SDL_Swap16LE(tempSaveFile.encode);
+        memcpy(p, &tempSaveFile.encode, sizeof(JE_word)); p += 2;
+
+        tempSaveFile.level = SDL_Swap16LE(tempSaveFile.level);
+        memcpy(p, &tempSaveFile.level, sizeof(JE_word)); p += 2;
+#else
+	tempSaveFile.encode = SDL_SwapLE16(tempSaveFile.encode);
+	memcpy(p, &tempSaveFile.encode, sizeof(JE_word)); p += 2;
+
+        tempSaveFile.level = SDL_SwapLE16(tempSaveFile.level);
+        memcpy(p, &tempSaveFile.level, sizeof(JE_word)); p += 2;
+#endif
+	
+	memcpy(p, &tempSaveFile.items, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
+
+#ifdef WITH_SDL3
+        tempSaveFile.score = SDL_Swap32LE(tempSaveFile.score);
+        memcpy(p, &tempSaveFile.score, sizeof(JE_longint)); p += 4;
+        
+        tempSaveFile.score2 = SDL_Swap32LE(tempSaveFile.score2);
+        memcpy(p, &tempSaveFile.score2, sizeof(JE_longint)); p += 4;
+#else
+	tempSaveFile.score = SDL_SwapLE32(tempSaveFile.score);
+	memcpy(p, &tempSaveFile.score, sizeof(JE_longint)); p += 4;
+	
+	tempSaveFile.score2 = SDL_SwapLE32(tempSaveFile.score2);
+	memcpy(p, &tempSaveFile.score2, sizeof(JE_longint)); p += 4;
+#endif
+
+	/* SYN: Pascal strings are prefixed by a byte holding the length! */
+	memset(p, 0, sizeof(tempSaveFile.levelName));
+	*p = strlen(tempSaveFile.levelName);
+	memcpy(&p[1], &tempSaveFile.levelName, *p);
+	p += 10;
+	
+	/* This was a BYTE array, not a STRING, in the original. Go fig. */
+	memcpy(p, &tempSaveFile.name, 14);
+	p += 14;
+	
+	memcpy(p, &tempSaveFile.cubes, sizeof(JE_byte)); p++;
+	memcpy(p, &tempSaveFile.power, sizeof(JE_byte) * 2); p += 2;
+	memcpy(p, &tempSaveFile.episode, sizeof(JE_byte)); p++;
+	memcpy(p, &tempSaveFile.lastItems, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
+	memcpy(p, &tempSaveFile.difficulty, sizeof(JE_byte)); p++;
+	memcpy(p, &tempSaveFile.secretHint, sizeof(JE_byte)); p++;
+	memcpy(p, &tempSaveFile.input1, sizeof(JE_byte)); p++;
+	memcpy(p, &tempSaveFile.input2, sizeof(JE_byte)); p++;
+	
+	/* booleans were 1 byte in pascal -- working around it */
+	Uint8 temp = tempSaveFile.gameHasRepeated != false;
+	memcpy(p, &temp, 1); p++;
+	
+	memcpy(p, &tempSaveFile.initialDifficulty, sizeof(JE_byte)); p++;
+
+#ifdef WITH_SDL3
+        tempSaveFile.highScore1 = SDL_Swap32LE(tempSaveFile.highScore1);
+        memcpy(p, &tempSaveFile.highScore1, sizeof(JE_longint)); p += 4;
+        
+        tempSaveFile.highScore2 = SDL_Swap32LE(tempSaveFile.highScore2);
+        memcpy(p, &tempSaveFile.highScore2, sizeof(JE_longint)); p += 4;
+#else
+	tempSaveFile.highScore1 = SDL_SwapLE32(tempSaveFile.highScore1);
+	memcpy(p, &tempSaveFile.highScore1, sizeof(JE_longint)); p += 4;
+	
+	tempSaveFile.highScore2 = SDL_SwapLE32(tempSaveFile.highScore2);
+	memcpy(p, &tempSaveFile.highScore2, sizeof(JE_longint)); p += 4;
+#endif
+
+	memset(p, 0, sizeof(tempSaveFile.highScoreName));
+	*p = strlen(tempSaveFile.highScoreName);
+	memcpy(&p[1], &tempSaveFile.highScoreName, *p);
+	p += 30;
+	
+	memcpy(p, &tempSaveFile.highScoreDiff, sizeof(JE_byte)); p++;
+	return p;
+}
+
+static JE_byte *decode_save_file(JE_byte *p, JE_SaveFileType *save)
+{
+#ifdef WITH_SDL3
+            memcpy(&(*save).encode, p, sizeof(JE_word)); p += 2;
+            (*save).encode = SDL_Swap16LE((*save).encode);
+            
+            memcpy(&(*save).level, p, sizeof(JE_word)); p += 2;
+            (*save).level = SDL_Swap16LE((*save).level);
+            
+            memcpy(&(*save).items, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
+            
+            memcpy(&(*save).score, p, sizeof(JE_longint)); p += 4;
+            (*save).score = SDL_Swap32LE((*save).score);
+            
+            memcpy(&(*save).score2, p, sizeof(JE_longint)); p += 4;
+            (*save).score2 = SDL_Swap32LE((*save).score2);
+#else
+	memcpy(&(*save).encode, p, sizeof(JE_word)); p += 2;
+	(*save).encode = SDL_SwapLE16((*save).encode);
+	
+	memcpy(&(*save).level, p, sizeof(JE_word)); p += 2;
+	(*save).level = SDL_SwapLE16((*save).level);
+	
+	memcpy(&(*save).items, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
+	
+	memcpy(&(*save).score, p, sizeof(JE_longint)); p += 4;
+	(*save).score = SDL_SwapLE32((*save).score);
+	
+	memcpy(&(*save).score2, p, sizeof(JE_longint)); p += 4;
+	(*save).score2 = SDL_SwapLE32((*save).score2);
+#endif
+
+	/* SYN: Pascal strings are prefixed by a byte holding the length! */
+	memset(&(*save).levelName, 0, sizeof((*save).levelName));
+	memcpy(&(*save).levelName, &p[1], *p);
+	p += 10;
+	
+	/* This was a BYTE array, not a STRING, in the original. Go fig. */
+	memcpy(&(*save).name, p, 14);
+	p += 14;
+	
+	memcpy(&(*save).cubes, p, sizeof(JE_byte)); p++;
+	memcpy(&(*save).power, p, sizeof(JE_byte) * 2); p += 2;
+	memcpy(&(*save).episode, p, sizeof(JE_byte)); p++;
+	memcpy(&(*save).lastItems, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
+	memcpy(&(*save).difficulty, p, sizeof(JE_byte)); p++;
+	memcpy(&(*save).secretHint, p, sizeof(JE_byte)); p++;
+	memcpy(&(*save).input1, p, sizeof(JE_byte)); p++;
+	memcpy(&(*save).input2, p, sizeof(JE_byte)); p++;
+	// Games saved with the old keyboard-and-mouse default take the two joysticks
+	if ((*save).input1 == 1 && (*save).input2 == 2)
+	{
+		(*save).input1 = 3;
+		(*save).input2 = 4;
+	}
+	
+	/* booleans were 1 byte in pascal -- working around it */
+	Uint8 temp;
+	memcpy(&temp, p, 1); p++;
+	(*save).gameHasRepeated = temp != 0;
+	
+	memcpy(&(*save).initialDifficulty, p, sizeof(JE_byte)); p++;
+
+#ifdef WITH_SDL3
+            memcpy(&(*save).highScore1, p, sizeof(JE_longint)); p += 4;
+            (*save).highScore1 = SDL_Swap32LE((*save).highScore1);
+            
+            memcpy(&(*save).highScore2, p, sizeof(JE_longint)); p += 4;
+            (*save).highScore2 = SDL_Swap32LE((*save).highScore2);
+#else
+	memcpy(&(*save).highScore1, p, sizeof(JE_longint)); p += 4;
+	(*save).highScore1 = SDL_SwapLE32((*save).highScore1);
+	
+	memcpy(&(*save).highScore2, p, sizeof(JE_longint)); p += 4;
+	(*save).highScore2 = SDL_SwapLE32((*save).highScore2);
+#endif
+
+	memset(&(*save).highScoreName, 0, sizeof((*save).highScoreName));
+	memcpy(&(*save).highScoreName, &p[1], *p);
+	p += 30;
+	
+	memcpy(&(*save).highScoreDiff, p, sizeof(JE_byte)); p++;
+	return p;
+}
+
 void JE_loadConfiguration(void)
 {
 	FILE *fi;
@@ -1008,88 +1199,7 @@ void JE_loadConfiguration(void)
 
 		p = saveTemp;
 		for (z = 0; z < SAVE_FILES_NUM; z++)
-		{
-#ifdef WITH_SDL3
-            memcpy(&saveFiles[z].encode, p, sizeof(JE_word)); p += 2;
-            saveFiles[z].encode = SDL_Swap16LE(saveFiles[z].encode);
-            
-            memcpy(&saveFiles[z].level, p, sizeof(JE_word)); p += 2;
-            saveFiles[z].level = SDL_Swap16LE(saveFiles[z].level);
-            
-            memcpy(&saveFiles[z].items, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
-            
-            memcpy(&saveFiles[z].score, p, sizeof(JE_longint)); p += 4;
-            saveFiles[z].score = SDL_Swap32LE(saveFiles[z].score);
-            
-            memcpy(&saveFiles[z].score2, p, sizeof(JE_longint)); p += 4;
-            saveFiles[z].score2 = SDL_Swap32LE(saveFiles[z].score2);
-#else
-			memcpy(&saveFiles[z].encode, p, sizeof(JE_word)); p += 2;
-			saveFiles[z].encode = SDL_SwapLE16(saveFiles[z].encode);
-			
-			memcpy(&saveFiles[z].level, p, sizeof(JE_word)); p += 2;
-			saveFiles[z].level = SDL_SwapLE16(saveFiles[z].level);
-			
-			memcpy(&saveFiles[z].items, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
-			
-			memcpy(&saveFiles[z].score, p, sizeof(JE_longint)); p += 4;
-			saveFiles[z].score = SDL_SwapLE32(saveFiles[z].score);
-			
-			memcpy(&saveFiles[z].score2, p, sizeof(JE_longint)); p += 4;
-			saveFiles[z].score2 = SDL_SwapLE32(saveFiles[z].score2);
-#endif
-
-			/* SYN: Pascal strings are prefixed by a byte holding the length! */
-			memset(&saveFiles[z].levelName, 0, sizeof(saveFiles[z].levelName));
-			memcpy(&saveFiles[z].levelName, &p[1], *p);
-			p += 10;
-			
-			/* This was a BYTE array, not a STRING, in the original. Go fig. */
-			memcpy(&saveFiles[z].name, p, 14);
-			p += 14;
-			
-			memcpy(&saveFiles[z].cubes, p, sizeof(JE_byte)); p++;
-			memcpy(&saveFiles[z].power, p, sizeof(JE_byte) * 2); p += 2;
-			memcpy(&saveFiles[z].episode, p, sizeof(JE_byte)); p++;
-			memcpy(&saveFiles[z].lastItems, p, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
-			memcpy(&saveFiles[z].difficulty, p, sizeof(JE_byte)); p++;
-			memcpy(&saveFiles[z].secretHint, p, sizeof(JE_byte)); p++;
-			memcpy(&saveFiles[z].input1, p, sizeof(JE_byte)); p++;
-			memcpy(&saveFiles[z].input2, p, sizeof(JE_byte)); p++;
-			// Games saved with the old keyboard-and-mouse default take the two joysticks
-			if (saveFiles[z].input1 == 1 && saveFiles[z].input2 == 2)
-			{
-				saveFiles[z].input1 = 3;
-				saveFiles[z].input2 = 4;
-			}
-			
-			/* booleans were 1 byte in pascal -- working around it */
-			Uint8 temp;
-			memcpy(&temp, p, 1); p++;
-			saveFiles[z].gameHasRepeated = temp != 0;
-			
-			memcpy(&saveFiles[z].initialDifficulty, p, sizeof(JE_byte)); p++;
-
-#ifdef WITH_SDL3
-            memcpy(&saveFiles[z].highScore1, p, sizeof(JE_longint)); p += 4;
-            saveFiles[z].highScore1 = SDL_Swap32LE(saveFiles[z].highScore1);
-            
-            memcpy(&saveFiles[z].highScore2, p, sizeof(JE_longint)); p += 4;
-            saveFiles[z].highScore2 = SDL_Swap32LE(saveFiles[z].highScore2);
-#else
-			memcpy(&saveFiles[z].highScore1, p, sizeof(JE_longint)); p += 4;
-			saveFiles[z].highScore1 = SDL_SwapLE32(saveFiles[z].highScore1);
-			
-			memcpy(&saveFiles[z].highScore2, p, sizeof(JE_longint)); p += 4;
-			saveFiles[z].highScore2 = SDL_SwapLE32(saveFiles[z].highScore2);
-#endif
-
-			memset(&saveFiles[z].highScoreName, 0, sizeof(saveFiles[z].highScoreName));
-			memcpy(&saveFiles[z].highScoreName, &p[1], *p);
-			p += 30;
-			
-			memcpy(&saveFiles[z].highScoreDiff, p, sizeof(JE_byte)); p++;
-		}
+			p = decode_save_file(p, &saveFiles[z]);
 
 		/* SYN: This is truncating to bytes. I have no idea what this is doing or why. */
 		/* TODO: Figure out what this is about and make sure it isn't broken. */
@@ -1136,6 +1246,15 @@ void JE_loadConfiguration(void)
 				t2kHighScores[z][y].playerName[len] = '\0';
 				fread_u8_die(&t2kHighScores[z][y].difficulty, 1, fi);
 			}
+		}
+
+		JE_byte arcadePage[ARCADE_PAGE_SIZE];
+		if (fread(arcadePage, 1, sizeof(arcadePage), fi) == sizeof(arcadePage) &&
+		    memcmp(arcadePage, arcade_page_magic, sizeof(arcade_page_magic)) == 0)
+		{
+			JE_byte *q = arcadePage + sizeof(arcade_page_magic);
+			for (z = SAVE_FILES_NUM; z < SAVE_SLOTS_NUM; ++z)
+				q = decode_save_file(q, &saveFiles[z]);
 		}
 
 		efclose(fi);
@@ -1212,86 +1331,7 @@ void JE_saveConfiguration(void)
 
 	p = saveTemp;
 	for (z = 0; z < SAVE_FILES_NUM; z++)
-	{
-		JE_SaveFileType tempSaveFile;
-		memcpy(&tempSaveFile, &saveFiles[z], sizeof(tempSaveFile));
-
-#ifdef WITH_SDL3
-        tempSaveFile.encode = SDL_Swap16LE(tempSaveFile.encode);
-        memcpy(p, &tempSaveFile.encode, sizeof(JE_word)); p += 2;
-
-        tempSaveFile.level = SDL_Swap16LE(tempSaveFile.level);
-        memcpy(p, &tempSaveFile.level, sizeof(JE_word)); p += 2;
-#else
-		tempSaveFile.encode = SDL_SwapLE16(tempSaveFile.encode);
-		memcpy(p, &tempSaveFile.encode, sizeof(JE_word)); p += 2;
-
-        tempSaveFile.level = SDL_SwapLE16(tempSaveFile.level);
-        memcpy(p, &tempSaveFile.level, sizeof(JE_word)); p += 2;
-#endif
-		
-		memcpy(p, &tempSaveFile.items, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
-
-#ifdef WITH_SDL3
-        tempSaveFile.score = SDL_Swap32LE(tempSaveFile.score);
-        memcpy(p, &tempSaveFile.score, sizeof(JE_longint)); p += 4;
-        
-        tempSaveFile.score2 = SDL_Swap32LE(tempSaveFile.score2);
-        memcpy(p, &tempSaveFile.score2, sizeof(JE_longint)); p += 4;
-#else
-		tempSaveFile.score = SDL_SwapLE32(tempSaveFile.score);
-		memcpy(p, &tempSaveFile.score, sizeof(JE_longint)); p += 4;
-		
-		tempSaveFile.score2 = SDL_SwapLE32(tempSaveFile.score2);
-		memcpy(p, &tempSaveFile.score2, sizeof(JE_longint)); p += 4;
-#endif
-
-		/* SYN: Pascal strings are prefixed by a byte holding the length! */
-		memset(p, 0, sizeof(tempSaveFile.levelName));
-		*p = strlen(tempSaveFile.levelName);
-		memcpy(&p[1], &tempSaveFile.levelName, *p);
-		p += 10;
-		
-		/* This was a BYTE array, not a STRING, in the original. Go fig. */
-		memcpy(p, &tempSaveFile.name, 14);
-		p += 14;
-		
-		memcpy(p, &tempSaveFile.cubes, sizeof(JE_byte)); p++;
-		memcpy(p, &tempSaveFile.power, sizeof(JE_byte) * 2); p += 2;
-		memcpy(p, &tempSaveFile.episode, sizeof(JE_byte)); p++;
-		memcpy(p, &tempSaveFile.lastItems, sizeof(JE_PItemsType)); p += sizeof(JE_PItemsType);
-		memcpy(p, &tempSaveFile.difficulty, sizeof(JE_byte)); p++;
-		memcpy(p, &tempSaveFile.secretHint, sizeof(JE_byte)); p++;
-		memcpy(p, &tempSaveFile.input1, sizeof(JE_byte)); p++;
-		memcpy(p, &tempSaveFile.input2, sizeof(JE_byte)); p++;
-		
-		/* booleans were 1 byte in pascal -- working around it */
-		Uint8 temp = tempSaveFile.gameHasRepeated != false;
-		memcpy(p, &temp, 1); p++;
-		
-		memcpy(p, &tempSaveFile.initialDifficulty, sizeof(JE_byte)); p++;
-
-#ifdef WITH_SDL3
-        tempSaveFile.highScore1 = SDL_Swap32LE(tempSaveFile.highScore1);
-        memcpy(p, &tempSaveFile.highScore1, sizeof(JE_longint)); p += 4;
-        
-        tempSaveFile.highScore2 = SDL_Swap32LE(tempSaveFile.highScore2);
-        memcpy(p, &tempSaveFile.highScore2, sizeof(JE_longint)); p += 4;
-#else
-		tempSaveFile.highScore1 = SDL_SwapLE32(tempSaveFile.highScore1);
-		memcpy(p, &tempSaveFile.highScore1, sizeof(JE_longint)); p += 4;
-		
-		tempSaveFile.highScore2 = SDL_SwapLE32(tempSaveFile.highScore2);
-		memcpy(p, &tempSaveFile.highScore2, sizeof(JE_longint)); p += 4;
-#endif
-
-		memset(p, 0, sizeof(tempSaveFile.highScoreName));
-		*p = strlen(tempSaveFile.highScoreName);
-		memcpy(&p[1], &tempSaveFile.highScoreName, *p);
-		p += 30;
-		
-		memcpy(p, &tempSaveFile.highScoreDiff, sizeof(JE_byte)); p++;
-	}
+		p = encode_save_file(p, &saveFiles[z]);
 	
 	saveTemp[SIZEOF_SAVEGAMETEMP - 6] = editorLevel >> 8;
 	saveTemp[SIZEOF_SAVEGAMETEMP - 5] = editorLevel;
@@ -1358,6 +1398,15 @@ void JE_saveConfiguration(void)
 				fwrite_u8_die(&t2kHighScores[z][y].difficulty, 1, f);
 			}
 		}
+
+		JE_byte arcadePage[ARCADE_PAGE_SIZE], *q = arcadePage;
+		memcpy(q, arcade_page_magic, sizeof(arcade_page_magic));
+		q += sizeof(arcade_page_magic);
+		for (z = SAVE_FILES_NUM; z < SAVE_SLOTS_NUM; ++z)
+			q = encode_save_file(q, &saveFiles[z]);
+		if (q != arcadePage + sizeof(arcadePage))
+			abort();
+		fwrite_die(arcadePage, 1, sizeof(arcadePage), f);
 
 #if _POSIX_C_SOURCE >= 1 || _XOPEN_SOURCE || _POSIX_SOURCE
 #ifndef WITH_SDL1

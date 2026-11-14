@@ -124,7 +124,9 @@ typedef struct
 	JE_byte       highScoreDiff;
 } JE_SaveFileType;
 
-typedef JE_SaveFileType JE_SaveFilesType[SAVE_FILES_NUM]; /* [1..savefilesnum] */
+// The original 22 slots (1 player 1-11, 2 players 12-22) and a 1 Player Arcade page 23-33, stored after the original data.
+#define SAVE_SLOTS_NUM (11 * 3)
+typedef JE_SaveFileType JE_SaveFilesType[SAVE_SLOTS_NUM]; /* [1..savefilesnum] */
 typedef JE_byte JE_SaveGameTemp[SAVE_FILES_SIZE + 4 + 100]; /* [1..sizeof(savefilestype) + 4 + 100] */
 
 typedef struct
@@ -211,6 +213,9 @@ void JE_saveConfiguration(void);
 bool save_opentyrian_config(void);
 
 void JE_saveGame(JE_byte slot, const char *name);
+/* The slot holding the latest save of the game being played: 11 for a one-player game (the full game, and Super
+ * Arcade and Galaga as in the original), 22 for two players, 33 for 1 Player Arcade. */
+JE_byte latest_save_slot(void);
 void JE_loadGame(JE_byte slot);
 
 void JE_encryptSaveTemp(void);

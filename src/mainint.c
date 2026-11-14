@@ -681,7 +681,7 @@ bool JE_loadScreen(void)
 		render_copy_all(VGAScreen, VGAScreen2);
 
 		// Draw header.
-		draw_font_hv_shadow(VGAScreen, xCenter, yMenuHeader, miscText[38 + playersIndex], large_font, centered, 15, -3, false, 2);
+		draw_font_hv_shadow(VGAScreen, xCenter, yMenuHeader, playersIndex < 2 ? miscText[38 + playersIndex] : "One Player Arcade Games", large_font, centered, 15, -3, false, 2);
 
 		// Draw menu items.
 
@@ -725,7 +725,7 @@ bool JE_loadScreen(void)
 		// Draw paging controls.
 
 		const bool leftControlVisible = playersIndex > 0;
-		const bool rightControlVisible = playersIndex < 1;
+		const bool rightControlVisible = playersIndex < 2;
 
 		if (leftControlVisible)
 			blit_sprite2x2(VGAScreen, xLeftControl, yControls, shopSpriteSheet, 279);
@@ -734,7 +734,7 @@ bool JE_loadScreen(void)
 			blit_sprite2x2(VGAScreen, xRightControl, yControls, shopSpriteSheet, 281);
 
 		helpBoxColor = 15;
-		JE_helpBox(VGAScreen, 103, 182, miscText[55], 25);
+		JE_helpBox(VGAScreen, 103, 182, "~Left~ or ~right~ for 1P, 2P or arcade games.", 25);
 
 		if (restart)
 		{
@@ -894,11 +894,11 @@ bool JE_loadScreen(void)
 
 		if (leftAction)
 		{
-			playersIndex = playersIndex == 0 ? 1 : 0;
+			playersIndex = playersIndex == 0 ? 2 : playersIndex - 1;
 		}
 		else if (rightAction)
 		{
-			playersIndex = playersIndex == 1 ? 0 : 1;
+			playersIndex = playersIndex == 2 ? 0 : playersIndex + 1;
 		}
 		else if (action)
 		{

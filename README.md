@@ -123,6 +123,8 @@ These settings are in Setup → Graphics, and Language is in Setup:
 | Language | English, 中文 | English | Story briefings and datacubes. 中文 needs the local translation files in `data/i18n/`; any line without a translation shows in English. The change applies the next time a story screen opens. |
 
 
+Choosing 1 Player Full Game, 1 Player Arcade or 2 Player Arcade with saved progress asks whether to resume it, with Resume selected, or start a new game. Each of these modes keeps its latest save in the last slot of its own Load Game page: 11 for the full game, 22 for two players and 33 for 1 Player Arcade, whose page is stored after the original data in `tyrian.sav`. The level-start backup and every manual save update that slot.
+
 - **Display.** The 384×216 canvas always scales by whole multiples, with sharp pixels: 5× fills 1920×1080. Android always runs fullscreen. On the desktop bench, windows smaller than 768×432 fit the canvas and smooth it, and Scaler only sets the window size.
 - **Pointer.** Mouse, touch and air-mouse steering keep the original gain. The pointer hides while you use keys, a remote or a gamepad, and comes back when the mouse moves.
 - **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. Gamepads use A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause; in menus, A and Start confirm and B and Back go back. A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2; a player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard.

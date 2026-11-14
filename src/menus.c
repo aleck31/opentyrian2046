@@ -21,6 +21,7 @@
 #include "config.h"
 #include "episodes.h"
 #include "font.h"
+#include "helptext.h"
 #include "fonthand.h"
 #include "joystick.h"
 #include "keyboard.h"
@@ -873,6 +874,159 @@ bool timedBattleSelect(void)
 			fade_black(15);
 
 			return false;
+		}
+	}
+}
+
+int resumeSelect(const char *mode, const JE_SaveFileType *save)
+{
+	if (shopSpriteSheet.data == NULL)
+		JE_loadCompShapes(&shopSpriteSheet, '1');  // need mouse pointer sprites
+
+	static const char *const items[] = { "Resume", "New Game" };
+	const size_t menuItemsCount = COUNTOF(items);
+	size_t selectedIndex = 0;
+
+	const int xCenter = 320 / 2;
+	const int yMenuHeader = 20;
+	const int yMenuItems = 78;
+	const int dyMenuItems = 36;
+	const int hMenuItem = 13;
+	int wMenuItem[COUNTOF(items)] = { 0 };
+
+	// Where Resume picks up, under it: as the Load Game screen shows a save.
+	char progress[64];
+	snprintf(progress, sizeof(progress), "%s %u   %s %s", miscTextB[1], save->episode, miscTextB[2], save->levelName);
+
+	bool restart = true;
+
+	for (; ; )
+	{
+		if (restart)
+		{
+			JE_loadPic(VGAScreen2, 2, false);
+
+			draw_font_hv_shadow(VGAScreen2, xCenter, yMenuHeader, mode, large_font, centered, 15, -3, false, 2);
+			JE_textShade(VGAScreen2, xCenter - JE_textWidth(progress, TINY_FONT) / 2, yMenuItems + 15, progress, 5, 2, FULL_SHADE);
+		}
+
+		render_copy_all(VGAScreen, VGAScreen2);
+
+		for (size_t i = 0; i < menuItemsCount; ++i)
+		{
+			wMenuItem[i] = JE_textWidth(items[i], normal_font);
+			const int x = xCenter - wMenuItem[i] / 2;
+			const int y = (const int)(yMenuItems + dyMenuItems * i);
+
+			draw_font_hv_shadow(VGAScreen, x, y, items[i], normal_font, left_aligned, 15, -4 + (i == selectedIndex ? 2 : 0), false, 2);
+		}
+
+		if (restart)
+		{
+			mouseCursor = MOUSE_POINTER_NORMAL;
+
+			fade_palette(colors, 10, 0, 255);
+
+			restart = false;
+		}
+
+		service_SDL_events(true);
+
+		JE_mouseStart();
+		JE_showVGA();
+		JE_mouseReplace();
+
+		bool mouseMoved = false;
+		do
+		{
+			SDL_Delay(16);
+
+			Uint16 oldMouseX = mouse_x;
+			Uint16 oldMouseY = mouse_y;
+
+			push_joysticks_as_keyboard();
+			service_SDL_events(false);
+
+			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
+		} while (!(newkey || newmouse || mouseMoved));
+
+		bool action = false;
+		bool cancel = false;
+
+		if (mouseMoved || newmouse)
+		{
+			for (size_t i = 0; i < menuItemsCount; ++i)
+			{
+				const int xMenuItem = xCenter - wMenuItem[i] / 2;
+				const int yMenuItem = (const int)(yMenuItems + dyMenuItems * i);
+				if (mouse_x >= xMenuItem && mouse_x < xMenuItem + wMenuItem[i] &&
+				    mouse_y >= yMenuItem && mouse_y < yMenuItem + hMenuItem)
+				{
+					if (selectedIndex != i)
+					{
+						JE_playSampleNum(S_CURSOR);
+
+						selectedIndex = i;
+					}
+
+					if (newmouse && lastmouse_but == SDL_BUTTON_LEFT &&
+					    lastmouse_x >= xMenuItem && lastmouse_x < xMenuItem + wMenuItem[i] &&
+					    lastmouse_y >= yMenuItem && lastmouse_y < yMenuItem + hMenuItem)
+					{
+						action = true;
+					}
+					break;
+				}
+			}
+		}
+
+		if (newmouse)
+		{
+			if (lastmouse_but == SDL_BUTTON_RIGHT)
+			{
+				JE_playSampleNum(S_SPRING);
+
+				cancel = true;
+			}
+		}
+		else if (newkey)
+		{
+			switch (lastkey_scan)
+			{
+			case SDL_SCANCODE_UP:
+			case SDL_SCANCODE_DOWN:
+				JE_playSampleNum(S_CURSOR);
+
+				selectedIndex = 1 - selectedIndex;
+				break;
+			case SDL_SCANCODE_SPACE:
+			case SDL_SCANCODE_RETURN:
+				action = true;
+				break;
+			case SDL_SCANCODE_ESCAPE:
+				JE_playSampleNum(S_SPRING);
+
+				cancel = true;
+				break;
+			default:
+				break;
+			}
+		}
+
+		if (action)
+		{
+			JE_playSampleNum(S_SELECT);
+
+			fade_black(10);
+
+			return selectedIndex == 0 ? 1 : 0;
+		}
+
+		if (cancel)
+		{
+			fade_black(15);
+
+			return -1;
 		}
 	}
 }
