@@ -27,7 +27,7 @@ HD art lives in companion files next to the original data:
 
 | File | Contents | Without it |
 |---|---|---|
-| `<original>.hd2` | sprites, tiles and pictures at 2×, mapped into the original palettes; the 2046™ title logo | the original pixels at 2× and the original "2000" logo |
+| `<original>.hd2` | sprites, tiles and pictures at 2×, mapped into the original palettes; the 2046™ title logo; redrawn USP Talon, Stalker, Silver Ship and Dragonwing | the original pixels at 2× and the original "2000" logo |
 | `hud2046.hd2` | the widescreen HUD | the game stops with an error at startup |
 | `menu2046.hd2` | frames around menus and pictures in the wide view | empty margins |
 | `pickups2046.hd2` | redrawn SVG art for coins, gems, crystals, fruit and treasures | the original cash art |
@@ -61,9 +61,20 @@ uv run --with pillow --with numpy tools/hud/build.py --hd build/hdassets/ai
 uv run --with pillow --with numpy tools/levels/build.py
 python3 tools/levels/pack_edges.py build/levels/edges.json build/levels/mapedges.bin
 
-# assemble and seal the pack
+# cash pickups, into build/pickups2046/
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/pickups2046/render.py
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/pickups2046/pack.py build/pickups2046/planes build/pickups2046
+
+# redrawn ships, as content overrides for the main shape files
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/talon2046/render.py
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/talon2046/make_overrides.py
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/ships2046/build.py
+
+# assemble, patch in the ships and seal the pack
 mkdir -p build/hd
-cp build/hdassets/ai/*.hd2 build/hud/hud2046.hd2 build/hud/menu2046.hd2 build/levels/mapedges.bin build/hd/
+cp build/hdassets/ai/*.hd2 build/hud/hud2046.hd2 build/hud/menu2046.hd2 build/pickups2046/pickups2046.hd2 build/levels/mapedges.bin build/hd/
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/hdassets/patch_overrides.py build/hd build/talon2046/overrides/manifest.json
+uv run --with numpy==2.5.4 --with pillow==13.0.0 python tools/hdassets/patch_overrides.py build/hd build/ships2046/overrides/manifest.json
 python3 tools/hdassets/integrity.py build/hd
 ```
 
