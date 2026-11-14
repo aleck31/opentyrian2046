@@ -151,6 +151,7 @@ static bool save_retry_start(void);
 static void save_load_report(void);
 static void save_test_init(void);
 static void save_retry_tick(void);
+static void weapon_test_run(void);
 static void menu_test_trace(const char *screen, int page, int selection);
 static void menu_test_init(void);
 
@@ -160,6 +161,7 @@ static void menu_test_init(void);
 #include "dev_menu_test.inc"
 #include "dev_extra.inc"
 #include "dev_saves.inc"
+#include "dev_weapons.inc"
 #include "dev_perf.inc"
 #include "dev_frames.inc"
 #include "dev_kernels.inc"

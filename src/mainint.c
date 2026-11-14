@@ -1065,6 +1065,7 @@ void JE_initPlayerData(void)
 	timedBattleMode = false;
 
 	secretHint = (mt_rand() % 3) + 1;
+	memset(gun_weapons, 0, sizeof(gun_weapons));
 
 	for (uint p = 0; p < COUNTOF(player); ++p)
 	{
@@ -3752,6 +3753,7 @@ redo:
 				/* joystick input */
 				if ((inputDevice == 0 || inputDevice >= 3) && joysticks > 0)
 				{
+					bool switch_pressed[2] = { false, false };
 					int j = inputDevice  == 0 ? 0 : inputDevice - 3;
 					int j_max = inputDevice == 0 ? joysticks : inputDevice - 3 + 1;
 					if (j_max > joysticks)  // the chosen joystick was disconnected
@@ -3780,6 +3782,21 @@ redo:
 
 						ingamemenu_pressed |= joystick[j].action_pressed[4];
 						pause_pressed |= joystick[j].action_pressed[5];
+
+						switch_pressed[FRONT_WEAPON] |= joystick[j].switch_pressed[0];
+						switch_pressed[REAR_WEAPON] |= joystick[j].switch_pressed[1];
+					}
+
+					// X switches the front gun and Y the rear; in two-player games either switches the player's own gun.
+					// A network peer doesn't send them.
+					if ((switch_pressed[FRONT_WEAPON] || switch_pressed[REAR_WEAPON]) && arcade_weapon_rules() && !isNetworkGame)
+					{
+						if (twoPlayerMode)
+							switch_gun_weapon(playerNum_ == 1 ? FRONT_WEAPON : REAR_WEAPON);
+						else
+							for (uint port = 0; port < COUNTOF(switch_pressed); ++port)
+								if (switch_pressed[port])
+									switch_gun_weapon(port);
 					}
 				}
 
@@ -4996,7 +5013,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							else
 								snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[44-1], weaponPort[evalue - 31000].name);
 							JE_drawTextWindow(tempStr);
-							player[1].items.weapon[REAR_WEAPON].id = evalue - 31000;
+							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000);
 							shotMultiPos[SHOT_REAR] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5005,7 +5022,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 						{
 							snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[64-1], weaponPort[evalue - 31000].name);
 							JE_drawTextWindow(tempStr);
-							player[0].items.weapon[REAR_WEAPON].id = evalue - 31000;
+							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000);
 							shotMultiPos[SHOT_REAR] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5023,7 +5040,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							else
 								snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[43-1], weaponPort[evalue - 30000].name);
 							JE_drawTextWindow(tempStr);
-							player[0].items.weapon[FRONT_WEAPON].id = evalue - 30000;
+							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000);
 							shotMultiPos[SHOT_FRONT] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5032,7 +5049,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 						{
 							snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[64-1], weaponPort[evalue - 30000].name);
 							JE_drawTextWindow(tempStr);
-							player[0].items.weapon[FRONT_WEAPON].id = evalue - 30000;
+							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000);
 							shotMultiPos[SHOT_FRONT] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5040,14 +5057,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 
 						if (enemyAvail[z] == 1)
 						{
-							player[0].items.special = specialArcadeWeapon[evalue - 30000-1];
-							if (player[0].items.special > 0)
-							{
-								shotMultiPos[SHOT_SPECIAL] = 0;
-								shotRepeat[SHOT_SPECIAL] = 0;
-								shotMultiPos[SHOT_SPECIAL2] = 0;
-								shotRepeat[SHOT_SPECIAL2] = 0;
-							}
+							set_arcade_special(evalue - 30000);
 							this_player->cash += 250;
 						}
 

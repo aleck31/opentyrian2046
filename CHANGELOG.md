@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+### Added
+
+- In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each gun remembers its last three weapons. On a gamepad, X switches the front gun and Y the rear gun to the next remembered weapon, keeping its power; a front weapon brings its special weapon along. In two-player games each player's X or Y switches that player's own gun. Saves keep the remembered weapons, and a new game starts without any.
+
 ### Changed
 
 - In the full game, 1 Player Arcade, 2 Player Arcade and Super Tyrian, the difficulty rises with progress through the episode instead of with the score: each episode starts at the chosen difficulty (one higher for two players) and goes up one step after 20%, 50% and 85% of its normal levels, three steps at most. Bonus levels and the mini-games don't count. Super Arcade, timed battle and demos keep the score rule.

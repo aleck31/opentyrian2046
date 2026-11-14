@@ -38,6 +38,8 @@ SaveFile saves;
 enum { SAVES_VERSION = 1 };
 static const char *const mode_names[GAME_MODE_COUNT] = { "full", "arcade", "two player", "super arcade", "super tyrian", "timed" };
 static const char *const page_names[PAGE_COUNT] = { "full", "two-player", "arcade" };
+// Optional: a game without them remembers no weapons.
+static const char *const weapon_keys[2] = { "front weapons", "rear weapons" };
 static const struct { const char *key; size_t offset; } item_fields[] = {
 	{ "ship", offsetof(SaveItems, ship) },
 	{ "front", offsetof(SaveItems, front) },
@@ -95,6 +97,10 @@ bool save_valid(const SaveGame *game)
 	    game->episode > EPISODE_AVAILABLE || game->initial_episode > EPISODE_AVAILABLE || game->cubes > 4 ||
 	    game->secret_hint > 3 || game->power[0] > 11 || game->power[1] > 11)
 		return false;
+	for (unsigned int port = 0; port < COUNTOF(game->weapons); ++port)
+		for (unsigned int i = 0; i < COUNTOF(game->weapons[port]); ++i)
+			if (game->weapons[port][i] > PORT_NUM)
+				return false;
 	for (unsigned int i = 0; i < COUNTOF(game->items); ++i)
 	{
 		const SaveItems *items = &game->items[i];
@@ -178,6 +184,8 @@ static void store_game(SaveGame *game, const char *name)
 	// In two-player games, player 1's front and player 2's rear weapon.
 	for (uint port = 0; port < 2; ++port)
 		game->power[port] = player[twoPlayerMode ? port : 0].items.weapon[port].power;
+
+	memcpy(game->weapons, gun_weapons, sizeof(game->weapons));
 }
 
 void save_store(unsigned int row, const char *name)
@@ -241,6 +249,7 @@ void save_load(SavePage page, unsigned int row)
 
 	for (uint port = 0; port < 2; ++port)
 		player[twoPlayerMode ? port : 0].items.weapon[port].power = game->power[port];
+	memcpy(gun_weapons, game->weapons, sizeof(gun_weapons));
 
 	int episode = game->episode;
 
@@ -371,6 +380,11 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 	if (!get_numbers(section, "cash", pair, 2, INT32_MIN, INT32_MAX))
 		return false;
 	game->cash[0] = pair[0], game->cash[1] = pair[1];
+	long weapons[COUNTOF(game->weapons[0])];
+	for (unsigned int port = 0; port < COUNTOF(game->weapons); ++port)
+		if (get_numbers(section, weapon_keys[port], weapons, COUNTOF(weapons), 0, PORT_NUM))
+			for (unsigned int i = 0; i < COUNTOF(weapons); ++i)
+				game->weapons[port][i] = weapons[i];
 	for (unsigned int p = 0; p < COUNTOF(game->items); ++p)
 		for (unsigned int i = 0; i < COUNTOF(item_fields); ++i)
 		{
@@ -472,6 +486,10 @@ static void saves_format(FILE *file, const SaveFile *in)
 			set_numbers(section, "input", (const long[]){ game->input[0], game->input[1] }, 2);
 			set_numbers(section, "power", (const long[]){ game->power[0], game->power[1] }, 2);
 			set_numbers(section, "cash", (const long[]){ game->cash[0], game->cash[1] }, 2);
+			for (unsigned int port = 0; port < COUNTOF(game->weapons); ++port)
+				if (game->weapons[port][0])
+					set_numbers(section, weapon_keys[port], (const long[]){ game->weapons[port][0], game->weapons[port][1],
+					                                                        game->weapons[port][2] }, 3);
 			for (unsigned int p = 0; p < COUNTOF(game->items); ++p)
 				for (unsigned int i = 0; i < COUNTOF(item_fields); ++i)
 				{

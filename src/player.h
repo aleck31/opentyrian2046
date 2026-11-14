@@ -130,6 +130,20 @@ void calc_purple_balls_needed(Player *);
 bool power_up_weapon(Player *, uint port);
 void handle_got_purple_ball(Player *);
 
+// Each gun's last three weapons, most recent first, 0 when empty: the front gun, then the rear gun, which is player 2's
+// in two-player games. A new game clears them; saves keep them.
+extern Uint8 gun_weapons[2][3];
+
+// 1 Player Arcade, 2 Player Arcade and Super Tyrian outside recordings: guns remember their weapons and X and Y
+// switch them.
+bool arcade_weapon_rules(void);
+// A weapon capsule for this player's gun on a port.
+void take_weapon_capsule(Player *, uint port, Uint8 weapon);
+// The next older remembered weapon, with the gun's power; false when the gun remembers no other.
+bool switch_gun_weapon(uint port);
+// The special weapon a front weapon's capsule gives in the arcade modes.
+void set_arcade_special(Uint8 front_weapon);
+
 // The player a pointer steers in two-player games.
 extern JE_byte mousePlayerNumber;
 

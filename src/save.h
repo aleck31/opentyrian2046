@@ -37,6 +37,7 @@ typedef struct
 	Uint8 cubes, difficulty, initial_difficulty, secret_hint, input[2];
 	bool game_has_repeated;
 	Uint8 levels_finished;      // normal levels finished in the episode, for progress difficulty
+	Uint8 weapons[2][3];        // gun_weapons; the keys are optional, absent when a gun remembers none
 } SaveGame;
 
 typedef struct

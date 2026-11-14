@@ -228,6 +228,20 @@ void poll_joystick(int j)
 	// if new input, reset press-repeat delay
 	if (joystick[j].input_pressed)
 		joystick[j].joystick_delay = (Uint32)(SDL_GetTicks() + joystick_repeat_delay);
+
+#ifdef WITH_SDL3
+	// A switch button that an action is assigned to stays that action's.
+	for (uint b = 0; b < COUNTOF(joystick[j].switch_button); ++b)
+	{
+		const int button = joystick[j].switch_button[b];
+		bool held = button >= 0 && SDL_GetJoystickButton(joystick[j].handle, button);
+		for (uint a = 0; held && a < COUNTOF(joystick[j].assignment); ++a)
+			for (uint i = 0; i < COUNTOF(joystick[j].assignment[a]); ++i)
+				held &= joystick[j].assignment[a][i].type != BUTTON || joystick[j].assignment[a][i].num != button;
+		joystick[j].switch_pressed[b] = held && !joystick[j].switch_held[b];
+		joystick[j].switch_held[b] = held;
+	}
+#endif
 }
 
 // updates all joystick states
@@ -246,6 +260,8 @@ void resolve_input_devices(void)
 		if (inputDevice[i] > 2 + joysticks)
 			inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
 }
+
+static void find_switch_buttons(int j);
 
 // opens all joysticks found and loads their assignments
 static void open_joysticks(void)
@@ -299,6 +315,7 @@ static void open_joysticks(void)
 
 			if (!load_joystick_assignments(&opentyrian_config, j))
 				reset_joystick_assignments(j);
+			find_switch_buttons(j);
 		}
 	}
 
@@ -397,9 +414,9 @@ static const SDL_GamepadButton default_gamepad_buttons[6] =
 	SDL_GAMEPAD_BUTTON_START,
 };
 
-// Assigns the joystick buttons that SDL maps to default_gamepad_buttons to the six actions.
-// Changes nothing and returns false unless all six map to plain buttons.
-static bool assign_gamepad_actions(int j)
+// The joystick buttons SDL's gamepad mapping gives these gamepad buttons, -1 for any that isn't a plain button.
+// False when the joystick has no mapping.
+static bool mapped_buttons(int j, const SDL_GamepadButton *wanted, uint n, int *buttons)
 {
 	SDL_JoystickID id = SDL_GetJoystickID(joystick[j].handle);
 	if (!SDL_IsGamepad(id))
@@ -412,17 +429,16 @@ static bool assign_gamepad_actions(int j)
 	int count = 0;
 	SDL_GamepadBinding **bindings = SDL_GetGamepadBindings(gamepad, &count);
 
-	int buttons[COUNTOF(default_gamepad_buttons)];
-	uint found = 0;
-	for (uint a = 0; a < COUNTOF(default_gamepad_buttons) && found == a; ++a)
+	for (uint a = 0; a < n; ++a)
 	{
+		buttons[a] = -1;
 		for (int i = 0; i < count; ++i)
 		{
 			const SDL_GamepadBinding *binding = bindings[i];
-			if (binding->output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && binding->output.button == default_gamepad_buttons[a] &&
+			if (binding->output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && binding->output.button == wanted[a] &&
 			    binding->input_type == SDL_GAMEPAD_BINDTYPE_BUTTON)
 			{
-				buttons[found++] = binding->input.button;
+				buttons[a] = binding->input.button;
 				break;
 			}
 		}
@@ -430,9 +446,26 @@ static bool assign_gamepad_actions(int j)
 
 	SDL_free(bindings);
 	SDL_CloseGamepad(gamepad);
+	return true;
+}
 
-	if (found < COUNTOF(default_gamepad_buttons))
+static void find_switch_buttons(int j)
+{
+	static const SDL_GamepadButton switches[2] = { SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH };  // X and Y
+	if (!mapped_buttons(j, switches, COUNTOF(switches), joystick[j].switch_button))
+		joystick[j].switch_button[0] = joystick[j].switch_button[1] = -1;
+}
+
+// Assigns the joystick buttons that SDL maps to default_gamepad_buttons to the six actions.
+// Changes nothing and returns false unless all six map to plain buttons.
+static bool assign_gamepad_actions(int j)
+{
+	int buttons[COUNTOF(default_gamepad_buttons)];
+	if (!mapped_buttons(j, default_gamepad_buttons, COUNTOF(default_gamepad_buttons), buttons))
 		return false;
+	for (uint a = 0; a < COUNTOF(default_gamepad_buttons); ++a)
+		if (buttons[a] < 0)
+			return false;
 
 	for (uint a = 0; a < COUNTOF(default_gamepad_buttons); ++a)
 	{
@@ -456,6 +489,11 @@ static bool has_raw_action_defaults(int j)
 			return false;
 	}
 	return true;
+}
+#else
+static void find_switch_buttons(int j)
+{
+	joystick[j].switch_button[0] = joystick[j].switch_button[1] = -1;
 }
 #endif
 

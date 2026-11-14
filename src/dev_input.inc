@@ -216,6 +216,7 @@ void dev_harness_session_configure(void)
 
 bool dev_harness_start_session(void)
 {
+	weapon_test_run();
 	if (save_retry_start()) return true;
 	if (!session.loaded) return false;
 	if (session.active) input_fail("session returned to title before completion");

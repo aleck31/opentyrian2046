@@ -1,0 +1,154 @@
+// OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
+// JE_playerCollide, switching, the original rules of recordings, the saved memory and the X and Y buttons of a
+// virtual Xbox pad. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+static unsigned int weapon_checks, weapon_failures;
+
+static void weapon_expect(bool ok, const char *what)
+{
+	++weapon_checks;
+	if (!ok)
+	{
+		++weapon_failures;
+		printf("weapon-test: FAIL %s: front %u/%u rear %u/%u, p2 rear %u, memory %u %u %u / %u %u %u, special %u\n", what,
+		       player[0].items.weapon[FRONT_WEAPON].id, player[0].items.weapon[FRONT_WEAPON].power,
+		       player[0].items.weapon[REAR_WEAPON].id, player[0].items.weapon[REAR_WEAPON].power,
+		       player[1].items.weapon[REAR_WEAPON].id, gun_weapons[0][0], gun_weapons[0][1], gun_weapons[0][2],
+		       gun_weapons[1][0], gun_weapons[1][1], gun_weapons[1][2], player[0].items.special);
+	}
+}
+
+static bool weapon_memory(uint port, Uint8 a, Uint8 b, Uint8 c)
+{
+	return gun_weapons[port][0] == a && gun_weapons[port][1] == b && gun_weapons[port][2] == c;
+}
+
+// A capsule on top of the player, the only enemy slot in use
+static void weapon_capsule(unsigned int number, int evalue)
+{
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	memset(&enemy[0], 0, sizeof(enemy[0]));
+	enemyAvail[0] = 0;
+	enemy[0].ex = player[number - 1].x;
+	enemy[0].ey = player[number - 1].y;
+	enemy[0].evalue = evalue;
+	JE_playerCollide(&player[number - 1], number);
+	weapon_expect(enemyAvail[0] == 1, "capsule collected");
+}
+
+static void weapon_test_game(GameMode mode)
+{
+	JE_initPlayerData();
+	game_mode = mode;
+	twoPlayerMode = mode == GAME_TWO_PLAYER;
+	onePlayerAction = mode == GAME_ARCADE || mode == GAME_SUPER_TYRIAN;
+	superTyrian = mode == GAME_SUPER_TYRIAN;
+	for (unsigned int i = 0; i < COUNTOF(player); ++i)
+	{
+		player[i].x = 100 + 60 * i;
+		player[i].y = 150;
+		player[i].cash = 0;
+	}
+}
+
+static void weapon_test_run(void)
+{
+	if (!getenv("OPENTYRIAN_WEAPON_TEST")) return;
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	JE_initEpisode(1);
+
+	// 1 Player Arcade: three new weapons, then a remembered one comes back to the front.
+	weapon_test_game(GAME_ARCADE);
+	weapon_expect(arcade_weapon_rules() && weapon_memory(FRONT_WEAPON, 0, 0, 0), "a new game remembers nothing");
+	weapon_capsule(1, 30002);
+	weapon_capsule(1, 30003);
+	weapon_expect(weapon_memory(FRONT_WEAPON, 3, 2, 1), "the replaced weapons stay remembered");
+	weapon_capsule(1, 30004);
+	weapon_expect(weapon_memory(FRONT_WEAPON, 4, 3, 2), "a fourth weapon pushes out the oldest");
+	weapon_capsule(1, 30002);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].id == 2 && weapon_memory(FRONT_WEAPON, 2, 4, 3) &&
+	              player[0].items.weapon[FRONT_WEAPON].power == 1, "a remembered weapon moves to the front");
+
+	// Presses go to the next older weapon and wrap, keeping the power and setting the capsule's special weapon.
+	player[0].items.weapon[FRONT_WEAPON].power = 4;
+	static const Uint8 cycle[] = { 4, 3, 2 };
+	for (unsigned int i = 0; i < COUNTOF(cycle); ++i)
+	{
+		weapon_expect(switch_gun_weapon(FRONT_WEAPON) && player[0].items.weapon[FRONT_WEAPON].id == cycle[i] &&
+		              player[0].items.weapon[FRONT_WEAPON].power == 4 &&
+		              player[0].items.special == specialArcadeWeapon[cycle[i] - 1] && weapon_memory(FRONT_WEAPON, 2, 4, 3),
+		              "a switch cycles the memory with the gun's power and the special weapon");
+	}
+
+	// The rear gun has its own memory; None is never remembered.
+	weapon_capsule(1, 31005);
+	weapon_capsule(1, 31006);
+	weapon_expect(weapon_memory(REAR_WEAPON, 6, 5, 0) && switch_gun_weapon(REAR_WEAPON) &&
+	              player[0].items.weapon[REAR_WEAPON].id == 5, "the rear gun remembers and switches on its own");
+
+	// Recordings keep the original rules: no memory.
+	record_demo = true;
+	player[0].items.weapon[FRONT_WEAPON].power = 5;
+	weapon_capsule(1, 30002);
+	weapon_capsule(1, 30007);
+	weapon_expect(!arcade_weapon_rules() && player[0].items.weapon[FRONT_WEAPON].power == 5 &&
+	              player[0].items.weapon[FRONT_WEAPON].id == 7 && weapon_memory(FRONT_WEAPON, 2, 4, 3),
+	              "recordings play by the original rules");
+	record_demo = false;
+	static const GameMode original[] = { GAME_FULL, GAME_SUPER_ARCADE, GAME_TIMED };
+	for (unsigned int i = 0; i < COUNTOF(original); ++i)
+	{
+		game_mode = original[i];
+		weapon_expect(!arcade_weapon_rules(), "story, Super Arcade and timed battle keep the original rules");
+	}
+
+	// 2 Player Arcade: the rear gun is player 2's.
+	weapon_test_game(GAME_TWO_PLAYER);
+	weapon_capsule(2, 31007);
+	weapon_expect(player[1].items.weapon[REAR_WEAPON].id == 7 && weapon_memory(REAR_WEAPON, 7, 15, 0) &&
+	              switch_gun_weapon(REAR_WEAPON) && player[1].items.weapon[REAR_WEAPON].id == 15 &&
+	              player[0].items.weapon[REAR_WEAPON].id == 0, "player 2 switches the rear gun");
+
+	// The memory goes into the save and comes back with it; a new game clears it.
+	saveLevel = 3;
+	save_store(0, "WEAPON TEST");
+	memset(gun_weapons, 0, sizeof(gun_weapons));
+	saves_read();
+	save_load(PAGE_TWO_PLAYER, 0);
+	weapon_expect(weapon_memory(REAR_WEAPON, 7, 15, 0) && weapon_memory(FRONT_WEAPON, 0, 0, 0), "a save keeps the memory");
+	JE_initPlayerData();
+	weapon_expect(weapon_memory(REAR_WEAPON, 0, 0, 0), "a new game clears the memory");
+
+	// X and Y of an Xbox pad, unless an action uses them
+	SDL_VirtualJoystickDesc pad;
+	SDL_INIT_INTERFACE(&pad);
+	pad.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+	pad.vendor_id = 0x045e;
+	pad.product_id = 0x02e0;
+	pad.naxes = 6;
+	pad.nbuttons = 11;
+	pad.nhats = 1;
+	pad.name = "Weapon Test Gamepad";
+	if (!ignore_joystick) deinit_joysticks();
+	ignore_joystick = false;
+	weapon_expect(SDL_InitSubSystem(SDL_INIT_JOYSTICK) && SDL_AttachVirtualJoystick(&pad), "virtual pad attached");
+	init_joysticks();
+	weapon_expect(joysticks == 1 && joystick[0].switch_button[0] == 2 && joystick[0].switch_button[1] == 3,
+	              "X and Y are the pad's buttons 2 and 3");
+	if (joysticks == 1)
+	{
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, true);
+		poll_joystick(0);
+		const bool x = joystick[0].switch_pressed[0] && !joystick[0].switch_pressed[1];
+		poll_joystick(0);
+		weapon_expect(x && !joystick[0].switch_pressed[0], "a press of X switches once");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, false);
+		joystick[0].assignment[6][1] = (Joystick_assignment){ .type = BUTTON, .num = 3 };  // Y also fires the left sidekick
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, true);
+		poll_joystick(0);
+		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
+	}
+
+	printf(weapon_failures ? "weapon-test: %u of %u checks failed\n" : "weapon-test: pass %u checks\n",
+	       weapon_failures ? weapon_failures : weapon_checks, weapon_checks);
+	exit(weapon_failures ? EXIT_FAILURE : EXIT_SUCCESS);
+}
