@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+## v1.1.0 — 2026-11-15
+
+These changes are relative to v1.0.0.
+
 ### Added
 
 - The wide HUD shows weapons as icons: FRONT and REAR show each gun's capsule (its shop icon when it never drops as one), sidekick plates show the sidekick's in-game sprite instead of its name, and empty slots show dim placeholders. Player 2's rear-gun mode is two small lamps beside REAR; in one-player games the POWER well is shorter, with lives and bombs under it.
@@ -14,7 +18,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 - On Android, Setup → Graphics has no Display item, since the game always runs fullscreen there.
 - Chinese text takes the game's own font styles. Story pages are larger and beige: Fusion Pixel 10px at double size, 30 characters to a line, and they glow the way English ones do. Datacube text is one step darker, like the English small font. Menu text, such as the datacube senders, is Fusion Pixel 10px, 10 rows high with the menu font's lighting, beside the hand-drawn 中文 of Setup → Language.
 - Menus read confirm, back and the directions from keys, remotes and gamepads directly, instead of turning gamepad presses into fake key presses. A TV remote's OK and Back now work in every menu; Back on the title quits, as Escape and B do. Keypad Enter confirms too.
-- In two-player games, player 2's HUD column shows the MODE lamps of the rear gun, which B switches between its two firing modes.
+- SuperCarrot, Gencore Phoenix and Maelstrom, Storm, Gencore II, the Nort Ship, U-Ship, Red Dragon and PeteZoomer are redrawn in HD in the USP Talon's style, in every banking frame; collision and the ground shadow keep the original shapes.
 - Setup → Graphics has no Art item: the game always shows HD art, and images without HD art draw their original pixels at 2×. A saved Art setting is ignored.
 - On Android, the game reads its data inside the APK instead of copying it to internal storage on first launch and after every update, and deletes the copy an earlier version made. Saves and settings stay.
 - On Android, a custom ship (`newsh$.shp`) is read from `/sdcard/Android/data/org.libsdl.opentyrian/files/`, where a file manager or USB can put it.
