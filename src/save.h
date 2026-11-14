@@ -36,6 +36,7 @@ typedef struct
 	Uint8 power[2];             // player 1's front and player 2's rear in two-player games, else player 1's
 	Uint8 cubes, difficulty, initial_difficulty, secret_hint, input[2];
 	bool game_has_repeated;
+	Uint8 levels_finished;      // normal levels finished in the episode, for progress difficulty
 } SaveGame;
 
 typedef struct

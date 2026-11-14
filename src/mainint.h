@@ -54,6 +54,10 @@ JE_boolean JE_inGameSetup(void);
 void JE_inGameHelp(void);
 void JE_sortHighScores(void);
 void JE_highScoreCheck(void);
+// Normal levels finished in this episode, with progress difficulty.
+extern JE_byte levels_finished;
+void difficulty_episode_start(void);
+void difficulty_level_end(void);
 void adjust_difficulty(void);
 
 bool load_next_demo(void);

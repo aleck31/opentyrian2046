@@ -1,7 +1,9 @@
 // OPENTYRIAN_SAVE_TEST fixtures for the save paths no gate reaches. `load` reports what the configuration loader read
 // and saves it again. `retry` with OPENTYRIAN_SAVE_CASE=MODE:START starts a game through the mode's real entry, at
 // episode 1 section 3 (`level`) or at the section 40 savepoint `s b I` (`savepoint`), loses the next level it plays and
-// reports the state the retry starts from, or the return to the title when there is none.
+// reports the state the retry starts from, or the return to the title when there is none. `progress` with
+// OPENTYRIAN_SAVE_CASE=MODE starts the mode's first episode, wins each level and reports the difficulty at each level
+// start, up to the next episode's first.
 static const struct { const char *name; int gameplay; } save_modes[] = {
 	{ "full", 0 }, { "arcade", 1 }, { "timed", 2 }, { "two-player", 3 }, { "super-arcade", -1 }, { "super-tyrian", -1 }
 };
@@ -10,8 +12,8 @@ static SDL_Scancode save_retry_key(void);
 
 static struct
 {
-	bool load, load_done;
-	int mode;               // save_modes index for `retry`; -1 otherwise
+	bool load, load_done, progress;
+	int mode;               // save_modes index for `retry` and `progress`; -1 otherwise
 	bool savepoint;
 	const char *name;
 	unsigned int levels;    // level starts seen
@@ -30,7 +32,19 @@ static void save_test_init(void)
 		return;
 	}
 	const char *selected = getenv("OPENTYRIAN_SAVE_CASE");
-	if (strcmp(test, "retry") || !selected) input_fail("OPENTYRIAN_SAVE_TEST is load, or retry with OPENTYRIAN_SAVE_CASE");
+	save_test.progress = !strcmp(test, "progress");
+	if ((strcmp(test, "retry") && !save_test.progress) || !selected)
+		input_fail("OPENTYRIAN_SAVE_TEST is load, or retry or progress with OPENTYRIAN_SAVE_CASE");
+	if (save_test.progress)
+	{
+		for (unsigned int i = 0; i < COUNTOF(save_modes); ++i)
+			if (!strcmp(selected, save_modes[i].name))
+				save_test.mode = i;
+		if (save_test.mode < 0) input_fail("unknown OPENTYRIAN_SAVE_CASE");
+		save_test.name = selected;
+		front_start(save_retry_key, true);
+		return;
+	}
 	const char *start = strchr(selected, ':');
 	if (!start) input_fail("OPENTYRIAN_SAVE_CASE is MODE:level or MODE:savepoint");
 	for (unsigned int i = 0; i < COUNTOF(save_modes); ++i)
@@ -167,13 +181,27 @@ static bool save_retry_start(void)
 	                     !strcmp(mode, "super-tyrian") ? newSuperTyrianGame() : newGame();
 	if (!started) input_fail("retry fixture did not start its game");
 	// A timed battle starts at its episode's first section, which jumps to the chosen battle.
-	if (strcmp(mode, "timed")) mainLevel = save_test.savepoint ? 40 : 3;
+	if (strcmp(mode, "timed") && !save_test.progress) mainLevel = save_test.savepoint ? 40 : 3;
 	return true;
 }
 
 void dev_harness_level_begin(void)
 {
 	if (save_test.mode < 0) return;
+	if (save_test.progress)
+	{
+		printf("save-test: progress case=%s episode=%u main_level=%u levels_finished=%u difficulty=%d "
+		       "initial_difficulty=%d game_mode=%s\n", save_test.name, episodeNum, mainLevel, levels_finished,
+		       difficultyLevel, initialDifficulty, save_mode_names[game_mode]);
+		if (save_test.levels++ && episodeNum != 1)
+		{
+			printf("save-test: progress done keys=%u\n", front.keys);
+			exit(EXIT_SUCCESS);
+		}
+		save_test.lost = false;
+		save_test.loss_tick = tick_number + SAVE_RETRY_LOSS_TICK;
+		return;
+	}
 	if (save_test.levels++)
 	{
 		if (!save_test.lost || player[0].is_alive) input_fail("retry fixture did not lose its level");
@@ -189,6 +217,13 @@ void dev_harness_level_begin(void)
 static void save_retry_tick(void)
 {
 	if (save_test.mode < 0 || !save_test.levels) return;
+	if (save_test.progress)
+	{
+		// Each level ends won.
+		if (!save_test.lost && tick_number >= save_test.loss_tick)
+			reallyEndLevel = save_test.lost = true;
+		return;
+	}
 	if (save_test.lost && allPlayersGone) front.gameplay_key = true;
 	if (save_test.lost || tick_number < save_test.loss_tick) return;
 	for (unsigned int p = 0; p < (twoPlayerMode ? 2u : 1u); ++p)

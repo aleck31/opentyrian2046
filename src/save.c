@@ -13,6 +13,7 @@
 #include "file.h"
 #include "joystick.h"
 #include "lvlmast.h"
+#include "mainint.h"
 #include "mtrand.h"
 #include "opentyr.h"
 #include "player.h"
@@ -140,6 +141,7 @@ static void store_game(SaveGame *game, const char *name)
 	game->mode = game_mode;
 	game->initial_difficulty = initialDifficulty;
 	game->game_has_repeated = gameHasRepeated;
+	game->levels_finished = levels_finished;
 	game->level = saveLevel;
 
 	// Demo recording writes this byte into the demo header.
@@ -211,6 +213,7 @@ void save_load(SavePage page, unsigned int row)
 
 	initialDifficulty = game->initial_difficulty;
 	gameHasRepeated = game->game_has_repeated;
+	levels_finished = game->levels_finished;
 	difficultyLevel = game->difficulty;
 
 	items_to_player(&player[0].items, &game->items[0]);
@@ -353,6 +356,9 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 	    !get_byte(section, "secret hint", &game->secret_hint) || !get_byte(section, "cubes", &game->cubes) ||
 	    !config_get_bool_option(section, "game has repeated", &game->game_has_repeated))
 		return false;
+	// Optional: 0 when absent.
+	if (config_get_option(section, "levels finished") && !get_byte(section, "levels finished", &game->levels_finished))
+		return false;
 	// Every row has a name; the latest rows' is LAST LEVEL.
 	if (!get_text(section, "name", game->name, sizeof(game->name)))
 		return false;
@@ -461,6 +467,8 @@ static void saves_format(FILE *file, const SaveFile *in)
 			config_set_bool_option(section, "game has repeated", game->game_has_repeated, NO_YES);
 			set_number(section, "secret hint", game->secret_hint);
 			set_number(section, "cubes", game->cubes);
+			if (game->levels_finished)
+				set_number(section, "levels finished", game->levels_finished);
 			set_numbers(section, "input", (const long[]){ game->input[0], game->input[1] }, 2);
 			set_numbers(section, "power", (const long[]){ game->power[0], game->power[1] }, 2);
 			set_numbers(section, "cash", (const long[]){ game->cash[0], game->cash[1] }, 2);

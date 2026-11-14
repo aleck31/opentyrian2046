@@ -1004,6 +1004,7 @@ void JE_nextEpisode(void)
 
 	if (newEpisode != episodeNum)
 		JE_initEpisode(newEpisode);
+	difficulty_episode_start();
 
 	gameLoaded = true;
 	mainLevel = FIRST_LEVEL;
@@ -1037,6 +1038,8 @@ void JE_nextEpisode(void)
 void JE_initPlayerData(void)
 {
 	/* JE: New Game Items/Data */
+
+	levels_finished = 0;
 
 	player[0].items.ship = 1;                     // USP Talon
 	player[0].items.weapon[FRONT_WEAPON].id = 1;  // Pulse Cannon
@@ -2340,6 +2343,49 @@ void JE_highScoreCheck(void)
 }
 
 // increases game difficulty based on player's total score / total of players' scores
+JE_byte levels_finished;
+
+// Normal levels on the longest route through each episode's script, the bonus levels, timed battles and ENGAGE
+// mini-games aside.
+static const Uint8 episode_route_levels[EPISODE_AVAILABLE] = { 7, 6, 8, 14, 5 };
+
+// The full game, both arcades and Super Tyrian; recordings, Super Arcade and timed battle keep the score rule.
+static bool progress_difficulty(void)
+{
+	return !original_gameplay() && (game_mode == GAME_FULL || game_mode == GAME_ARCADE ||
+	                                game_mode == GAME_TWO_PLAYER || game_mode == GAME_SUPER_TYRIAN);
+}
+
+// The chosen difficulty (one more for two players), one step more at 20%, 50% and 85% of the episode's route.
+static JE_shortint progress_level(void)
+{
+	const unsigned int route = episode_route_levels[episodeNum - 1], done = levels_finished * 100u;
+	const int steps = done >= 85 * route ? 3 : done >= 50 * route ? 2 : done >= 20 * route ? 1 : 0;
+	return MIN(initialDifficulty + (game_mode == GAME_TWO_PLAYER) + steps, DIFFICULTY_NORTANEOUS);
+}
+
+void difficulty_episode_start(void)
+{
+	if (!progress_difficulty())
+		return;
+	levels_finished = 0;
+	difficultyLevel = progress_level();
+}
+
+void difficulty_level_end(void)
+{
+	// The ENGAGE mini-games keep the score rule and don't count; neither do bonus levels, which change nothing.
+	if (!progress_difficulty() || doNotSaveBackup)
+	{
+		adjust_difficulty();
+		return;
+	}
+	if (bonusLevelCurrent || normalBonusLevelCurrent)
+		return;
+	++levels_finished;
+	difficultyLevel = progress_level();
+}
+
 void adjust_difficulty(void)
 {
 	const float score_multiplier[10] =
@@ -2769,7 +2815,7 @@ void JE_endLevelAni(void)
 
 	Sint8 i;
 
-	adjust_difficulty();
+	difficulty_level_end();
 
 	player[0].last_items = player[0].items;
 	strlcpy(lastLevelName, levelName, sizeof(lastLevelName));
