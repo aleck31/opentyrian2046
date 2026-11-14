@@ -16,6 +16,65 @@ static Glyph *glyphs;
 static size_t glyph_count;
 static bool loaded;
 
+// The language picker's 中文 in the native menu font's style: 10 rows, 2-pixel strokes, brightness 13 under a lit top edge
+typedef struct {
+	uint32_t codepoint;
+	const char *rows[10];
+	RenderImage image;
+} MenuGlyph;
+
+static MenuGlyph menu_glyphs[] = {
+	{ 0x4e2d, {  // 中
+		".....fe.....",
+		".....dd.....",
+		"feeeeddfeeee",
+		"dddddddddddd",
+		"dd...dd...dd",
+		"dd...dd...dd",
+		"dddddddddddd",
+		"dddddddddddd",
+		".....dd.....",
+		".....dd.....",
+	}, { 0 } },
+	{ 0x6587, {  // 文
+		".....fe.....",
+		".....dd.....",
+		"feeeeddfeeee",
+		"dddddddddddd",
+		"..ddb...ddb.",
+		"...ddb.ddb..",
+		"....dddd....",
+		"....dddd....",
+		"..dddc.dddb.",
+		"ddd......ddd",
+	}, { 0 } },
+};
+
+static const RenderImage *menu_glyph(uint32_t codepoint, int *width)
+{
+	for (size_t i = 0; i < sizeof(menu_glyphs) / sizeof(*menu_glyphs); ++i)
+	{
+		MenuGlyph *glyph = &menu_glyphs[i];
+		if (glyph->codepoint != codepoint) continue;
+		const int w = (int)strlen(glyph->rows[0]);
+		if (!glyph->image.lifetime)
+		{
+			Uint8 pixels[10 * 16], mask[10 * 16];
+			for (int y = 0; y < 10; ++y)
+				for (int x = 0; x < w; ++x)
+				{
+					const char c = glyph->rows[y][x];
+					pixels[y * w + x] = c == '.' ? 0 : (Uint8)(c <= '9' ? c - '0' : c - 'a' + 10);
+					mask[y * w + x] = c == '.' ? 0 : 255;
+				}
+			render_image_init(&glyph->image, w, 10, pixels, mask);
+		}
+		*width = w;
+		return &glyph->image;
+	}
+	return NULL;
+}
+
 void cjk_font_shutdown(void)
 {
 	for (size_t i = 0; i < glyph_count; ++i)
@@ -23,6 +82,8 @@ void cjk_font_shutdown(void)
 		render_image_free(&glyphs[i].image);
 		render_image_free(&glyphs[i].menu_image);
 	}
+	for (size_t i = 0; i < sizeof(menu_glyphs) / sizeof(*menu_glyphs); ++i)
+		render_image_free(&menu_glyphs[i].image);
 	free(glyphs);
 	glyphs = NULL;
 	glyph_count = 0;
@@ -124,6 +185,8 @@ int cjk_font_advance(uint32_t cp, unsigned font)
 		int id = font_ascii[cp];
 		return id >= 0 && sprite_exists(font, id) ? sprite(font, id)->width + 1 : 0;
 	}
+	int width;
+	if (font == SMALL_FONT_SHAPES && menu_glyph(cp, &width)) return width + 1;
 	const Glyph *glyph = find_glyph(cp);
 	return glyph ? glyph->advance * (font == SMALL_FONT_SHAPES ? 2 : 1) : 0;
 }
@@ -152,7 +215,9 @@ void cjk_font_draw(SDL_Surface *surface, int x, int y, const char *text, unsigne
 		else
 		{
 			Glyph *glyph = find_glyph(cp);
-			if (glyph)
+			int width;
+			if (glyph && font == SMALL_FONT_SHAPES) image = menu_glyph(cp, &width);
+			if (glyph && !image)
 			{
 				image = &glyph->image;
 				if (font == SMALL_FONT_SHAPES)
