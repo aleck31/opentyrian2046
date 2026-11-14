@@ -109,7 +109,7 @@ tasks.register('requireHudArt') {
 
 // Local story translations are optional; the licensed font and notices are bundled.
 def i18nChoice = project.findProperty('i18nAssets')?.toString()
-def i18nDirectory = i18nChoice != null ? file(i18nChoice) : rootProject.file('../.dev/i18n/assets')
+def i18nDirectory = i18nChoice != null ? file(i18nChoice) : rootProject.file('../.dev/assets/chinese/assets')
 if (i18nChoice != null && !i18nDirectory.isDirectory()) throw new GradleException("Missing i18n assets: ${i18nDirectory}")
 def storyCatalog = new File(i18nDirectory, 'story.zh.tsv')
 def cubeCatalog = new File(i18nDirectory, 'datacubes.zh.tsv')
