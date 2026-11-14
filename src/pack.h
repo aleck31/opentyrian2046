@@ -22,10 +22,12 @@ typedef struct { Uint16 block, slot, width, height; } PackPiece;
 
 extern const char *pack_path;
 
-// --pack=FILE, else tyrian2046.pak in the data directory.
-const char *pack_locate(void);
-// Maps the pack and checks its header, table and bounds; stops the game on failure.
-void pack_open(const char *path);
+// --pack=FILE, else OPENTYRIAN_PACK with OPENTYRIAN_PACK_RANGE=offset:length (Android: the pack stored in the APK), else
+// tyrian2046.pak in the data directory.
+void pack_locate(const char **path, Uint64 *offset, Uint64 *length);
+// Maps [offset, offset + length) of `path` read-only (length 0: to the end) and checks the pack's header, table and
+// bounds; stops the game on failure.
+void pack_open(const char *path, Uint64 offset, Uint64 length);
 // The reason `data` is not a valid pack, or NULL; `payloads` also checks every entry's CRC-32.
 const char *pack_validate(const Uint8 *data, size_t size, bool payloads);
 // The entry of that kind, its CRC-32 checked on first use, or NULL when absent; a CRC failure stops the game.
@@ -55,6 +57,8 @@ bool pack_ui(const char *name, const Uint8 identity[32], const PackPiece *pieces
 // With OPENTYRIAN_PROFILE, logs how long reading and binding `images` records of `name` took since `start` (SDL_GetTicksNS).
 void pack_bind_report(const char *name, unsigned int images, Uint64 start);
 #ifdef OPENTYRIAN_DEV_HARNESS
+// The mapped pack.
+const Uint8 *pack_mapped(size_t *size);
 // The name and kind of table entry `index`; false past the last.
 bool pack_entry(unsigned int index, const char **name, unsigned int *kind);
 #endif

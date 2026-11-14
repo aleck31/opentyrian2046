@@ -32,14 +32,14 @@ Tyrian 2000's data is freeware with no specific licence. So the HD art is genera
 
 ### Android
 
-You need JDK 17, Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, the resource pack (`.dev/assets/tyrian2046.pak`, or `-Ppack=FILE`) and an HD pack that contains `hud2046.hd2`. Release builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
+You need JDK 17, Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, and the resource pack (`.dev/assets/tyrian2046.pak`, or `-Ppack=FILE`); builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
 
 ```sh
-android-project/build.sh -PhdAssets="$PWD/build/hd"
+android-project/build.sh
 adb install -r android-project/app/build/outputs/apk/release/app-release.apk
 ```
 
-The APK contains both ABIs and is signed with your local debug key. On first launch, and after every reinstall, the app copies the data and HD files to its own storage. Settings and saves survive `adb install -r`. The APK contains your data and HD files, so keep it on your own devices.
+The APK contains both ABIs and is signed with your local debug key. The game reads the pack inside the APK; an earlier version's extracted copy of the data is deleted at launch. Settings and saves survive `adb install -r`. The APK contains your game data and HD art, so keep it on your own devices.
 
 ## New settings and controls
 

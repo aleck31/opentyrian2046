@@ -138,17 +138,30 @@ void pack_fail(const char *what)
 	exit(EXIT_FAILURE);
 }
 
-const char *pack_locate(void)
+void pack_locate(const char **path, Uint64 *offset, Uint64 *length)
 {
-	static char path[1024];
+	static char buffer[1024];
+	const char *environment = getenv("OPENTYRIAN_PACK"), *range = getenv("OPENTYRIAN_PACK_RANGE");
+	*offset = *length = 0;
 	if (pack_path)
-		return pack_path;
-	if (!*data_dir() || snprintf(path, sizeof(path), "%s/tyrian2046.pak", data_dir()) >= (int)sizeof(path))
-		return NULL;
-	return path;
+		*path = pack_path;
+	else if (environment)
+	{
+		*path = environment;
+		unsigned long long start, size;
+		char extra;
+		if (range && (sscanf(range, "%llu:%llu%c", &start, &size, &extra) != 2 || !size))
+			pack_fail("OPENTYRIAN_PACK_RANGE is not offset:length");
+		if (range)
+			*offset = start, *length = size;
+	}
+	else if (*data_dir() && snprintf(buffer, sizeof(buffer), "%s/tyrian2046.pak", data_dir()) < (int)sizeof(buffer))
+		*path = buffer;
+	else
+		*path = NULL;
 }
 
-void pack_open(const char *path)
+void pack_open(const char *path, Uint64 offset, Uint64 length)
 {
 	const Uint64 start = SDL_GetTicksNS();
 	if (!path)
@@ -157,20 +170,25 @@ void pack_open(const char *path)
 	if (fd < 0)
 		pack_fail("cannot open it");
 	struct stat status;
-	if (fstat(fd, &status) || status.st_size <= 0 || (Uint64)status.st_size > SIZE_MAX)
+	const bool sized = !fstat(fd, &status) && status.st_size > 0 && offset < (Uint64)status.st_size;
+	if (sized && !length)
+		length = status.st_size - offset;
+	if (!sized || length > (Uint64)status.st_size - offset || length > SIZE_MAX / 2)
 	{
 		close(fd);
 		pack_fail("cannot read it");
 	}
-	void *mapping = mmap(NULL, (size_t)status.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+	// A pack inside an APK starts anywhere; the mapping starts at the page at or below it.
+	const Uint64 page = (Uint64)sysconf(_SC_PAGESIZE), base = offset / page * page;
+	Uint8 *mapping = mmap(NULL, (size_t)(length + offset - base), PROT_READ, MAP_PRIVATE, fd, (off_t)base);
 	close(fd);
 	if (mapping == MAP_FAILED)
 		pack_fail("cannot map it");
-	const char *reason = pack_validate(mapping, (size_t)status.st_size, false);
+	const char *reason = pack_validate(mapping + (offset - base), (size_t)length, false);
 	if (reason)
 		pack_fail(reason);
-	pack_data = mapping;
-	pack_size = (size_t)status.st_size;
+	pack_data = mapping + (offset - base);
+	pack_size = (size_t)length;
 	pack_count = u32(pack_data + 12);
 	pack_verified = calloc(pack_count + 1, sizeof(*pack_verified));
 	if (!pack_verified)
@@ -443,6 +461,12 @@ invalid:
 }
 
 #ifdef OPENTYRIAN_DEV_HARNESS
+const Uint8 *pack_mapped(size_t *size)
+{
+	*size = pack_size;
+	return pack_data;
+}
+
 bool pack_entry(unsigned int index, const char **name, unsigned int *kind)
 {
 	if (!pack_data || index >= pack_count)

@@ -55,11 +55,6 @@
 #include <psp2/io/fcntl.h>
 #endif
 
-#if defined(ANDROID) || defined(__ANDROID__)
-#include <android/asset_manager.h>
-#include <android/asset_manager_jni.h>
-#endif
-
 #ifdef WITH_SDL3_ESP
 #include "bsp/esp-bsp.h"
 #endif
@@ -149,19 +144,6 @@ const char * data_dir(void)
         custom_data_dir,
         getBundlePath(),
         "data",
-        ".",
-    };
-#elif defined(ANDROID) || defined(__ANDROID__)
-    // OpentyrianActivity copies the bundled data files to <internal storage>/data
-    static char internal_data_dir[512] = "";
-    if (internal_data_dir[0] == '\0' && SDL_GetAndroidInternalStoragePath() != NULL)
-        snprintf(internal_data_dir, sizeof(internal_data_dir), "%s/data", SDL_GetAndroidInternalStoragePath());
-
-    const char *const dirs[] =
-    {
-        custom_data_dir,
-        internal_data_dir[0] != '\0' ? internal_data_dir : NULL,
-        "/sdcard/Android/tyriandata",
         ".",
     };
 #elif defined(__linux__)

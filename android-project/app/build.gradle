@@ -62,92 +62,33 @@ android {
 
     }
 
-    // Bundle Tyrian data files into the APK so they can be copied to the
-    // app's internal storage on first launch. Staged under a "data/"
-    // subdirectory so the Java loader can enumerate them as a group.
+    // The resource pack and the font notices are the APK's assets; the pack stays uncompressed so the game maps it.
     sourceSets.main {
         assets.srcDirs += file("${buildDir}/generated/tyrianAssets").absolutePath
     }
     androidResources {
-        noCompress 'pak', 'tsv', 'index', 'hd2', 'bin'
+        noCompress 'pak'
     }
     lint {
         abortOnError false
     }
 }
 
-def hdChoice = project.findProperty('hdAssets')?.toString()
-if (hdChoice in ['nearest', 'classic', 'none']) {
-    throw new GradleException("Only AI companions are packaged; use Art: Classic for nearest art.")
-}
-def hdDirectory = hdChoice == null || hdChoice == 'ai' ?
-    rootProject.file("../../opentyrian2000-assets/build/hdassets/ai") : file(hdChoice)
-if (!hdDirectory.isDirectory()) {
-    if (hdChoice != null) throw new GradleException("Missing AI set: ${hdDirectory}")
-    hdDirectory = null
-}
-
-// Wide-view companions: the HUD art, the packed map edges and the menu frames, from the HD set or the level worktree's build.
-def remasterFile = { String property, String fallback ->
-    def chosen = project.findProperty(property)?.toString()
-    def candidate = chosen != null ? file(chosen) : rootProject.file(fallback)
-    if (chosen != null && !candidate.isFile()) throw new GradleException("Missing ${property}: ${candidate}")
-    return candidate.isFile() ? candidate : null
-}
-def inHdSet = { String name -> hdDirectory != null && new File(hdDirectory, name).isFile() }
-def hudArt = inHdSet('hud2046.hd2') ? null : remasterFile('hudArt', '../../opentyrian2000-levels/build/hud/hud2046.hd2')
-def mapEdges = inHdSet('mapedges.bin') ? null : remasterFile('mapEdges', '../../opentyrian2000-levels/build/levels/mapedges.bin')
-def menuArt = inHdSet('menu2046.hd2') ? null : remasterFile('menuArt', '../../opentyrian2000-levels/build/hud/menu2046.hd2')
-
-// Release APKs ship the wide view, which needs its HUD art.
-def hudPackaged = inHdSet('hud2046.hd2') || hudArt != null
-tasks.register('requireHudArt') {
-    doLast {
-        if (!hudPackaged) throw new GradleException("Release builds need hud2046.hd2: add it to the AI set or pass -PhudArt=FILE.")
-    }
-}
-
-// The resource pack holds the game data; the development tools build it from the Tyrian 2000 data.
+// The resource pack holds all game content; the development tools build it from the Tyrian 2000 data.
 def packChoice = project.findProperty('pack')?.toString()
 def packFile = packChoice != null ? file(packChoice) : rootProject.file('../.dev/assets/tyrian2046.pak')
 
-// Local story translations are optional; the licensed font and notices are bundled.
-def i18nChoice = project.findProperty('i18nAssets')?.toString()
-def i18nDirectory = i18nChoice != null ? file(i18nChoice) : rootProject.file('../.dev/assets/chinese/assets')
-if (i18nChoice != null && !i18nDirectory.isDirectory()) throw new GradleException("Missing i18n assets: ${i18nDirectory}")
-def storyCatalog = new File(i18nDirectory, 'story.zh.tsv')
-def cubeCatalog = new File(i18nDirectory, 'datacubes.zh.tsv')
-def storyFont = (storyCatalog.isFile() || cubeCatalog.isFile()) ? new File(i18nDirectory, 'story-font.bin') : rootProject.file('../assets/i18n/story-font.bin')
-if ((storyCatalog.isFile() || cubeCatalog.isFile()) && !storyFont.isFile()) throw new GradleException("Chinese story assets need story-font.bin: ${i18nDirectory}")
-
 tasks.register('stageTyrianData', Sync) {
-    description = "Stage the resource pack, the selected HD companions and the wide-camera companions into APK assets."
-    inputs.file(rootProject.file('thd2_index.py'))
+    description = "Stage the resource pack and the font notices as APK assets."
     doFirst {
         if (!packFile.isFile()) throw new GradleException("Missing resource pack: ${packFile}; build it from the Tyrian 2000 data or pass -Ppack=FILE.")
     }
-    from(packFile)
-    if (hdDirectory != null) {
-        from(hdDirectory) { include 'hud2046.hd2', 'menu2046.hd2', 'mapedges.bin' }
-    }
-    if (hudArt != null) from(hudArt)
-    if (mapEdges != null) from(mapEdges)
-    if (menuArt != null) from(menuArt)
+    from(packFile) { rename { 'tyrian2046.pak' } }
     from(rootProject.file('../assets/i18n/licenses')) { into 'i18n/licenses' }
-    from(storyFont) { into 'i18n' }
-    if (storyCatalog.isFile()) from(storyCatalog) { into 'i18n' }
-    if (cubeCatalog.isFile()) from(cubeCatalog) { into 'i18n' }
-    into "${buildDir}/generated/tyrianAssets/data"
-    doLast {
-        exec {
-            commandLine 'python3', rootProject.file('thd2_index.py'), "${buildDir}/generated/tyrianAssets/data"
-        }
-    }
+    into "${buildDir}/generated/tyrianAssets"
 }
 
 afterEvaluate {
-    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('ReleaseAssets') }
-        .configureEach { dependsOn requireHudArt }
     tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }
         .configureEach { dependsOn stageTyrianData }
     tasks.matching { it.name.startsWith('generate') && it.name.endsWith('Assets') }

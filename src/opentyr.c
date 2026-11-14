@@ -1174,7 +1174,10 @@ int main(int argc, char *argv[])
 	// because the default high score names are stored in help text
     JE_paramCheck(argc, (char **)argv);
 	diagnostics_enabled = getenv("OPENTYRIAN_PROFILE") && atoi(getenv("OPENTYRIAN_PROFILE"));
-	pack_open(pack_locate());
+	const char *pack;
+	Uint64 offset, length;
+	pack_locate(&pack, &offset, &length);
+	pack_open(pack, offset, length);
 	atexit(diagnostics_report);
 
 	if (!override_xmas) // arg handler may override

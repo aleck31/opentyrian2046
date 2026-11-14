@@ -25,14 +25,11 @@ static void pack_reseal(Uint8 *data)
 
 static unsigned int pack_structure_cases(void)
 {
-	const char *path = pack_locate();
-	FILE *file = path ? fopen(path, "rb") : NULL;
-	if (!file) pack_case_fail("open", "cannot read the pack");
-	fseek(file, 0, SEEK_END);
-	const size_t size = ftell(file);
+	size_t size;
+	const Uint8 *mapped = pack_mapped(&size);
 	Uint8 *original = malloc(size), *data = malloc(size);
-	if (!original || !data || fseek(file, 0, SEEK_SET) || fread(original, 1, size, file) != size) abort();
-	fclose(file);
+	if (!original || !data) abort();
+	memcpy(original, mapped, size);
 	const Uint32 count = pack_load32(original + 12);
 	if (count < 2) pack_case_fail("open", "fewer than two entries");
 	Uint8 *first = data + 64, *second = data + 64 + 48, *last = data + 64 + 48 * (count - 1);
