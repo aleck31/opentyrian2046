@@ -19,7 +19,6 @@
 #include "xmas.h"
 
 #include "font.h"
-#include "joystick.h"
 #include "keyboard.h"
 #include "menu_input.h"
 #include "mouse.h"
@@ -29,6 +28,7 @@
 #include "video.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 bool xmas = false;

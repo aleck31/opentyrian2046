@@ -247,62 +247,6 @@ void resolve_input_devices(void)
 			inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
 }
 
-// sends SDL KEYDOWN and KEYUP events for a key
-void push_key(SDL_Scancode key)
-{
-	// Unset fields must be zero: a stray Alt modifier turns a pushed Return into the Alt+Enter fullscreen toggle
-	SDL_Event e;
-	memset(&e, 0, sizeof(e));
-	
-#ifdef WITH_SDL3
-    e.key.scancode = key;
-#else
-    e.key.keysym.scancode = key;
-#endif
-
-#ifdef WITH_SDL3
-    e.type = SDL_EVENT_KEY_DOWN;
-    SDL_PushEvent(&e);
-    
-    e.type = SDL_EVENT_KEY_UP;
-#else
-	e.key.state = SDL_RELEASED;
-	
-	e.type = SDL_KEYDOWN;
-	SDL_PushEvent(&e);
-	
-	e.type = SDL_KEYUP;
-#endif
-
-	SDL_PushEvent(&e);
-}
-
-// helps us be lazy by pretending joysticks are a keyboard (useful for menus)
-void push_joysticks_as_keyboard(void)
-{
-	const SDL_Scancode confirm = SDL_SCANCODE_RETURN, cancel = SDL_SCANCODE_ESCAPE;
-	const SDL_Scancode direction[4] = { SDL_SCANCODE_UP, SDL_SCANCODE_RIGHT, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT };
-	
-	poll_joysticks();
-	
-	for (int j = 0; j < joysticks; j++)
-	{
-		if (!joystick[j].input_pressed)
-			continue;
-		
-		if (joystick[j].confirm)
-			push_key(confirm);
-		if (joystick[j].cancel)
-			push_key(cancel);
-		
-		for (uint d = 0; d < COUNTOF(joystick[j].direction_pressed); d++)
-		{
-			if (joystick[j].direction_pressed[d])
-				push_key(direction[d]);
-		}
-	}
-}
-
 // opens all joysticks found and loads their assignments
 static void open_joysticks(void)
 {

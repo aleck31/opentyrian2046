@@ -19,7 +19,6 @@
 #include "jukebox.h"
 
 #include "font.h"
-#include "joystick.h"
 #include "keyboard.h"
 #include "menu_input.h"
 #include "lds_play.h"

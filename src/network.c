@@ -21,7 +21,6 @@
 #include "episodes.h"
 #include "fonthand.h"
 #include "helptext.h"
-#include "joystick.h"
 #include "keyboard.h"
 #include "menu_input.h"
 #include "mainint.h"

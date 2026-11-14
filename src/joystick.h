@@ -90,9 +90,6 @@ void poll_joysticks(void);
 
 void resolve_input_devices(void);
 
-void push_key(SDL_Scancode key);
-void push_joysticks_as_keyboard(void);
-
 void init_joysticks(void);
 void deinit_joysticks(void);
 #ifdef WITH_SDL3

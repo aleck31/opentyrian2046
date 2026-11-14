@@ -24,7 +24,6 @@
 #include "font.h"
 #include "helptext.h"
 #include "fonthand.h"
-#include "joystick.h"
 #include "keyboard.h"
 #include "menu_input.h"
 #include "mouse.h"
