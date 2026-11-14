@@ -10,7 +10,7 @@ Bundled SDL is 3.4.20 (upstream revision `f00dc919ca35b9756316e86c4777392de442f9
 
 The Tyrian 2000 data files go in `../data/` (the repo's top-level `data/`, gitignored) and must be unmodified. Every APK you build includes them under `assets/data/`.
 
-HD files are generated on your machine from your own data; follow the HD-pack steps in the top-level [README.md](../README.md). Pass the sealed pack with `-PhdAssets=DIR`, using an absolute path. The build packages its `.hd2` files and `mapedges.bin`; only the AI set is packaged, and Setup → Graphics → Art: Classic shows the original pixels. `-PhudArt=FILE` and `-PmapEdges=FILE` supply those files when the pack lacks them. A release build fails without `hud2046.hd2`, because the APK ships the wide view. The game rejects any `.hd2` file without a matching `thd2.index` entry, so every pack needs one; the build writes a fresh index for the files it stages.
+HD files are generated from your own data with the project's development tools, which aren't part of this repository. Pass the sealed pack with `-PhdAssets=DIR`, using an absolute path. The build packages its `.hd2` files and `mapedges.bin`; only the AI set is packaged, and Setup → Graphics → Art: Classic shows the original pixels. `-PhudArt=FILE` and `-PmapEdges=FILE` supply those files when the pack lacks them. A release build fails without `hud2046.hd2`, because the APK ships the wide view. The game rejects any `.hd2` file without a matching `thd2.index` entry, so every pack needs one; the build writes a fresh index for the files it stages.
 
 ```sh
 ./build.sh -PhdAssets="$PWD/../build/hd"                  # assembleRelease

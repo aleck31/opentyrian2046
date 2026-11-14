@@ -118,7 +118,7 @@ if ((storyCatalog.isFile() || cubeCatalog.isFile()) && !storyFont.isFile()) thro
 
 tasks.register('stageTyrianData', Sync) {
     description = "Stage original data, the selected HD companions and the wide-camera companions into APK assets."
-    inputs.file(rootProject.file('../tools/hdassets/integrity.py'))
+    inputs.file(rootProject.file('thd2_index.py'))
     from rootProject.file('../data')
     if (hdDirectory != null) {
         from(hdDirectory) { include '*.hd2', 'mapedges.bin', 'thd2.index' }
@@ -133,7 +133,7 @@ tasks.register('stageTyrianData', Sync) {
     into "${buildDir}/generated/tyrianAssets/data"
     doLast {
         exec {
-            commandLine 'python3', rootProject.file('../tools/hdassets/integrity.py'), "${buildDir}/generated/tyrianAssets/data"
+            commandLine 'python3', rootProject.file('thd2_index.py'), "${buildDir}/generated/tyrianAssets/data"
         }
     }
 }

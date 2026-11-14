@@ -18,7 +18,9 @@ fi
 
 for arg in "${TASKS[@]}"; do
   if [[ "$arg" == -PdevHarness* ]]; then
-    python3 ../tools/desktop/clock_overlay.py ../src/gameplay_clock.c ../build/harness/gameplay_clock.c
+    # The development harness needs the local development tools in .dev/tools, which aren't part of the repository.
+    [ -f ../.dev/tools/desktop/clock_overlay.py ] || { echo "error: -PdevHarness needs the development tools in .dev/tools" >&2; exit 1; }
+    python3 ../.dev/tools/desktop/clock_overlay.py ../src/gameplay_clock.c ../build/harness/gameplay_clock.c
   fi
 done
 
