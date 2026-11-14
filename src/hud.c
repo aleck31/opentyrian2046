@@ -325,7 +325,7 @@ static Uint64 element_state(const HudElement *e)
 	case HUD_VALUE_ARMOR: return p->armor | (Uint64)armor_level(p) << 16 | (Uint64)(armor_flashing(e->player) && !flash_lit()) << 24 |
 	                             (Uint64)MIN(p->initial_armor, ARMOR_CAP) << 32;
 	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
-	case HUD_VALUE_WEAPON_MODE: return player[0].weapon_mode;
+	case HUD_VALUE_WEAPON_MODE: return p->weapon_mode;
 	case HUD_VALUE_CHARGE: return chargeLevel;
 	case HUD_VALUE_SIDEKICK_LEVEL: return player[1].items.sidekick_level;
 	case HUD_VALUE_SPECIAL: return player[0].items.special;
