@@ -8,6 +8,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - Setup → Graphics has no Scaler, which only picked a window size; a saved scaler is ignored. The desktop window opens at 768×432 and can't be made smaller.
 - On Android, Setup → Graphics has no Display item, since the game always runs fullscreen there.
+- Chinese text takes the game's own font styles. Story pages are larger and beige: Fusion Pixel 10px at double size, 30 characters to a line, and they glow the way English ones do. Datacube text is one step darker, like the English small font. Menu text, such as the datacube senders, is Fusion Pixel 10px, 10 rows high with the menu font's lighting, beside the hand-drawn 中文 of Setup → Language.
 
 ## v1.0.0 — 2026-11-14
 

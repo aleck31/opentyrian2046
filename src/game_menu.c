@@ -18,7 +18,7 @@
  */
 #include "game_menu.h"
 #include "i18n.h"
-#include "cjk_font.h"
+#include "font.h"
 #include "cjk_layout.h"
 #include "dev_harness.h"
 
@@ -2003,7 +2003,7 @@ void JE_drawMenuHeader(void)
 			strlcpy(tempStr, menuInt[curMenu + 1][0], sizeof(tempStr));
 			break;
 	}
-	unsigned font = curMenu == MENU_DATA_CUBE_SUB && cjk_font_handles(tempStr) ? SMALL_FONT_SHAPES : FONT_SHAPES;
+	unsigned font = curMenu == MENU_DATA_CUBE_SUB ? cube_header_font(tempStr) : FONT_SHAPES;
 	JE_dString(VGAScreen, 74 + JE_fontCenter(tempStr, font), 10, tempStr, font);
 }
 

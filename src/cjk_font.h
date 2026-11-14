@@ -1,13 +1,10 @@
 #ifndef CJK_FONT_H
 #define CJK_FONT_H
 
-#include "render.h"
+#include "font.h"
 
-bool cjk_font_handles(const char *text);
-bool cjk_font_supports(const char *text);
-int cjk_font_width(const char *text, unsigned font);
-int cjk_font_advance(uint32_t codepoint, unsigned font);
-void cjk_font_draw(SDL_Surface *surface, int x, int y, const char *text, unsigned font, RenderEffect effect, Uint8 hue, int value);
+// A face's glyph for a non-ASCII code point from story-font.bin (OTYRFNT2), loaded on first use.
+bool cjk_glyph(FontFace face, uint32_t codepoint, Glyph *out);
 void cjk_font_shutdown(void);
 
 #endif

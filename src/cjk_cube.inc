@@ -10,6 +10,12 @@ static void cube_release_translation(struct cube_struct *item)
 	item->localized_title = item->localized_header = NULL;
 }
 
+// The large face has no CJK glyphs yet: a header it can't show takes the normal face.
+static unsigned cube_header_font(const char *header)
+{
+	return !text_supported(header, FACE_LARGE) && text_supported(header, FACE_NORMAL) ? SMALL_FONT_SHAPES : FONT_SHAPES;
+}
+
 static const char *cube_title(int slot)
 {
 	return cube[slot].localized_title ? cube[slot].localized_title : cube[slot].title;
@@ -36,7 +42,7 @@ static bool cube_title_fits(const char *text)
 	bool highlight = false;
 	char row[1030];
 	while (*text)
-		if (++rows > 3 || !cjk_wrap_next(&text, TINY_FONT, 116, row, sizeof(row), &highlight)) return false;
+		if (++rows > 3 || !cjk_wrap_next(&text, FACE_TINY, 116, row, sizeof(row), &highlight)) return false;
 	return true;
 }
 
@@ -46,7 +52,7 @@ static void cube_draw_title(int x, int y, const char *text)
 	char row[1030];
 	while (*text)
 	{
-		if (!cjk_wrap_next(&text, TINY_FONT, 116, row, sizeof(row), &highlight)) return;
+		if (!cjk_wrap_next(&text, FACE_TINY, 116, row, sizeof(row), &highlight)) return;
 		JE_textShade(VGAScreen, x, y, row, helpBoxColor, helpBoxBrightness, helpBoxShadeType);
 		y += verticalHeight;
 	}
@@ -69,7 +75,7 @@ static bool cube_wrap_paragraph(struct cube_struct *item, const char *text)
 	bool highlight = false;
 	char row[1030];
 	while (*text)
-		if (!cjk_wrap_next(&text, TINY_FONT, cube_cjk_width, row, sizeof(row), &highlight) || !cube_append_row(item, row)) return false;
+		if (!cjk_wrap_next(&text, FACE_TINY, cube_cjk_width, row, sizeof(row), &highlight) || !cube_append_row(item, row)) return false;
 	return true;
 }
 
@@ -89,8 +95,9 @@ static bool cube_load_translation(int slot, unsigned index)
 	if (title != item->title && cube_title_fits(title)) item->localized_title = title;
 	read_encrypted_pascal_string(source, sizeof(source), file);
 	const char *header = i18n_cube(episodeNum, index, "header", 0, item->header);
-	unsigned header_font = cjk_font_handles(header) ? SMALL_FONT_SHAPES : FONT_SHAPES;
-	if (header != item->header && JE_textWidth(header, header_font) <= 140 && JE_textWidth(header, TINY_FONT) <= 140)
+	unsigned header_font = cube_header_font(header);
+	if (header != item->header && text_supported(header, header_font) &&
+	    JE_textWidth(header, header_font) <= 140 && JE_textWidth(header, TINY_FONT) <= 140)
 		item->localized_header = header;
 	bool translated = item->localized_title || item->localized_header;
 	char *paragraph = NULL;

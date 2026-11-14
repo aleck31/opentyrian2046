@@ -17,7 +17,6 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "fonthand.h"
-#include "cjk_font.h"
 #include "font.h"
 
 #include "network.h"
@@ -66,12 +65,6 @@ JE_shortint warningColChange;
 
 void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int font)
 {
-	if (cjk_font_handles(s))
-	{
-		cjk_font_draw(screen, x + 2, y + 2, s, font, RENDER_DARK, 0, 0);
-		cjk_font_draw(screen, x, y, s, font, RENDER_HV, 15, -3);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 2, .missing_advance = 1, .shadow = 2 };
 	text_draw(screen, x, y, s, (FontFace)font, &style, 15, -3);
 }
@@ -83,7 +76,6 @@ int JE_fontCenter(const char *s, unsigned int font)
 
 int JE_textWidth(const char *s, unsigned int font)
 {
-	if (cjk_font_handles(s)) return cjk_font_width(s, font);
 	static const TextStyle style = { .missing_advance = 1 };
 	return text_width(s, (FontFace)font, &style);
 }
@@ -114,11 +106,6 @@ void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned in
 
 void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness)
 {
-	if (cjk_font_handles(s))
-	{
-		cjk_font_draw(screen, x, y, s, TINY_FONT, brightness < 0 ? RENDER_BLACK : RENDER_HV, colorbank, brightness);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 4 }, black = { .effect = RENDER_BLACK };
 	if (brightness >= 0)
 		text_draw(screen, x, y, s, FACE_TINY, &style, colorbank, brightness);
@@ -128,23 +115,12 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)
 {
-	if (cjk_font_handles(s))
-	{
-		cjk_font_draw(screen, x, y, s, font, RENDER_HV_BLEND, filter, brightness);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV_BLEND, .missing_advance = 1 };
 	text_draw(screen, x, y, s, (FontFace)font, &style, filter, brightness);
 }
 
 void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, int brightness, unsigned int font, JE_boolean shadow)
 {
-	if (cjk_font_handles(s))
-	{
-		if (shadow) cjk_font_draw(screen, x + 2, y + 2, s, font, RENDER_DARK, 0, 0);
-		cjk_font_draw(screen, x, y, s, font, RENDER_HV, filter, brightness);
-		return;
-	}
 	static const TextStyle plain = { .effect = RENDER_HV, .highlight = 4, .missing_advance = 1 },
 		shadowed = { .effect = RENDER_HV, .highlight = 4, .missing_advance = 1, .shadow = 2 };
 	text_draw(screen, x, y, s, (FontFace)font, shadow ? &shadowed : &plain, filter, brightness);
@@ -152,12 +128,6 @@ void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigne
 
 void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, unsigned int brightness, unsigned int font)
 {
-	if (cjk_font_handles(s))
-	{
-		cjk_font_draw(screen, x + 1, y + 1, s, font, RENDER_DARK, 0, 0);
-		cjk_font_draw(screen, x, y, s, font, RENDER_HV, colorbank, brightness);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 4, .missing_advance = 1, .shadow = 1 };
 	text_draw(screen, x, y, s, (FontFace)font, &style, colorbank, brightness);
 }

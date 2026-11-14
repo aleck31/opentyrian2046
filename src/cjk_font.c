@@ -1,92 +1,31 @@
 #include "cjk_font.h"
 #include "i18n.h"
-#include "fonthand.h"
-#include "sprite.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {
-	uint32_t codepoint;
-	unsigned advance;
-	RenderImage image, menu_image;
-} Glyph;
-
-static Glyph *glyphs;
-static size_t glyph_count;
-static bool loaded;
-
-// The language picker's 中文 in the native menu font's style: 10 rows, 2-pixel strokes, brightness 13 under a lit top edge
-typedef struct {
-	uint32_t codepoint;
-	const char *rows[10];
-	RenderImage image;
-} MenuGlyph;
-
-static MenuGlyph menu_glyphs[] = {
-	{ 0x4e2d, {  // 中
-		".....fe.....",
-		".....dd.....",
-		"feeeeddfeeee",
-		"dddddddddddd",
-		"dd...dd...dd",
-		"dd...dd...dd",
-		"dddddddddddd",
-		"dddddddddddd",
-		".....dd.....",
-		".....dd.....",
-	}, { 0 } },
-	{ 0x6587, {  // 文
-		".....fe.....",
-		".....dd.....",
-		"feeeeddfeeee",
-		"dddddddddddd",
-		"..ddb...ddb.",
-		"...ddb.ddb..",
-		"....dddd....",
-		"....dddd....",
-		"..dddc.dddb.",
-		"ddd......ddd",
-	}, { 0 } },
-};
-
-static const RenderImage *menu_glyph(uint32_t codepoint, int *width)
+typedef struct
 {
-	for (size_t i = 0; i < sizeof(menu_glyphs) / sizeof(*menu_glyphs); ++i)
-	{
-		MenuGlyph *glyph = &menu_glyphs[i];
-		if (glyph->codepoint != codepoint) continue;
-		const int w = (int)strlen(glyph->rows[0]);
-		if (!glyph->image.lifetime)
-		{
-			Uint8 pixels[10 * 16], mask[10 * 16];
-			for (int y = 0; y < 10; ++y)
-				for (int x = 0; x < w; ++x)
-				{
-					const char c = glyph->rows[y][x];
-					pixels[y * w + x] = c == '.' ? 0 : (Uint8)(c <= '9' ? c - '0' : c - 'a' + 10);
-					mask[y * w + x] = c == '.' ? 0 : 255;
-				}
-			render_image_init(&glyph->image, w, 10, pixels, mask);
-		}
-		*width = w;
-		return &glyph->image;
-	}
-	return NULL;
-}
+	uint32_t codepoint;
+	int advance;
+	RenderImage image;
+} CjkGlyph;
+
+// Each face's glyphs, sorted by code point.
+static struct { CjkGlyph *glyphs; size_t count; } faces[FACE_COUNT];
+static bool loaded;
 
 void cjk_font_shutdown(void)
 {
-	for (size_t i = 0; i < glyph_count; ++i)
+	for (unsigned int face = 0; face < FACE_COUNT; ++face)
 	{
-		render_image_free(&glyphs[i].image);
-		render_image_free(&glyphs[i].menu_image);
+		for (size_t i = 0; i < faces[face].count; ++i)
+			render_image_free(&faces[face].glyphs[i].image);
+		free(faces[face].glyphs);
+		faces[face].glyphs = NULL;
+		faces[face].count = 0;
 	}
-	for (size_t i = 0; i < sizeof(menu_glyphs) / sizeof(*menu_glyphs); ++i)
-		render_image_free(&menu_glyphs[i].image);
-	free(glyphs);
-	glyphs = NULL;
-	glyph_count = 0;
 	loaded = false;
 }
 
@@ -95,46 +34,85 @@ static uint32_t read_le32(const Uint8 *p)
 	return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+// A cell holds physical pixels, 0 or 0x10 | brightness; density 2 cells also give the logical plane its top-left samples.
+static void init_image(RenderImage *image, const Uint8 *cell, int density, int width, int height)
+{
+	const int logical_width = width / density, logical_height = height / density;
+	Uint8 pixels[256], coverage[256];
+	for (int y = 0; y < logical_height; ++y)
+		for (int x = 0; x < logical_width; ++x)
+		{
+			const Uint8 byte = cell[y * density * width + x * density];
+			pixels[y * logical_width + x] = byte & 0x0f;
+			coverage[y * logical_width + x] = byte != 0;
+		}
+	render_image_init(image, logical_width, logical_height, pixels, coverage);
+	if (density == 2)
+	{
+		const size_t count = (size_t)width * height;
+		image->hd_pixels = malloc(2 * count);
+		if (image->hd_pixels == NULL)
+			abort();
+		image->hd_coverage = image->hd_pixels + count;
+		for (size_t i = 0; i < count; ++i)
+		{
+			image->hd_pixels[i] = cell[i] & 0x0f;
+			image->hd_coverage[i] = cell[i] != 0;
+		}
+		// A font plane, drawn whatever the Art setting.
+		image->content_override = true;
+	}
+}
+
+static bool read_face(FILE *file, bool seen[FACE_COUNT])
+{
+	Uint8 header[8], record[8 + 256];
+	if (fread(header, 1, sizeof(header), file) != sizeof(header))
+		return false;
+	const unsigned int face = header[0], density = header[1], width = header[2], height = header[3];
+	const uint32_t count = read_le32(header + 4);
+	if (face >= FACE_COUNT || seen[face] || (density != 1 && density != 2) || !width || !height ||
+	    width % density || height % density || width * height > 256 || !count || count > 65536)
+		return false;
+	seen[face] = true;
+	faces[face].glyphs = calloc(count, sizeof(*faces[face].glyphs));
+	if (faces[face].glyphs == NULL)
+		return false;
+	const size_t size = 8 + width * height;
+	for (uint32_t i = 0; i < count; ++i)
+	{
+		if (fread(record, 1, size, file) != size)
+			return false;
+		const uint32_t codepoint = read_le32(record);
+		const unsigned int advance = record[4];
+		if (codepoint < 0x80 || codepoint > 0x10ffff || (codepoint >= 0xd800 && codepoint <= 0xdfff) ||
+		    (i && codepoint <= faces[face].glyphs[i - 1].codepoint) || !advance ||
+		    record[5] || record[6] || record[7])
+			return false;
+		for (size_t j = 8; j < size; ++j)
+			if (record[j] != 0 && (record[j] & 0xf0) != 0x10)
+				return false;
+		CjkGlyph *glyph = &faces[face].glyphs[faces[face].count++];
+		glyph->codepoint = codepoint;
+		glyph->advance = advance;
+		init_image(&glyph->image, record + 8, density, width, height);
+	}
+	return true;
+}
+
 static void load_font(void)
 {
 	loaded = true;
 	FILE *file = i18n_open_asset("story-font.bin");
-	if (!file) return;
-	Uint8 header[12], record[264];
-	bool ok = fread(header, 1, sizeof(header), file) == sizeof(header) && !memcmp(header, "OTYRFNT1", 8);
-	uint32_t count = ok ? read_le32(header + 8) : 0;
-	if (!count || count > 65536) ok = false;
-	glyphs = ok ? calloc(count, sizeof(*glyphs)) : NULL;
-	if (!glyphs) ok = false;
+	if (file == NULL)
+		return;
+	Uint8 header[12];
+	bool ok = fread(header, 1, sizeof(header), file) == sizeof(header) && !memcmp(header, "OTYRFNT2", 8);
+	const uint32_t count = ok ? read_le32(header + 8) : 0;
+	ok &= count && count <= FACE_COUNT;
+	bool seen[FACE_COUNT] = { false };
 	for (uint32_t i = 0; ok && i < count; ++i)
-	{
-		ok = fread(record, 1, sizeof(record), file) == sizeof(record);
-		if (!ok) break;
-		uint32_t cp = read_le32(record);
-		if (cp < 32 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) ||
-		    (i && cp <= glyphs[i - 1].codepoint) || !record[4] || record[4] > 8 ||
-		    record[5] || record[6] || record[7]) { ok = false; break; }
-		for (unsigned j = 8; j < sizeof(record); ++j)
-			if (record[j] != 0 && record[j] != 8) ok = false;
-		if (!ok) break;
-		Glyph *glyph = &glyphs[glyph_count++];
-		glyph->codepoint = cp;
-		glyph->advance = record[4];
-		Uint8 nearest[64], mask[64];
-		for (int y = 0; y < 8; ++y)
-			for (int x = 0; x < 8; ++x)
-			{
-				nearest[y * 8 + x] = record[8 + y * 32 + x * 2];
-				mask[y * 8 + x] = nearest[y * 8 + x] ? 255 : 0;
-			}
-		render_image_init(&glyph->image, 8, 8, nearest, mask);
-		glyph->image.hd_pixels = malloc(512);
-		if (!glyph->image.hd_pixels) abort();
-		glyph->image.hd_coverage = glyph->image.hd_pixels + 256;
-		memcpy(glyph->image.hd_pixels, record + 8, 256);
-		for (int j = 0; j < 256; ++j) glyph->image.hd_coverage[j] = record[8 + j] ? 255 : 0;
-		glyph->image.content_override = true;
-	}
+		ok = read_face(file, seen);
 	ok &= fgetc(file) == EOF && !ferror(file);
 	fclose(file);
 	if (!ok)
@@ -145,91 +123,22 @@ static void load_font(void)
 	}
 }
 
-static Glyph *find_glyph(uint32_t codepoint)
+bool cjk_glyph(FontFace face, uint32_t codepoint, Glyph *out)
 {
-	if (!loaded) load_font();
-	size_t left = 0, right = glyph_count;
+	if (!loaded)
+		load_font();
+	const CjkGlyph *glyphs = faces[face].glyphs;
+	size_t left = 0, right = faces[face].count;
 	while (left < right)
 	{
-		size_t middle = left + (right - left) / 2;
-		if (glyphs[middle].codepoint < codepoint) left = middle + 1;
-		else right = middle;
-	}
-	return left < glyph_count && glyphs[left].codepoint == codepoint ? &glyphs[left] : NULL;
-}
-
-bool cjk_font_supports(const char *text)
-{
-	uint32_t cp;
-	while (*text)
-	{
-		if (!i18n_utf8_next(&text, &cp)) return false;
-		if (cp >= 128 && !find_glyph(cp)) return false;
-	}
-	return true;
-}
-
-bool cjk_font_handles(const char *text)
-{
-	const char *p = text;
-	while (*p && (unsigned char)*p < 128) ++p;
-	return *p && cjk_font_supports(text);
-}
-
-int cjk_font_advance(uint32_t cp, unsigned font)
-{
-	if (cp == '~') return 0;
-	if (cp == ' ') return 6;
-	if (cp < 128)
-	{
-		int id = font_ascii[cp];
-		return id >= 0 && sprite_exists(font, id) ? sprite(font, id)->width + 1 : 0;
-	}
-	int width;
-	if (font == SMALL_FONT_SHAPES && menu_glyph(cp, &width)) return width + 1;
-	const Glyph *glyph = find_glyph(cp);
-	return glyph ? glyph->advance * (font == SMALL_FONT_SHAPES ? 2 : 1) : 0;
-}
-
-int cjk_font_width(const char *text, unsigned font)
-{
-	uint32_t cp;
-	int width = 0;
-	while (i18n_utf8_next(&text, &cp)) width += cjk_font_advance(cp, font);
-	return width;
-}
-
-void cjk_font_draw(SDL_Surface *surface, int x, int y, const char *text, unsigned font, RenderEffect effect, Uint8 hue, int value)
-{
-	uint32_t cp;
-	bool highlight = false;
-	while (i18n_utf8_next(&text, &cp))
-	{
-		if (cp == '~') { highlight = !highlight; continue; }
-		const RenderImage *image = NULL;
-		if (cp < 128)
-		{
-			int id = font_ascii[cp];
-			if (id >= 0 && sprite_exists(font, id)) image = &sprite(font, id)->image;
-		}
+		const size_t middle = left + (right - left) / 2;
+		if (glyphs[middle].codepoint < codepoint)
+			left = middle + 1;
 		else
-		{
-			Glyph *glyph = find_glyph(cp);
-			int width;
-			if (glyph && font == SMALL_FONT_SHAPES) image = menu_glyph(cp, &width);
-			if (glyph && !image)
-			{
-				image = &glyph->image;
-				if (font == SMALL_FONT_SHAPES)
-				{
-					// Menu glyphs expand the native story plane by nearest neighbour.
-					if (!glyph->menu_image.lifetime)
-						render_image_init(&glyph->menu_image, 16, 16, glyph->image.hd_pixels, glyph->image.hd_coverage);
-					image = &glyph->menu_image;
-				}
-			}
-		}
-		if (image) render_blit(surface, x, y, image, effect, hue << 4, value + (highlight ? 4 : 0), true);
-		x += cjk_font_advance(cp, font);
+			right = middle;
 	}
+	if (left == faces[face].count || glyphs[left].codepoint != codepoint)
+		return false;
+	*out = (Glyph){ &glyphs[left].image, glyphs[left].advance };
+	return true;
 }

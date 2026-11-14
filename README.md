@@ -76,11 +76,11 @@ Static pickups glow with a soft pulsing light, and the colour tells you the kind
 
 ## Chinese
 
-Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is a local catalog in `data/i18n/`, built from your own data with the development tools and not part of this repository; the font is Fusion Pixel 12px, OFL 1.1.
+Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is a local catalog in `data/i18n/`, built from your own data with the development tools and not part of this repository. Story pages use Fusion Pixel 10px at double size in beige, datacube text Fusion Pixel 12px, and menu text such as the datacube senders Fusion Pixel 10px in the menu font's lighting, beside a hand-drawn 中文. The fonts are OFL 1.1.
 
 ## Credits and licences
 
 - OpenTyrian is by The OpenTyrian Development Team. OpenTyrian2000 is by Kaito Sinclaire, Andy Vandijck and contributors. OpenTyrian 2046 is distributed under their licence, the GNU General Public License version 2 or (at your option) any later version. See [COPYING](COPYING).
 - The original Tyrian artwork is by Daniel Cook, released on [Lost Garden](https://lostgarden.com/2007/04/05/free-game-graphics-tyrian-ships-and-tiles/) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The HD art that the pipeline generates is derived from it. That licence doesn't cover the artwork added in Tyrian 2000.
-- The Chinese text uses [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 12px, released under the SIL Open Font License 1.1, with its component notices in `assets/i18n/licenses/`.
+- The Chinese text uses [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) 12px and 10px, released under the SIL Open Font License 1.1, with its component notices in `assets/i18n/licenses/`.
 - Jason Emery released the Tyrian 2000 data files as freeware. They are not covered by the GPL and are not part of this repository.

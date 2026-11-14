@@ -17,8 +17,6 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "mainint.h"
-#include "cjk_layout.h"
-#include "cjk_font.h"
 #include "dev_harness.h"
 #include "display_list.h"
 #include "view.h"
@@ -105,22 +103,22 @@ void JE_drawTextWindow(const char *text)
 
 void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 {
-	if (cjk_font_handles(s))
-	{
-		cjk_out_char_glow(x, y, s);
-		return;
-	}
+	text_glow(x, y, s, FACE_TINY, (warningRed) ? 7 : ((useLastBank) ? 15 : 14));
+}
 
+void text_glow(int x, int y, const char *s, FontFace face, Uint8 bank)
+{
 	setDelay2(1);
-
-	const Uint8 bank = (warningRed) ? 7 : ((useLastBank) ? 15 : 14);
 
 	if (s[0] == '\0')
 		return;
 
 	if (frameCountMax == 0)
 	{
-		JE_textShade(VGAScreen, x, y, s, bank, 0, PART_SHADE);
+		// JE_textShade's PART_SHADE in the face.
+		static const TextStyle shadow = { .effect = RENDER_BLACK }, ink = { .effect = RENDER_HV_UNSAFE, .highlight = 4 };
+		text_draw(VGAScreen, x + 1, y + 1, s, face, &shadow, 0, 0);
+		text_draw(VGAScreen, x, y, s, face, &ink, bank, 0);
 		JE_showVGA();
 		return;
 	}
@@ -135,7 +133,7 @@ void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 	uint32_t codepoint;
 	for (TextCursor cursor = text_cursor(s); text_next(&cursor, &codepoint); ++count)
 	{
-		const Glyph glyph = text_glyph(FACE_TINY, codepoint, &layout);
+		const Glyph glyph = text_glyph(&cursor, face, codepoint, &layout);
 		letters[count].image = glyph.image;
 		letters[count].x = letter_x;
 		letters[count].value = -8;

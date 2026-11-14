@@ -37,7 +37,6 @@
 #include "hd_assets.h"
 #include "helptext.h"
 #include "i18n.h"
-#include "cjk_font.h"
 #include "joystick.h"
 #include "jukebox.h"
 #include "keyboard.h"
@@ -171,7 +170,7 @@ static size_t getLanguagePickerItemsCount(void)
 
 static const char *getLanguagePickerItem(size_t i, char *buffer, size_t bufferSize)
 {
-	return i ? (cjk_font_handles("中文") ? "中文" : "Chinese") : "English";
+	return i ? (text_supported("中文", FACE_NORMAL) ? "中文" : "Chinese") : "English";
 }
 
 static size_t getMusicDevicePickerItemsCount(void)

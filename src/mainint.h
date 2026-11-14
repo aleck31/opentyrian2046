@@ -20,6 +20,7 @@
 #define MAININT_H
 
 #include "config.h"
+#include "font.h"
 #include "opentyr.h"
 #include "palette.h"
 #include "player.h"
@@ -67,6 +68,8 @@ JE_longint JE_getValue(JE_byte itemType, JE_word itemNum);
 ulong JE_totalScore(const Player *);
 
 void JE_outCharGlow(JE_word x, JE_word y, const char *s);
+// JE_outCharGlow's glow in another face and colour bank.
+void text_glow(int x, int y, const char *text, FontFace face, Uint8 bank);
 
 void JE_playCredits(void);
 void JE_endLevelAni(void);

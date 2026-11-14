@@ -1,6 +1,6 @@
 #include "i18n.h"
 #include "digest.h"
-#include "cjk_font.h"
+#include "font.h"
 #include "file.h"
 #include "pack.h"
 #include "helptext.h"
@@ -181,7 +181,7 @@ static const char *lookup(Catalog *catalog, bool cubes, unsigned episode, unsign
 	{
 		const Translation *row = &catalog->strings[i];
 		if (row->episode == episode && row->cube == cube && row->record == record && row->field == field)
-			return cjk_font_supports(row->text) ? row->text : english;
+			return text_supported(row->text, cubes ? FACE_TINY : FACE_STORY) ? row->text : english;
 	}
 	return english;
 }

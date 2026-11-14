@@ -17,8 +17,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "font.h"
-#include "cjk_font.h"
 
+#include "cjk_font.h"
 #include "fonthand.h"
 #include "i18n.h"
 #include "sprite.h"
@@ -78,7 +78,7 @@ static int latin_glyph(uint32_t codepoint)
 	return -1;
 }
 
-bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out)
+static bool sprite_glyph(FontFace face, uint32_t codepoint, Glyph *out)
 {
 	assert(face < FACE_COUNT);
 	if (codepoint == ' ')
@@ -86,20 +86,41 @@ bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out)
 		*out = (Glyph){ NULL, 6 };
 		return true;
 	}
+	const unsigned int table = face == FACE_STORY ? TINY_FONT : face;
 	const int id = latin_glyph(codepoint);
-	if (id < 0 || !sprite_exists(face, id))
+	if (id < 0 || !sprite_exists(table, id))
 		return false;
-	const Sprite *glyph = sprite(face, id);
+	const Sprite *glyph = sprite(table, id);
 	*out = (Glyph){ &glyph->image, glyph->width + 1 };
 	return true;
 }
 
-Glyph text_glyph(FontFace face, uint32_t codepoint, const TextStyle *style)
+bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out)
+{
+	return sprite_glyph(face, codepoint, out) || (codepoint >= 0x80 && cjk_glyph(face, codepoint, out));
+}
+
+static bool cursor_glyph(const TextCursor *cursor, FontFace face, uint32_t codepoint, Glyph *out)
+{
+	return cursor->utf8 ? font_glyph(face, codepoint, out) : sprite_glyph(face, codepoint, out);
+}
+
+Glyph text_glyph(const TextCursor *cursor, FontFace face, uint32_t codepoint, const TextStyle *style)
 {
 	Glyph glyph;
-	if (!font_glyph(face, codepoint, &glyph))
+	if (!cursor_glyph(cursor, face, codepoint, &glyph))
 		glyph = (Glyph){ NULL, latin_glyph(codepoint) >= 0 ? style->missing_advance : 0 };
 	return glyph;
+}
+
+bool text_supported(const char *text, FontFace face)
+{
+	Glyph glyph;
+	uint32_t codepoint;
+	for (TextCursor cursor = text_cursor(text); text_next(&cursor, &codepoint); )
+		if (codepoint >= 0x80 && !cursor_glyph(&cursor, face, codepoint, &glyph))
+			return false;
+	return true;
 }
 
 int text_width(const char *text, FontFace face, const TextStyle *style)
@@ -108,7 +129,7 @@ int text_width(const char *text, FontFace face, const TextStyle *style)
 	uint32_t codepoint;
 	for (TextCursor cursor = text_cursor(text); text_next(&cursor, &codepoint); )
 		if (codepoint != '~')
-			width += text_glyph(face, codepoint, style).advance;
+			width += text_glyph(&cursor, face, codepoint, style).advance;
 	return width;
 }
 
@@ -123,7 +144,7 @@ void text_draw(SDL_Surface *surface, int x, int y, const char *text, FontFace fa
 			highlight = !highlight;
 			continue;
 		}
-		const Glyph glyph = text_glyph(face, codepoint, style);
+		const Glyph glyph = text_glyph(&cursor, face, codepoint, style);
 		if (glyph.image)
 		{
 			if (style->shadow)
@@ -242,11 +263,6 @@ void draw_font_hv(SDL_Surface *surface, int x, int y, const char *text, Font fon
 {
 	x = aligned_x(x, text, font, alignment);
 
-	if (cjk_font_handles(text))
-	{
-		cjk_font_draw(surface, x, y, text, font, RENDER_HV, hue, value);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV, .highlight = 4 };
 	text_draw(surface, x, y, text, (FontFace)font, &style, hue, value);
 }
@@ -272,11 +288,6 @@ void draw_font_hv_blend(SDL_Surface *surface, int x, int y, const char *text, Fo
 {
 	x = aligned_x(x, text, font, alignment);
 
-	if (cjk_font_handles(text))
-	{
-		cjk_font_draw(surface, x, y, text, font, RENDER_HV_BLEND, hue, value);
-		return;
-	}
 	static const TextStyle style = { .effect = RENDER_HV_BLEND };
 	text_draw(surface, x, y, text, (FontFace)font, &style, hue, value);
 }
@@ -302,11 +313,6 @@ void draw_font_dark(SDL_Surface *surface, int x, int y, const char *text, Font f
 {
 	x = aligned_x(x, text, font, alignment);
 
-	if (cjk_font_handles(text))
-	{
-		cjk_font_draw(surface, x, y, text, font, black ? RENDER_BLACK : RENDER_DARK, 0, 0);
-		return;
-	}
 	static const TextStyle dark = { .effect = RENDER_DARK }, solid = { .effect = RENDER_BLACK };
 	text_draw(surface, x, y, text, (FontFace)font, black ? &solid : &dark, 0, 0);
 }

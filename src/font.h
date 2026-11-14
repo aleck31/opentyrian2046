@@ -50,8 +50,9 @@ typedef enum
 }
 FontAlignment;
 
-// The sprite tables FONT_SHAPES, SMALL_FONT_SHAPES and TINY_FONT.
-typedef enum { FACE_LARGE, FACE_NORMAL, FACE_TINY, FACE_COUNT } FontFace;
+// The sprite tables FONT_SHAPES, SMALL_FONT_SHAPES and TINY_FONT, with the CJK glyphs of story-font.bin.
+// FACE_STORY, for Chinese story pages, pairs TINY_FONT's Latin with larger CJK glyphs.
+typedef enum { FACE_LARGE, FACE_NORMAL, FACE_TINY, FACE_STORY, FACE_COUNT } FontFace;
 
 // A blank glyph (space) has no image.
 typedef struct { const RenderImage *image; int advance; } Glyph;
@@ -69,9 +70,13 @@ typedef struct { const char *next; bool utf8; } TextCursor;
 
 TextCursor text_cursor(const char *text);
 bool text_next(TextCursor *cursor, uint32_t *codepoint);
+// Latin from the sprite table, other code points from the face's CJK glyphs.
 bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out);
 // The glyph a styled run places: without an image and with the style's missing advance where the face lacks one.
-Glyph text_glyph(FontFace face, uint32_t codepoint, const TextStyle *style);
+// A CP437 string is the original text and draws only the sprite tables' glyphs.
+Glyph text_glyph(const TextCursor *cursor, FontFace face, uint32_t codepoint, const TextStyle *style);
+// Whether the face has a glyph for every non-ASCII code point of the text.
+bool text_supported(const char *text, FontFace face);
 int text_width(const char *text, FontFace face, const TextStyle *style);
 void text_draw(SDL_Surface *surface, int x, int y, const char *text, FontFace face, const TextStyle *style, Uint8 hue, int value);
 

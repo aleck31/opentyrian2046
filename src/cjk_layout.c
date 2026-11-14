@@ -1,5 +1,5 @@
 #include "cjk_layout.h"
-#include "cjk_font.h"
+#include "font.h"
 #include "i18n.h"
 
 #include <string.h>
@@ -11,7 +11,7 @@ static bool in_set(uint32_t cp, const char *text)
 	return false;
 }
 
-bool cjk_wrap_next(const char **cursor, unsigned font, int width, char *row, size_t size, bool *highlight)
+bool cjk_wrap_next(const char **cursor, FontFace face, int width, char *row, size_t size, bool *highlight)
 {
 	const char *start = *cursor, *p = start, *ends[1024];
 	uint32_t codepoints[1024], cp;
@@ -21,7 +21,8 @@ bool cjk_wrap_next(const char **cursor, unsigned font, int width, char *row, siz
 	{
 		const char *next = p;
 		if (!i18n_utf8_next(&next, &cp)) return false;
-		int advance = cjk_font_advance(cp, font);
+		Glyph glyph;
+		const int advance = font_glyph(face, cp, &glyph) ? glyph.advance : 0;
 		if (used + advance > width) break;
 		used += advance;
 		codepoints[count] = cp;
