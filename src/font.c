@@ -20,12 +20,133 @@
 #include "cjk_font.h"
 
 #include "fonthand.h"
+#include "i18n.h"
 #include "sprite.h"
 
 /**
  * \file font.c
  * \brief Text drawing routines.
  */
+
+_Static_assert(FACE_LARGE == FONT_SHAPES && FACE_NORMAL == SMALL_FONT_SHAPES && FACE_TINY == TINY_FONT, "a face is its sprite table");
+
+// Unicode of CP437 bytes 0x80-0xff; the bytes below are ASCII.
+static const uint16_t cp437_high[128] =
+{
+	0x00c7, 0x00fc, 0x00e9, 0x00e2, 0x00e4, 0x00e0, 0x00e5, 0x00e7, 0x00ea, 0x00eb, 0x00e8, 0x00ef, 0x00ee, 0x00ec, 0x00c4, 0x00c5,
+	0x00c9, 0x00e6, 0x00c6, 0x00f4, 0x00f6, 0x00f2, 0x00fb, 0x00f9, 0x00ff, 0x00d6, 0x00dc, 0x00a2, 0x00a3, 0x00a5, 0x20a7, 0x0192,
+	0x00e1, 0x00ed, 0x00f3, 0x00fa, 0x00f1, 0x00d1, 0x00aa, 0x00ba, 0x00bf, 0x2310, 0x00ac, 0x00bd, 0x00bc, 0x00a1, 0x00ab, 0x00bb,
+	0x2591, 0x2592, 0x2593, 0x2502, 0x2524, 0x2561, 0x2562, 0x2556, 0x2555, 0x2563, 0x2551, 0x2557, 0x255d, 0x255c, 0x255b, 0x2510,
+	0x2514, 0x2534, 0x252c, 0x251c, 0x2500, 0x253c, 0x255e, 0x255f, 0x255a, 0x2554, 0x2569, 0x2566, 0x2560, 0x2550, 0x256c, 0x2567,
+	0x2568, 0x2564, 0x2565, 0x2559, 0x2558, 0x2552, 0x2553, 0x256b, 0x256a, 0x2518, 0x250c, 0x2588, 0x2584, 0x258c, 0x2590, 0x2580,
+	0x03b1, 0x00df, 0x0393, 0x03c0, 0x03a3, 0x03c3, 0x00b5, 0x03c4, 0x03a6, 0x0398, 0x03a9, 0x03b4, 0x221e, 0x03c6, 0x03b5, 0x2229,
+	0x2261, 0x00b1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00f7, 0x2248, 0x00b0, 0x2219, 0x00b7, 0x221a, 0x207f, 0x00b2, 0x25a0, 0x00a0,
+};
+
+TextCursor text_cursor(const char *text)
+{
+	const char *p = text;
+	while (*p && (unsigned char)*p < 0x80)
+		++p;
+	bool utf8 = *p != '\0';
+	uint32_t codepoint;
+	while (utf8 && *p)
+		utf8 = i18n_utf8_next(&p, &codepoint);
+	return (TextCursor){ text, utf8 };
+}
+
+bool text_next(TextCursor *cursor, uint32_t *codepoint)
+{
+	const unsigned char byte = *cursor->next;
+	if (byte == '\0')
+		return false;
+	if (cursor->utf8)
+		return i18n_utf8_next(&cursor->next, codepoint);
+	++cursor->next;
+	*codepoint = byte < 0x80 ? byte : cp437_high[byte - 0x80];
+	return true;
+}
+
+// Index of a code point's glyph in the font sprite tables, or -1 outside the font's repertoire.
+static int latin_glyph(uint32_t codepoint)
+{
+	if (codepoint < 0x80)
+		return font_ascii[codepoint];
+	for (unsigned int i = 0; i < COUNTOF(cp437_high); ++i)
+		if (cp437_high[i] == codepoint)
+			return font_ascii[0x80 + i];
+	return -1;
+}
+
+bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out)
+{
+	assert(face < FACE_COUNT);
+	if (codepoint == ' ')
+	{
+		*out = (Glyph){ NULL, 6 };
+		return true;
+	}
+	const int id = latin_glyph(codepoint);
+	if (id < 0 || !sprite_exists(face, id))
+		return false;
+	const Sprite *glyph = sprite(face, id);
+	*out = (Glyph){ &glyph->image, glyph->width + 1 };
+	return true;
+}
+
+Glyph text_glyph(FontFace face, uint32_t codepoint, const TextStyle *style)
+{
+	Glyph glyph;
+	if (!font_glyph(face, codepoint, &glyph))
+		glyph = (Glyph){ NULL, latin_glyph(codepoint) >= 0 ? style->missing_advance : 0 };
+	return glyph;
+}
+
+int text_width(const char *text, FontFace face, const TextStyle *style)
+{
+	int width = 0;
+	uint32_t codepoint;
+	for (TextCursor cursor = text_cursor(text); text_next(&cursor, &codepoint); )
+		if (codepoint != '~')
+			width += text_glyph(face, codepoint, style).advance;
+	return width;
+}
+
+void text_draw(SDL_Surface *surface, int x, int y, const char *text, FontFace face, const TextStyle *style, Uint8 hue, int value)
+{
+	bool highlight = false;
+	uint32_t codepoint;
+	for (TextCursor cursor = text_cursor(text); text_next(&cursor, &codepoint); )
+	{
+		if (codepoint == '~')
+		{
+			highlight = !highlight;
+			continue;
+		}
+		const Glyph glyph = text_glyph(face, codepoint, style);
+		if (glyph.image)
+		{
+			if (style->shadow)
+				render_blit(surface, x + style->shadow, y + style->shadow, glyph.image, RENDER_DARK, 0, 0, false);
+			render_blit(surface, x, y, glyph.image, style->effect, (Uint8)(hue << 4), (Sint8)(value + (highlight ? style->highlight : 0)), false);
+		}
+		x += glyph.advance;
+	}
+}
+
+static int aligned_x(int x, const char *text, Font font, FontAlignment alignment)
+{
+	switch (alignment)
+	{
+	case left_aligned:
+		return x;
+	case centered:
+		return x - JE_textWidth(text, font) / 2;
+	case right_aligned:
+		return x - JE_textWidth(text, font);
+	}
+	return x;
+}
 
 /**
  * \brief Draws text in a color specified by hue and value and with a drop
@@ -119,54 +240,15 @@ void draw_font_hv_full_shadow(SDL_Surface *surface, int x, int y, const char *te
  */
 void draw_font_hv(SDL_Surface *surface, int x, int y, const char *text, Font font, FontAlignment alignment, Uint8 hue, Sint8 value)
 {
-	switch (alignment)
-	{
-	case left_aligned:
-		break;
-	case centered:
-		x -= JE_textWidth(text, font) / 2;
-		break;
-	case right_aligned:
-		x -= JE_textWidth(text, font);
-		break;
-	}
-	
-	bool highlight = false;
-	
+	x = aligned_x(x, text, font, alignment);
+
 	if (cjk_font_handles(text))
 	{
 		cjk_font_draw(surface, x, y, text, font, RENDER_HV, hue, value);
 		return;
 	}
-
-	for (; *text != '\0'; ++text)
-	{
-		int sprite_id = font_ascii[(unsigned char)*text];
-		
-		switch (*text)
-		{
-		case ' ':
-			x += 6;
-			break;
-			
-		case '~':
-			highlight = !highlight;
-			if (highlight)
-				value += 4;
-			else
-				value -= 4;
-			break;
-			
-		default:
-			if (sprite_id != -1 && sprite_exists(font, sprite_id))
-			{
-				blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);
-				
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV, .highlight = 4 };
+	text_draw(surface, x, y, text, (FontFace)font, &style, hue, value);
 }
 
 /**
@@ -188,47 +270,15 @@ void draw_font_hv(SDL_Surface *surface, int x, int y, const char *text, Font fon
  */
 void draw_font_hv_blend(SDL_Surface *surface, int x, int y, const char *text, Font font, FontAlignment alignment, Uint8 hue, Sint8 value)
 {
-	switch (alignment)
-	{
-	case left_aligned:
-		break;
-	case centered:
-		x -= JE_textWidth(text, font) / 2;
-		break;
-	case right_aligned:
-		x -= JE_textWidth(text, font);
-		break;
-	}
-	
+	x = aligned_x(x, text, font, alignment);
+
 	if (cjk_font_handles(text))
 	{
 		cjk_font_draw(surface, x, y, text, font, RENDER_HV_BLEND, hue, value);
 		return;
 	}
-
-	for (; *text != '\0'; ++text)
-	{
-		int sprite_id = font_ascii[(unsigned char)*text];
-		
-		switch (*text)
-		{
-		case ' ':
-			x += 6;
-			break;
-			
-		case '~':
-			break;
-			
-		default:
-			if (sprite_id != -1 && sprite_exists(font, sprite_id))
-			{
-				blit_sprite_hv_blend(surface, x, y, font, sprite_id, hue, value);
-				
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV_BLEND };
+	text_draw(surface, x, y, text, (FontFace)font, &style, hue, value);
 }
 
 /**
@@ -250,45 +300,13 @@ void draw_font_hv_blend(SDL_Surface *surface, int x, int y, const char *text, Fo
  */
 void draw_font_dark(SDL_Surface *surface, int x, int y, const char *text, Font font, FontAlignment alignment, bool black)
 {
-	switch (alignment)
-	{
-	case left_aligned:
-		break;
-	case centered:
-		x -= JE_textWidth(text, font) / 2;
-		break;
-	case right_aligned:
-		x -= JE_textWidth(text, font);
-		break;
-	}
-	
+	x = aligned_x(x, text, font, alignment);
+
 	if (cjk_font_handles(text))
 	{
 		cjk_font_draw(surface, x, y, text, font, black ? RENDER_BLACK : RENDER_DARK, 0, 0);
 		return;
 	}
-
-	for (; *text != '\0'; ++text)
-	{
-		int sprite_id = font_ascii[(unsigned char)*text];
-		
-		switch (*text)
-		{
-		case ' ':
-			x += 6;
-			break;
-			
-		case '~':
-			break;
-			
-		default:
-			if (sprite_id != -1 && sprite_exists(font, sprite_id))
-			{
-				blit_sprite_dark(surface, x, y, font, sprite_id, black);
-				
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle dark = { .effect = RENDER_DARK }, solid = { .effect = RENDER_BLACK };
+	text_draw(surface, x, y, text, (FontFace)font, black ? &solid : &dark, 0, 0);
 }

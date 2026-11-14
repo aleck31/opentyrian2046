@@ -29,7 +29,10 @@
 #endif
 #endif
 
+#include "render.h"
+
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef enum
 {
@@ -46,6 +49,31 @@ typedef enum
 	right_aligned
 }
 FontAlignment;
+
+// The sprite tables FONT_SHAPES, SMALL_FONT_SHAPES and TINY_FONT.
+typedef enum { FACE_LARGE, FACE_NORMAL, FACE_TINY, FACE_COUNT } FontFace;
+
+// A blank glyph (space) has no image.
+typedef struct { const RenderImage *image; int advance; } Glyph;
+
+typedef struct
+{
+	RenderEffect effect;
+	Uint8 highlight;        // value added inside ~…~; 0: '~' changes nothing
+	Uint8 missing_advance;  // advance of a character the face lacks: 0 or 1
+	Uint8 shadow;           // offset of a dark copy drawn under each glyph; 0: none
+} TextStyle;
+
+// Code points of one string: UTF-8 when it is valid UTF-8 with a non-ASCII byte, else CP437.
+typedef struct { const char *next; bool utf8; } TextCursor;
+
+TextCursor text_cursor(const char *text);
+bool text_next(TextCursor *cursor, uint32_t *codepoint);
+bool font_glyph(FontFace face, uint32_t codepoint, Glyph *out);
+// The glyph a styled run places: without an image and with the style's missing advance where the face lacks one.
+Glyph text_glyph(FontFace face, uint32_t codepoint, const TextStyle *style);
+int text_width(const char *text, FontFace face, const TextStyle *style);
+void text_draw(SDL_Surface *surface, int x, int y, const char *text, FontFace face, const TextStyle *style, Uint8 hue, int value);
 
 void draw_font_hv_shadow(SDL_Surface *, int x, int y, const char *text, Font, FontAlignment, Uint8 hue, Sint8 value, bool black, int shadow_dist);
 void draw_font_hv_full_shadow(SDL_Surface *, int x, int y, const char *text, Font, FontAlignment, Uint8 hue, Sint8 value, bool black, int shadow_dist);

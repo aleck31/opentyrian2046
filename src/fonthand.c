@@ -18,6 +18,7 @@
  */
 #include "fonthand.h"
 #include "cjk_font.h"
+#include "font.h"
 
 #include "network.h"
 #include "nortsong.h"
@@ -71,35 +72,8 @@ void JE_dString(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 		cjk_font_draw(screen, x, y, s, font, RENDER_HV, 15, -3);
 		return;
 	}
-	const int defaultBrightness = -3;
-
-	int bright = 0;
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		switch (s[i])
-		{
-		case ' ':
-			x += 6;
-			break;
-
-		case '~':
-			bright = (bright == 0) ? 2 : 0;
-			break;
-
-		default:
-			if (sprite_id != -1)
-			{
-				blit_sprite_dark(screen, x + 2, y + 2, font, sprite_id, false);
-				blit_sprite_hv_unsafe(screen, x, y, font, sprite_id, 0xf, defaultBrightness + bright);
-
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 2, .missing_advance = 1, .shadow = 2 };
+	text_draw(screen, x, y, s, (FontFace)font, &style, 15, -3);
 }
 
 int JE_fontCenter(const char *s, unsigned int font)
@@ -110,19 +84,8 @@ int JE_fontCenter(const char *s, unsigned int font)
 int JE_textWidth(const char *s, unsigned int font)
 {
 	if (cjk_font_handles(s)) return cjk_font_width(s, font);
-	int x = 0;
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		if (s[i] == ' ')
-			x += 6;
-		else if (sprite_id != -1)
-			x += sprite(font, sprite_id)->width + 1;
-	}
-
-	return x;
+	static const TextStyle style = { .missing_advance = 1 };
+	return text_width(s, (FontFace)font, &style);
 }
 
 void JE_textShade(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, int brightness, unsigned int shadetype)
@@ -156,36 +119,11 @@ void JE_outText(SDL_Surface * screen, int x, int y, const char *s, unsigned int 
 		cjk_font_draw(screen, x, y, s, TINY_FONT, brightness < 0 ? RENDER_BLACK : RENDER_HV, colorbank, brightness);
 		return;
 	}
-
-	int bright = 0;
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		switch (s[i])
-		{
-		case ' ':
-			x += 6;
-			break;
-
-		case '~':
-			bright = (bright == 0) ? 4 : 0;
-			break;
-
-		default:
-			if (sprite_id != -1 && sprite_exists(TINY_FONT, sprite_id))
-			{
-				if (brightness >= 0)
-					blit_sprite_hv_unsafe(screen, x, y, TINY_FONT, sprite_id, colorbank, brightness + bright);
-				else
-					blit_sprite_dark(screen, x, y, TINY_FONT, sprite_id, true);
-
-				x += sprite(TINY_FONT, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 4 }, black = { .effect = RENDER_BLACK };
+	if (brightness >= 0)
+		text_draw(screen, x, y, s, FACE_TINY, &style, colorbank, brightness);
+	else
+		text_draw(screen, x, y, s, FACE_TINY, &black, 0, 0);
 }
 
 void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, unsigned int brightness, unsigned int font)
@@ -195,22 +133,8 @@ void JE_outTextModify(SDL_Surface * screen, int x, int y, const char *s, unsigne
 		cjk_font_draw(screen, x, y, s, font, RENDER_HV_BLEND, filter, brightness);
 		return;
 	}
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		if (s[i] == ' ')
-		{
-			x += 6;
-		}
-		else if (sprite_id != -1)
-		{
-			blit_sprite_hv_blend(screen, x, y, font, sprite_id, filter, brightness);
-
-			x += sprite(font, sprite_id)->width + 1;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV_BLEND, .missing_advance = 1 };
+	text_draw(screen, x, y, s, (FontFace)font, &style, filter, brightness);
 }
 
 void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigned int filter, int brightness, unsigned int font, JE_boolean shadow)
@@ -221,35 +145,9 @@ void JE_outTextAdjust(SDL_Surface * screen, int x, int y, const char *s, unsigne
 		cjk_font_draw(screen, x, y, s, font, RENDER_HV, filter, brightness);
 		return;
 	}
-
-	int bright = 0;
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		switch (s[i])
-		{
-		case ' ':
-			x += 6;
-			break;
-
-		case '~':
-			bright = (bright == 0) ? 4 : 0;
-			break;
-
-		default:
-			if (sprite_id != -1 && sprite_exists(TINY_FONT, sprite_id))
-			{
-				if (shadow)
-					blit_sprite_dark(screen, x + 2, y + 2, font, sprite_id, false);
-				blit_sprite_hv(screen, x, y, font, sprite_id, filter, brightness + bright);
-
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle plain = { .effect = RENDER_HV, .highlight = 4, .missing_advance = 1 },
+		shadowed = { .effect = RENDER_HV, .highlight = 4, .missing_advance = 1, .shadow = 2 };
+	text_draw(screen, x, y, s, (FontFace)font, shadow ? &shadowed : &plain, filter, brightness);
 }
 
 void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsigned int colorbank, unsigned int brightness, unsigned int font)
@@ -260,34 +158,8 @@ void JE_outTextAndDarken(SDL_Surface * screen, int x, int y, const char *s, unsi
 		cjk_font_draw(screen, x, y, s, font, RENDER_HV, colorbank, brightness);
 		return;
 	}
-
-	int bright = 0;
-
-	for (int i = 0; s[i] != '\0'; ++i)
-	{
-		int sprite_id = font_ascii[(unsigned char)s[i]];
-
-		switch (s[i])
-		{
-		case ' ':
-			x += 6;
-			break;
-
-		case '~':
-			bright = (bright == 0) ? 4 : 0;
-			break;
-
-		default:
-			if (sprite_id != -1 && sprite_exists(TINY_FONT, sprite_id))
-			{
-				blit_sprite_dark(screen, x + 1, y + 1, font, sprite_id, false);
-				blit_sprite_hv_unsafe(screen, x, y, font, sprite_id, colorbank, brightness + bright);
-
-				x += sprite(font, sprite_id)->width + 1;
-			}
-			break;
-		}
-	}
+	static const TextStyle style = { .effect = RENDER_HV_UNSAFE, .highlight = 4, .missing_advance = 1, .shadow = 1 };
+	text_draw(screen, x, y, s, (FontFace)font, &style, colorbank, brightness);
 }
 
 void JE_updateWarning(SDL_Surface * screen)

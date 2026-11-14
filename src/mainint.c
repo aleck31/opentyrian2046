@@ -110,15 +110,9 @@ void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 		return;
 	}
 
-	JE_integer maxloc, loc, z;
-	JE_shortint glowcol[60]; /* [1..60] */
-	JE_shortint glowcolc[60]; /* [1..60] */
-	JE_word textloc[60]; /* [1..60] */
-	JE_byte bank;
-
 	setDelay2(1);
 
-	bank = (warningRed) ? 7 : ((useLastBank) ? 15 : 14);
+	const Uint8 bank = (warningRed) ? 7 : ((useLastBank) ? 15 : 14);
 
 	if (s[0] == '\0')
 		return;
@@ -127,73 +121,61 @@ void JE_outCharGlow(JE_word x, JE_word y, const char *s)
 	{
 		JE_textShade(VGAScreen, x, y, s, bank, 0, PART_SHADE);
 		JE_showVGA();
+		return;
 	}
-	else
+
+	// Each glyph brightens from -8 to 10 and dims to 0 over 29 presentations, starting one presentation after the previous glyph.
+	static const TextStyle layout = { .missing_advance = 1 };
+	struct { const RenderImage *image; JE_word x; JE_shortint value, step; } *letters = malloc(strlen(s) * sizeof(*letters));
+	if (letters == NULL)
+		abort();
+	unsigned int count = 0;
+	JE_word letter_x = x;
+	uint32_t codepoint;
+	for (TextCursor cursor = text_cursor(s); text_next(&cursor, &codepoint); ++count)
 	{
-		maxloc = strlen(s);
-		for (z = 0; z < 60; z++)
-		{
-			glowcol[z] = -8;
-			glowcolc[z] = 1;
-		}
-
-		loc = x;
-		for (z = 0; z < maxloc; z++)
-		{
-			textloc[z] = loc;
-
-			int sprite_id = font_ascii[(unsigned char)s[z]];
-
-			if (s[z] == ' ')
-				loc += 6;
-			else if (sprite_id != -1)
-				loc += sprite(TINY_FONT, sprite_id)->width + 1;
-		}
-
-		for (loc = 0; (unsigned)loc < strlen(s) + 28; loc++)
-		{
-			if (!ESCPressed)
-			{
-				setDelay(frameCountMax);
-
-				NETWORK_KEEP_ALIVE();
-
-				int sprite_id = -1;
-
-				for (z = loc - 28; z <= loc; z++)
-				{
-					if (z >= 0 && z < maxloc)
-					{
-						sprite_id = font_ascii[(unsigned char)s[z]];
-
-						if (sprite_id != -1)
-						{
-							blit_sprite_hv(VGAScreen, textloc[z], y, TINY_FONT, sprite_id, bank, glowcol[z]);
-
-							glowcol[z] += glowcolc[z];
-							if (glowcol[z] > 9)
-								glowcolc[z] = -1;
-						}
-					}
-				}
-				if (sprite_id != -1 && --z < maxloc)
-					blit_sprite_dark(VGAScreen, textloc[z] + 1, y + 1, TINY_FONT, sprite_id, true);
-
-				if (JE_anyButton())
-					frameCountMax = 0;
-
-				do
-				{
-					if (levelWarningDisplay)
-						JE_updateWarning(VGAScreen);
-
-					SDL_Delay(16);
-				} while (!(getDelayTicks() == 0 || ESCPressed));
-
-				JE_showVGA();
-			}
-		}
+		const Glyph glyph = text_glyph(FACE_TINY, codepoint, &layout);
+		letters[count].image = glyph.image;
+		letters[count].x = letter_x;
+		letters[count].value = -8;
+		letters[count].step = 1;
+		letter_x += glyph.advance;
 	}
+
+	for (unsigned int loc = 0; loc < count + 28 && !ESCPressed; ++loc)
+	{
+		setDelay(frameCountMax);
+
+		NETWORK_KEEP_ALIVE();
+
+		for (unsigned int z = loc < 28 ? 0 : loc - 28; z <= loc && z < count; ++z)
+		{
+			if (letters[z].image == NULL)
+				continue;
+			render_blit(VGAScreen, letters[z].x, y, letters[z].image, RENDER_HV, bank << 4, letters[z].value, false);
+
+			letters[z].value += letters[z].step;
+			if (letters[z].value > 9)
+				letters[z].step = -1;
+		}
+		// The newest glyph's black shadow covers part of it until the next presentation redraws it.
+		if (loc < count && letters[loc].image != NULL)
+			render_blit(VGAScreen, letters[loc].x + 1, y + 1, letters[loc].image, RENDER_BLACK, 0, 0, false);
+
+		if (JE_anyButton())
+			frameCountMax = 0;
+
+		do
+		{
+			if (levelWarningDisplay)
+				JE_updateWarning(VGAScreen);
+
+			SDL_Delay(16);
+		} while (!(getDelayTicks() == 0 || ESCPressed));
+
+		JE_showVGA();
+	}
+	free(letters);
 }
 
 static bool helpSystemPage(Uint8 *topic, bool *restart);
