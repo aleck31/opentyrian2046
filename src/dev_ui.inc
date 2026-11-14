@@ -20,8 +20,20 @@ static struct
 	bool any;             // waits that publish nothing (text screens, wait_input) get Return
 	bool shop, pressed, toggle;
 	bool gameplay_key;    // one Return for gameplay, at the game-over banner
+	bool pad;             // answer on the first joystick, a virtual gamepad, instead of the keyboard
 	unsigned int keys;
 } front;
+
+// Holds a walk key on the virtual gamepad: arrows on the D-pad, Return as A, Escape as B; SDL_SCANCODE_UNKNOWN releases.
+static void front_pad(SDL_Scancode key)
+{
+	const Uint8 hat = key == SDL_SCANCODE_UP ? SDL_HAT_UP : key == SDL_SCANCODE_DOWN ? SDL_HAT_DOWN :
+	                  key == SDL_SCANCODE_LEFT ? SDL_HAT_LEFT : key == SDL_SCANCODE_RIGHT ? SDL_HAT_RIGHT : SDL_HAT_CENTERED;
+	if (joysticks < 1 || (key && hat == SDL_HAT_CENTERED && key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_ESCAPE)) abort();
+	if (!SDL_SetJoystickVirtualHat(joystick[0].handle, 0, hat) ||
+	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 0, key == SDL_SCANCODE_RETURN) ||
+	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 1, key == SDL_SCANCODE_ESCAPE)) abort();
+}
 
 static void front_start(FrontKey key, bool any)
 {
@@ -39,6 +51,7 @@ static void front_stop(void)
 
 void dev_harness_screen_poll(const char *screen, int page, int selection)
 {
+	menu_test_trace(screen, page, selection);
 	if (!front.key) return;
 	front.screen = screen;
 	front.page = page;
@@ -55,6 +68,7 @@ static bool front_events(bool clear_new)
 	{
 		keydown = false;
 		memset(keysactive, 0, sizeof(keysactive));
+		if (front.pad) front_pad(SDL_SCANCODE_UNKNOWN);
 		front.pressed = false;
 	}
 	const Uint64 frame = dev_harness_frame_number();
@@ -85,6 +99,12 @@ static bool front_events(bool clear_new)
 		key = SDL_SCANCODE_RETURN;
 	}
 	if (key == SDL_SCANCODE_UNKNOWN) return true;
+	if (front.pad)
+	{
+		front_pad(key);
+		front.pressed = true;
+		return true;
+	}
 	keysactive[key] = true;
 	lastkey_scan = key;
 	lastkey_mod = 0;

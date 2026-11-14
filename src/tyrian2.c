@@ -40,6 +40,7 @@
 #include "game_menu.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "lds_play.h"
 #include "loudness.h"
 #include "lvllib.h"
@@ -3523,7 +3524,7 @@ bool titleScreen(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("title", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStartFilter(0xF0);
 		JE_showVGA();
@@ -3552,11 +3553,10 @@ bool titleScreen(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || new_text || newmouse || mouseMoved));
+		} while (!(menu_new() || new_text || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -3603,11 +3603,11 @@ bool titleScreen(void)
 				done = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -3616,7 +3616,7 @@ bool titleScreen(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -3625,13 +3625,12 @@ bool titleScreen(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 

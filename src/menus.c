@@ -26,6 +26,7 @@
 #include "fonthand.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "mouse.h"
 #include "network.h"
 #include "nortsong.h"
@@ -111,7 +112,7 @@ bool gameplaySelect(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("gameplay", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -125,11 +126,10 @@ bool gameplaySelect(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -176,11 +176,11 @@ bool gameplaySelect(void)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -189,7 +189,7 @@ bool gameplaySelect(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -198,13 +198,12 @@ bool gameplaySelect(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -314,7 +313,7 @@ bool episodeSelect(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("episode", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -328,13 +327,12 @@ bool episodeSelect(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			NETWORK_KEEP_ALIVE();
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -380,11 +378,11 @@ bool episodeSelect(void)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -393,7 +391,7 @@ bool episodeSelect(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -402,13 +400,12 @@ bool episodeSelect(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -509,7 +506,7 @@ bool difficultySelect(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("difficulty", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -523,13 +520,12 @@ bool difficultySelect(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			NETWORK_KEEP_ALIVE();
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -622,11 +618,11 @@ bool difficultySelect(void)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -635,7 +631,7 @@ bool difficultySelect(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -644,13 +640,12 @@ bool difficultySelect(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -762,7 +757,7 @@ bool timedBattleSelect(void)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("timed", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -776,13 +771,12 @@ bool timedBattleSelect(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			NETWORK_KEEP_ALIVE();
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -829,11 +823,11 @@ bool timedBattleSelect(void)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
+			case MENU_ACTION_UP:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -842,7 +836,7 @@ bool timedBattleSelect(void)
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_DOWN:
 			{
 				JE_playSampleNum(S_CURSOR);
 
@@ -851,13 +845,12 @@ bool timedBattleSelect(void)
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				JE_playSampleNum(S_SPRING);
 
@@ -946,7 +939,7 @@ int resumeSelect(const char *mode, const SaveGame *save)
 #ifdef OPENTYRIAN_DEV_HARNESS
 		dev_harness_screen_poll("resume", 0, (int)selectedIndex);
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -960,11 +953,10 @@ int resumeSelect(const char *mode, const SaveGame *save)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		bool action = false;
 		bool cancel = false;
@@ -1005,21 +997,20 @@ int resumeSelect(const char *mode, const SaveGame *save)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_UP:
-			case SDL_SCANCODE_DOWN:
+			case MENU_ACTION_UP:
+			case MENU_ACTION_DOWN:
 				JE_playSampleNum(S_CURSOR);
 
 				selectedIndex = 1 - selectedIndex;
 				break;
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 				action = true;
 				break;
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 				JE_playSampleNum(S_SPRING);
 
 				cancel = true;

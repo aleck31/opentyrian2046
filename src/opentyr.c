@@ -40,6 +40,7 @@
 #include "joystick.h"
 #include "jukebox.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "loudness.h"
 #include "mainint.h"
 #include "menu_frames.h"
@@ -438,7 +439,7 @@ void setupMenu(void)
 		dev_harness_setup_poll(currentMenu, *selectedMenuItemIndex, currentPicker, pickerSelectedIndex,
 		                       currentPicker == MENU_ITEM_NONE ? 0 : menuItems[*selectedMenuItemIndex].getPickerItemsCount());
 #endif
-		service_SDL_events(true);
+		menu_poll(true);
 
 		JE_mouseStart();
 		JE_showVGA();
@@ -453,11 +454,10 @@ void setupMenu(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved || fullscreen_display != oldFullscreenDisplay));
+		} while (!(menu_new() || newmouse || mouseMoved || fullscreen_display != oldFullscreenDisplay));
 
 		if (currentPicker == MENU_ITEM_NONE)
 		{
@@ -544,11 +544,11 @@ void setupMenu(void)
 					currentMenu = menuParents[currentMenu];
 				}
 			}
-			else if (newkey)
+			else
 			{
-				switch (lastkey_scan)
+				switch (menu_action(MENU_KEYS_NAV))
 				{
-				case SDL_SCANCODE_UP:
+				case MENU_ACTION_UP:
 				{
 					JE_playSampleNum(S_CURSOR);
 
@@ -557,7 +557,7 @@ void setupMenu(void)
 						: *selectedMenuItemIndex - 1;
 					break;
 				}
-				case SDL_SCANCODE_DOWN:
+				case MENU_ACTION_DOWN:
 				{
 					JE_playSampleNum(S_CURSOR);
 
@@ -566,7 +566,7 @@ void setupMenu(void)
 						: *selectedMenuItemIndex + 1;
 					break;
 				}
-				case SDL_SCANCODE_LEFT:
+				case MENU_ACTION_LEFT:
 				{
 					switch (menuItems[*selectedMenuItemIndex].id)
 					{
@@ -589,7 +589,7 @@ void setupMenu(void)
 					}
 					break;
 				}
-				case SDL_SCANCODE_RIGHT:
+				case MENU_ACTION_RIGHT:
 				{
 					switch (menuItems[*selectedMenuItemIndex].id)
 					{
@@ -612,13 +612,12 @@ void setupMenu(void)
 					}
 					break;
 				}
-				case SDL_SCANCODE_SPACE:
-				case SDL_SCANCODE_RETURN:
+				case MENU_ACTION_CONFIRM:
 				{
 					action = true;
 					break;
 				}
-				case SDL_SCANCODE_ESCAPE:
+				case MENU_ACTION_BACK:
 				{
 					JE_playSampleNum(S_SPRING);
 
@@ -794,11 +793,11 @@ void setupMenu(void)
 					currentPicker = MENU_ITEM_NONE;
 				}
 			}
-			else if (newkey)
+			else
 			{
-				switch (lastkey_scan)
+				switch (menu_action(MENU_KEYS_NAV))
 				{
-				case SDL_SCANCODE_UP:
+				case MENU_ACTION_UP:
 				{
 					JE_playSampleNum(S_CURSOR);
 
@@ -809,7 +808,7 @@ void setupMenu(void)
 						: pickerSelectedIndex - 1;
 					break;
 				}
-				case SDL_SCANCODE_DOWN:
+				case MENU_ACTION_DOWN:
 				{
 					JE_playSampleNum(S_CURSOR);
 
@@ -820,13 +819,12 @@ void setupMenu(void)
 						: pickerSelectedIndex + 1;
 					break;
 				}
-				case SDL_SCANCODE_SPACE:
-				case SDL_SCANCODE_RETURN:
+				case MENU_ACTION_CONFIRM:
 				{
 					action = true;
 					break;
 				}
-				case SDL_SCANCODE_ESCAPE:
+				case MENU_ACTION_BACK:
 				{
 					JE_playSampleNum(S_SPRING);
 

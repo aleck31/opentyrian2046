@@ -79,7 +79,7 @@ void wait_input(JE_boolean keyboard, JE_boolean mouse, JE_boolean joystick)
 	while (!((keyboard && keydown) || (mouse && mousedown) || (joystick && joydown)))
 	{
 		SDL_Delay(SDL_POLL_INTERVAL);
-		push_joysticks_as_keyboard();
+		poll_joysticks();
 		service_SDL_events(false);
 
 #ifdef WITH_NETWORK

@@ -32,8 +32,8 @@ public class OpentyrianActivity extends SDLActivity
         if (getIntent().getBooleanExtra("profile", false)) {
             nativeSetenv("OPENTYRIAN_PROFILE", "1");
         }
-        if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene") || getIntent().hasExtra("input"))) {
-            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops", "texture_upload", "palette_test", "kernel_test", "raster_test", "raster_scale", "raster_scalar", "window"};
+        if (BuildConfig.DEV_HARNESS && (getIntent().hasExtra("demo") || getIntent().hasExtra("scene") || getIntent().hasExtra("input") || getIntent().hasExtra("menu_test"))) {
+            String[] keys = {"seed", "demo", "fast", "frames", "dump", "dump_frames", "golden", "golden_classic", "golden_crop", "no_overlays", "scene", "render_stall_ms", "replay_stall_ms", "force_history", "pacing_trace", "input", "record_input", "skip_seed", "view_trace", "perf_trace", "perf_seconds", "perf_art", "perf_cheat", "profile_ops", "texture_upload", "palette_test", "kernel_test", "raster_test", "raster_scale", "raster_scalar", "window", "menu_test"};
             for (String key : keys) {
                 String value = getIntent().getStringExtra(key);
                 if (value != null) {

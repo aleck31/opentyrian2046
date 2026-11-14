@@ -27,6 +27,7 @@
 #include "file.h"
 #include "pack.h"
 #include "mainint.h"
+#include "joystick.h"
 #include "keyboard.h"
 #include "config.h"
 #include "mouse.h"
@@ -153,10 +154,13 @@ static bool save_retry_start(void);
 static void save_load_report(void);
 static void save_test_init(void);
 static void save_retry_tick(void);
+static void menu_test_trace(const char *screen, int page, int selection);
+static void menu_test_init(void);
 
 #include "dev_input.inc"
 #include "dev_network.inc"
 #include "dev_ui.inc"
+#include "dev_menu_test.inc"
 #include "dev_extra.inc"
 #include "dev_saves.inc"
 #include "dev_perf.inc"
@@ -304,6 +308,7 @@ void dev_harness_init(void)
 	}
 	input_session_init();
 	save_test_init();
+	menu_test_init();
 	perf_init();
 	view_trace = getenv("OPENTYRIAN_VIEW_TRACE") && atoi(getenv("OPENTYRIAN_VIEW_TRACE"));
 	virtual_ticks = SDL_GetTicks();

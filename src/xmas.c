@@ -21,6 +21,7 @@
 #include "font.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "mouse.h"
 #include "palette.h"
 #include "sprite.h"
@@ -155,7 +156,7 @@ bool xmas_prompt(void)
 				restart = false;
 			}
 
-			service_SDL_events(true);
+			menu_poll(true);
 
 			JE_mouseStart();
 			JE_showVGA();
@@ -166,11 +167,10 @@ bool xmas_prompt(void)
 			Uint16 oldMouseX = mouse_x;
 			Uint16 oldMouseY = mouse_y;
 
-			push_joysticks_as_keyboard();
-			service_SDL_events(false);
+			menu_poll(false);
 
 			mouseMoved = mouse_x != oldMouseX || mouse_y != oldMouseY;
-		} while (!(newkey || newmouse || mouseMoved));
+		} while (!(menu_new() || newmouse || mouseMoved));
 
 		// Handle interaction.
 
@@ -209,31 +209,30 @@ bool xmas_prompt(void)
 				cancel = true;
 			}
 		}
-		else if (newkey)
+		else
 		{
-			switch (lastkey_scan)
+			switch (menu_action(MENU_KEYS_NAV))
 			{
-			case SDL_SCANCODE_LEFT:
+			case MENU_ACTION_LEFT:
 			{
 				selectedIndex = selectedIndex == 0
 					? COUNTOF(choices) - 1
 					: selectedIndex - 1;
 				break;
 			}
-			case SDL_SCANCODE_RIGHT:
+			case MENU_ACTION_RIGHT:
 			{
 				selectedIndex = selectedIndex == COUNTOF(choices) - 1
 					? 0
 					: selectedIndex + 1;
 				break;
 			}
-			case SDL_SCANCODE_SPACE:
-			case SDL_SCANCODE_RETURN:
+			case MENU_ACTION_CONFIRM:
 			{
 				action = true;
 				break;
 			}
-			case SDL_SCANCODE_ESCAPE:
+			case MENU_ACTION_BACK:
 			{
 				cancel = true;
 				break;

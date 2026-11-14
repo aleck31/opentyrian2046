@@ -21,6 +21,7 @@
 #include "font.h"
 #include "joystick.h"
 #include "keyboard.h"
+#include "menu_input.h"
 #include "lds_play.h"
 #include "loudness.h"
 #include "mtrand.h"
@@ -33,6 +34,13 @@
 #include "video.h"
 
 #include <stdio.h>
+
+// Keys keep their own meaning; a gamepad's actions stand for the keys below: confirm plays the next song, back quits.
+static const SDL_Scancode gamepad_keys[] = {
+	[MENU_ACTION_UP] = SDL_SCANCODE_UP, [MENU_ACTION_DOWN] = SDL_SCANCODE_DOWN,
+	[MENU_ACTION_LEFT] = SDL_SCANCODE_LEFT, [MENU_ACTION_RIGHT] = SDL_SCANCODE_RIGHT,
+	[MENU_ACTION_CONFIRM] = SDL_SCANCODE_RETURN, [MENU_ACTION_BACK] = SDL_SCANCODE_ESCAPE,
+};
 
 void jukebox(void)  // FKA Setup.jukeboxGo
 {
@@ -94,8 +102,7 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 		// starlib input needs to be rewritten
 		JE_starlib_main();
 
-		push_joysticks_as_keyboard();
-		service_SDL_events(true);
+		menu_poll(true);
 
 		if (!hide_text)
 		{
@@ -126,9 +133,10 @@ void jukebox(void)  // FKA Setup.jukeboxGo
 		if (JE_mousePosition(&x, &y) > 0)
 			trigger_quit = true;
 
-		if (newkey)
+		const SDL_Scancode key = newkey ? lastkey_scan : gamepad_keys[menu_action(MENU_KEYS_NONE)];
+		if (key != SDL_SCANCODE_UNKNOWN)
 		{
-			switch (lastkey_scan)
+			switch (key)
 			{
 #ifdef APPLETV
             case SDL_SCANCODE_RETURN:

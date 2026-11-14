@@ -347,6 +347,11 @@ static SDL_Scancode extra_map_key(void)
 
 void dev_harness_setup_poll(int menu, int selection, int picker, int picker_selection, int picker_count)
 {
+	if (menu_test.mode)
+	{
+		dev_harness_screen_poll("setup", menu, selection);
+		return;
+	}
 	if (i18n_setup_fixture)
 	{
 		i18n_setup_menu = menu;
