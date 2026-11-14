@@ -50,8 +50,6 @@
 typedef struct
 {
 	Uint16 width, height;
-	Uint16 size;
-	Uint8 *data;
 	RenderImage image;
 }
 Sprite;
@@ -74,7 +72,7 @@ static inline Sprite *sprite(unsigned int table, unsigned int index)
 
 static inline bool sprite_exists(unsigned int table, unsigned int index)
 {
-	return (sprite(table, index)->data != NULL);
+	return sprite(table, index)->image.pixels != NULL;
 }
 static inline Uint16 get_sprite_width(unsigned int table, unsigned int index)
 {
@@ -85,8 +83,8 @@ static inline Uint16 get_sprite_height(unsigned int table, unsigned int index)
 	return (sprite_exists(table, index) ? sprite(table, index)->height : 0);
 }
 
+// Binds table `table` from the pack's img/<filename>.
 void load_sprites_file(unsigned int table, const char *filename);
-void load_sprites(unsigned int table, FILE *f);
 void free_sprites(unsigned int table);
 
 void blit_sprite(SDL_Surface *, int x, int y, unsigned int table, unsigned int index); // JE_newDrawCShapeNum
@@ -96,10 +94,9 @@ void blit_sprite_hv(SDL_Surface *, int x, int y, unsigned int table, unsigned in
 void blit_sprite_hv_blend(SDL_Surface *, int x, int y, unsigned int table, unsigned int index, Uint8 hue, Sint8 value); // JE_newDrawCShapeModify
 void blit_sprite_dark(SDL_Surface *, int x, int y, unsigned int table, unsigned int index, bool black); // JE_newDrawCShapeDarken, JE_newDrawCShapeShadow
 
+// Cells 1..count of a 12x14 sheet.
 typedef struct
 {
-	size_t size;
-	Uint8 *data;
 	unsigned int count;
 	RenderImage *images;
 }
@@ -132,11 +129,10 @@ void JE_loadCompShapes(Sprite2_array *, char s, char s2);
 void JE_loadCompShapes(Sprite2_array *, char s);
 #endif
 
-void JE_loadCompShapesB(Sprite2_array *, FILE *f);
+// Decodes an original Sprite2 sheet (a user's custom ship): classic planes only; false when malformed.
+bool sprite2_decode(Sprite2_array *, const Uint8 *data, size_t size);
 
 void free_sprite2s(Sprite2_array *);
-// Applies the companion of `name` in `dir`, or of the pack's raw entry when `dir` is NULL.
-void hd_sprite2_load(Sprite2_array *, const char *dir, const char *name);
 
 void blit_sprite2(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);
 void blit_sprite2_clip(SDL_Surface *, int x, int y, Sprite2_array, unsigned int index);

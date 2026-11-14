@@ -34,7 +34,6 @@
 #include "pack.h"
 #include "font.h"
 #include "fonthand.h"
-#include "hd_assets.h"
 #include "helptext.h"
 #include "i18n.h"
 #include "joystick.h"
@@ -144,16 +143,6 @@ static const char * getDisplayPickerItem(size_t i, char *buffer, size_t bufferSi
 }
 #endif
 
-static size_t getArtPickerItemsCount(void)
-{
-	return 2;
-}
-
-static const char *getArtPickerItem(size_t i, char *buffer, size_t bufferSize)
-{
-	return i ? "Classic" : "HD";
-}
-
 static size_t getHazePickerItemsCount(void)
 {
 	return 2;
@@ -210,7 +199,6 @@ void setupMenu(void)
 		MENU_ITEM_JUKEBOX,
 		MENU_ITEM_DESTRUCT,
 		MENU_ITEM_DISPLAY,
-		MENU_ITEM_ART,
 		MENU_ITEM_HAZE,
 		MENU_ITEM_MUSIC_VOLUME,
 		MENU_ITEM_SOUND_VOLUME,
@@ -260,7 +248,6 @@ void setupMenu(void)
 #ifdef SETUP_DISPLAY_ITEM
 				{ MENU_ITEM_DISPLAY, "Display:", "Change the display mode.", getDisplayPickerItemsCount, getDisplayPickerItem },
 #endif
-				{ MENU_ITEM_ART, "Art:", "Choose HD or classic artwork.", getArtPickerItemsCount, getArtPickerItem },
 				{ MENU_ITEM_HAZE, "Haze:", "Dims the wide view outside the classic playfield.", getHazePickerItemsCount, getHazePickerItem },
 				{ MENU_ITEM_DONE, "Done", "Return to the previous menu.", NULL, NULL },
 				{ -1, NULL, NULL, NULL, NULL }
@@ -280,7 +267,7 @@ void setupMenu(void)
 
 	char buffer[100];
 
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else
@@ -367,10 +354,6 @@ void setupMenu(void)
 
 			case MENU_ITEM_LANGUAGE:
 				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, getLanguagePickerItem(i18n_chinese ? 1 : 0, NULL, 0), normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
-				break;
-
-			case MENU_ITEM_ART:
-				draw_font_hv_shadow(VGAScreen, xMenuItemValue, y, hd_art_enabled ? "HD" : "Classic", normal_font, left_aligned, 15, -3 + (selected ? 2 : 0), false, 2);
 				break;
 
 			case MENU_ITEM_HAZE:
@@ -698,11 +681,6 @@ void setupMenu(void)
 					currentPicker = selectedMenuItemId;
 					pickerSelectedIndex = i18n_chinese ? 1 : 0;
 					break;
-				case MENU_ITEM_ART:
-					JE_playSampleNum(S_CLICK);
-					currentPicker = selectedMenuItemId;
-					pickerSelectedIndex = hd_art_enabled ? 0 : 1;
-					break;
 				case MENU_ITEM_HAZE:
 					JE_playSampleNum(S_CLICK);
 					currentPicker = selectedMenuItemId;
@@ -851,11 +829,6 @@ void setupMenu(void)
 				case MENU_ITEM_LANGUAGE:
 					i18n_chinese = pickerSelectedIndex == 1;
 					save_opentyrian_config();
-					break;
-				case MENU_ITEM_ART:
-					hd_art_enabled = pickerSelectedIndex == 0;
-					save_opentyrian_config();
-					restart = true;
 					break;
 				case MENU_ITEM_HAZE:
 					haze_setting = pickerSelectedIndex == 0;
@@ -1200,8 +1173,8 @@ int main(int argc, char *argv[])
 	// Tyrian 2000 requires help text to be loaded before the configuration,
 	// because the default high score names are stored in help text
     JE_paramCheck(argc, (char **)argv);
-	pack_open(pack_locate());
 	diagnostics_enabled = getenv("OPENTYRIAN_PROFILE") && atoi(getenv("OPENTYRIAN_PROFILE"));
+	pack_open(pack_locate());
 	atexit(diagnostics_report);
 
 	if (!override_xmas) // arg handler may override
@@ -1225,7 +1198,7 @@ int main(int argc, char *argv[])
     init_keyboard();
     init_joysticks();
 
-    if (xmas && (!pack_has("tyrianc.shp") || !pack_has("voicesc.snd")))
+    if (xmas && (!pack_has("img/tyrianc.shp") || !pack_has("voicesc.snd")))
 	{
 		xmas = false;
 

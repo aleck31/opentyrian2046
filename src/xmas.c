@@ -61,7 +61,7 @@ bool xmas_prompt(void)
 		"No",
 	};
 	
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);  // need mouse pointer sprites
 #else

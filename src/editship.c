@@ -19,8 +19,13 @@
 #include "editship.h"
 
 #include "config.h"
+#include "digest.h"
 #include "file.h"
 #include "opentyr.h"
+#include "pack.h"
+
+#include <stdlib.h>
+#include <string.h>
 
 #define SAS (sizeof(JE_ShipsType) - 4)
 
@@ -29,9 +34,8 @@ const JE_byte extraCryptKey[10] = { 58, 23, 16, 192, 254, 82, 113, 147, 62, 99 }
 JE_boolean extraAvail;
 JE_ShipsType extraShips;
 Sprite2_array extraShapes;
-JE_word extraShapeSize;
 
-void JE_decryptShips(void)
+static bool decrypt_ships(void)
 {
 	JE_boolean correct = true;
 	JE_ShipsType s2;
@@ -68,30 +72,61 @@ void JE_decryptShips(void)
 	if (extraShips[SAS + 3] != y)
 		correct = false;
 	
-	if (!correct)
-		exit(255);
-	
-	memcpy(extraShips, s2, sizeof(extraShips));
+	if (correct)
+		memcpy(extraShips, s2, sizeof(extraShips));
+	return correct;
 }
 
+const char *custom_ship_directory(void)
+{
+#if defined(ANDROID) || defined(__ANDROID__)
+	return SDL_GetAndroidExternalStoragePath();
+#else
+	return get_user_directory();
+#endif
+}
+
+// A custom ship is a user's newsh$.shp: a Sprite2 sheet followed by the encrypted ship records.
 void JE_loadExtraShapes(void)
 {
-#ifdef __CDROM__
-    FILE *f = dir_fopen(get_user_directory(), "newshq.shp", "rb");
-#else
-	FILE *f = dir_fopen(get_user_directory(), "newsh$.shp", "rb");
-#endif
-
-	if (f)
+	const char *directory = custom_ship_directory();
+	extraAvail = false;
+	free_sprite2s(&extraShapes);
+	FILE *f = directory ? dir_fopen(directory, "newsh$.shp", "rb") : NULL;
+	if (!f)
+		return;
+	Uint8 *data = NULL;
+	long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+	if (size > (long)sizeof(extraShips) && size <= 1024 * 1024 && fseek(f, 0, SEEK_SET) == 0 && (data = malloc(size)))
 	{
-		extraAvail = true;
-		extraShapeSize = ftell_eof(f) - sizeof(extraShips);
-		free_sprite2s(&extraShapes);
-		extraShapes.size = extraShapeSize;
-		JE_loadCompShapesB(&extraShapes, f);
-		hd_sprite2_load(&extraShapes, get_user_directory(), "newsh$.shp");
-		fread_die(extraShips, sizeof(extraShips), 1, f);
-		JE_decryptShips();
-		efclose(f);
+		if (fread(data, 1, size, f) == (size_t)size)
+		{
+			const size_t sheet = size - sizeof(extraShips);
+			memcpy(extraShips, data + sheet, sizeof(extraShips));
+			// The shipped sheet itself binds the pack's cells, HD planes included; any other draws its own pixels.
+			Uint8 digest[32];
+			Digest hash;
+			digest_init(&hash, 256);
+			digest_update(&hash, data, size);
+			digest_final(&hash, digest);
+			PackBank shipped;
+			bool decoded;
+			if (pack_bank("img/newsh$.shp", &shipped) && !memcmp(digest, shipped.identity, 32))
+			{
+				JE_loadCompShapes(&extraShapes, '$');
+				decoded = true;
+			}
+			else
+				decoded = sprite2_decode(&extraShapes, data, sheet);
+			extraAvail = decoded && extraShapes.count && decrypt_ships();
+			if (!extraAvail)
+				free_sprite2s(&extraShapes);
+		}
 	}
+	if (extraAvail)
+		SDL_Log("Custom ship %s/newsh$.shp: %u cells", directory, extraShapes.count);
+	else
+		SDL_Log("Custom ship %s/newsh$.shp is not a valid ship file; ignored", directory);
+	free(data);
+	fclose(f);
 }

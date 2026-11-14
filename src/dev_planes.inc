@@ -1,8 +1,8 @@
-/* OPENTYRIAN_RASTER_TEST=planes writes the planes of every image, as the engine binds them through the companions, to
- * OPENTYRIAN_DUMP, one sorted line each: "<pack entry> <group> <slot> <w>x<h> <flags> <classic> <hd>". Flags are A
- * (authored) and B (blank tile), or "-"; frame tables append /span/dx/dy. Classic and HD are SHA-1s of a physical plane
- * pair (indices, then coverage), or "-" for none. Each .shp entry adds "<entry> <group> count <n>", the slot count the
- * engine uses. planes-pack writes the same lines for every image the pack holds. */
+/* OPENTYRIAN_RASTER_TEST=planes writes the planes of every image, as the engine's loaders bind them, to OPENTYRIAN_DUMP,
+ * one sorted line each: "<pack entry> <group> <slot> <w>x<h> <flags> <classic> <hd>". Flags are A (authored) and B
+ * (blank tile), or "-"; frame tables append /span/dx/dy. Classic and HD are SHA-1s of a physical plane pair (indices,
+ * then coverage), or "-" for none. Each .shp entry adds "<entry> <group> count <n>", the slot count the engine uses.
+ * planes-pack writes the same lines for every image the pack holds. v1.0's companion path wrote the reference. */
 
 static char **plane_lines;
 static size_t plane_line_count, plane_line_capacity;
@@ -72,7 +72,7 @@ static void planes_ship_frame(const char *source, unsigned int slot)
 		const unsigned int index = slot + quadrant[q];
 		if (index > spriteSheet9.count) abort();
 		const RenderImage *cell = &spriteSheet9.images[index - 1];
-		authored += cell->content_override;
+		authored += cell->authored;
 		any_hd |= cell->hd_pixels != NULL;
 		for (int y = 0; y < 28; ++y)
 			for (int x = 0; x < 24; ++x)
@@ -104,7 +104,7 @@ static void planes_main_shapes(const char *file)
 			if (sprite_exists(table, slot))
 			{
 				const RenderImage *image = &sprite(table, slot)->image;
-				planes_image(source, table, slot, image, planes_flags(image->content_override, false), true);
+				planes_image(source, table, slot, image, planes_flags(image->authored, false), true);
 			}
 	}
 	const Sprite2_array *sheets[] = { &spriteSheet8, &spriteSheet9, &spriteSheet10, &spriteSheet11, &spriteSheet12, &spriteSheetT2000 };
@@ -114,37 +114,29 @@ static void planes_main_shapes(const char *file)
 		for (unsigned int slot = 1; slot <= sheets[block]->count; ++slot)
 		{
 			const RenderImage *image = &sheets[block]->images[slot - 1];
-			planes_image(source, block + 7, slot, image, planes_flags(image->content_override, false), true);
+			planes_image(source, block + 7, slot, image, planes_flags(image->authored, false), true);
 		}
 	}
 	for (unsigned int i = 0; i < COUNTOF(planes_ship_frames); ++i)
 		planes_ship_frame(frames, planes_ship_frames[i]);
 }
 
+// Tiles bind as JE_loadMap binds them, every ordinal of the bank.
 static void planes_tiles(char bank)
 {
-	char name[32], source[48];
-	snprintf(name, sizeof(name), "shapes%c.dat", bank);
-	snprintf(source, sizeof(source), "img/%s", name);
-	FILE *file = pack_fopen_die(name);
-	HDBank *companion = hd_bank_open(NULL, name, 3);
+	char source[48];
+	snprintf(source, sizeof(source), "img/shapes%c.dat", bank);
+	PackBank tiles;
+	if (!pack_bank(source, &tiles)) abort();
 	for (unsigned int tile = 0; tile < 600; ++tile)
 	{
-		Uint8 pixels[24 * 28] = { 0 }, coverage[24 * 28];
-		bool blank;
-		fread_bool_die(&blank, file);
-		if (!blank)
-			fread_u8_die(pixels, sizeof(pixels), file);
-		for (unsigned int i = 0; i < sizeof(coverage); ++i)
-			coverage[i] = pixels[i] != 0;
+		PackImage record;
 		RenderImage image = { 0 };
-		render_image_init(&image, 24, 28, pixels, coverage);
-		hd_bank_apply(companion, 0, tile, &image);
-		planes_image(source, 0, tile, &image, planes_flags(image.content_override, blank), true);
+		if (!pack_image(&tiles, 0, tile, &record)) abort();
+		pack_image_bind(&image, &tiles, &record);
+		planes_image(source, 0, tile, &image, planes_flags(image.authored, record.flags & PACK_BLANK), true);
 		render_image_free(&image);
 	}
-	hd_bank_close(companion);
-	efclose(file);
 }
 
 static const char *planes_ui_source;
@@ -187,7 +179,7 @@ static void fixture_planes(void)
 		JE_loadCompShapes(&sheet, *bank);
 		planes_add("%s %02u count %u", source, 0, sheet.count);
 		for (unsigned int slot = 1; slot <= sheet.count; ++slot)
-			planes_image(source, 0, slot, &sheet.images[slot - 1], planes_flags(sheet.images[slot - 1].content_override, false), true);
+			planes_image(source, 0, slot, &sheet.images[slot - 1], planes_flags(sheet.images[slot - 1].authored, false), true);
 		free_sprite2s(&sheet);
 	}
 	for (const char *bank = ")wxyz"; *bank; ++bank)
@@ -197,7 +189,7 @@ static void fixture_planes(void)
 		char source[32];
 		snprintf(source, sizeof(source), "img/tyrian.pic#%u", number);
 		const RenderImage *image = picture_image(number);
-		planes_image(source, 0, number, image, planes_flags(image->content_override, false), true);
+		planes_image(source, 0, number, image, planes_flags(image->authored, false), true);
 	}
 	planes_ui_source = "ui/hud2046";
 	hud_art_each(planes_ui_piece);

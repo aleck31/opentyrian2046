@@ -2,7 +2,7 @@
 #include "render.h"
 #include "raster_kernels.h"
 #include "display_list.h"
-#include "hd_assets.h"
+#include "pack.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -237,7 +237,7 @@ void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, in
 	}
 }
 
-void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
+void render_image_wrap(RenderImage *image, int width, int height, const Uint8 *planes)
 {
 	image->lifetime = calloc(1, sizeof(*image->lifetime));
 	if (!image->lifetime) abort();
@@ -245,21 +245,27 @@ void render_image_init(RenderImage *image, int width, int height, const Uint8 *p
 	image->lifetime->generation = ++image_generation;
 	image->generation = image->lifetime->generation;
 	image->hd_pixels = image->hd_coverage = NULL;
-	image->content_override = false;
-	image->width = width * 2;
-	image->height = height * 2;
-	const size_t count = (size_t)image->width * image->height;
-	image->pixels = malloc(2 * count);
-	if (!image->pixels)
+	image->authored = false;
+	image->width = width;
+	image->height = height;
+	image->pixels = planes;
+	image->coverage = planes + (size_t)width * height;
+}
+
+void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage)
+{
+	const size_t count = (size_t)width * height * 4;
+	Uint8 *planes = malloc(2 * count);
+	if (!planes)
 		abort();
-	image->coverage = image->pixels + count;
-	for (int y = 0; y < image->height; ++y)
-		for (int x = 0; x < image->width; ++x)
+	for (int y = 0; y < 2 * height; ++y)
+		for (int x = 0; x < 2 * width; ++x)
 		{
 			const int src = (y / 2) * width + x / 2;
-			image->pixels[y * image->width + x] = pixels[src];
-			image->coverage[y * image->width + x] = coverage[src];
+			planes[y * 2 * width + x] = pixels[src];
+			planes[count + y * 2 * width + x] = coverage[src];
 		}
+	render_image_wrap(image, 2 * width, 2 * height, planes);
 }
 
 static Uint8 *mirror_planes(const Uint8 *planes, int width, int height)
@@ -291,13 +297,21 @@ void render_image_mirror(RenderImage *image, const RenderImage *source)
 	}
 }
 
+static void release_planes(const Uint8 *planes)
+{
+	if (!pack_contains(planes))
+		free((void *)planes);
+}
+
 static void release_lifetime(RenderImageLifetime *lifetime)
 {
 	assert(lifetime->references);
 	if (--lifetime->references == 0)
 	{
-		free(lifetime->released.pixels);
-		free(lifetime->released.hd_pixels);
+		release_planes(lifetime->released.pixels);
+		// Images without original pixels use their HD planes as both.
+		if (lifetime->released.hd_pixels != lifetime->released.pixels)
+			release_planes(lifetime->released.hd_pixels);
 		free(lifetime);
 	}
 }
@@ -323,7 +337,7 @@ RenderPlanes render_planes_retain(const RenderImage *image, int scale)
 {
 	assert(image->lifetime && image->lifetime->references);
 	assert(image->generation == image->lifetime->generation);
-	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && scale == 2));
+	const bool hd = image->hd_pixels && (image->authored || scale == 2);
 	++image->lifetime->references;
 	return (RenderPlanes){ hd ? image->hd_pixels : image->pixels, image->lifetime, image->width, image->height, hd };
 }
@@ -514,7 +528,7 @@ void render_blit(SDL_Surface *surface, int x, int y, const RenderImage *image, R
 		return;
 	}
 	RenderTarget target = render_target(surface);
-	const bool hd = image->hd_pixels && (image->content_override || (hd_art_enabled && target.scale == 2));
+	const bool hd = image->hd_pixels && (image->authored || target.scale == 2);
 	const RenderPlanes planes = { hd ? image->hd_pixels : image->pixels, NULL, image->width, image->height, hd };
 	render_blit_planes(target, x, y, &planes, effect, hue, value, clip);
 }

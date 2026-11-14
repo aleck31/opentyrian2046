@@ -1,4 +1,3 @@
-#include "hd_assets.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
  * Copyright (C) 2007-2009  The OpenTyrian Development Team
@@ -31,50 +30,26 @@
 void JE_loadPCX(const char *file) // this is only meant to load tshp2.pcx
 {
 	menu_frames_clear();
-	Uint8 pixels[320 * 200], coverage[320 * 200];
-	memset(coverage, 1, sizeof(coverage));
-    FILE *f = pack_fopen_die(file);
-	efseek(f, -769, SEEK_END);
-
-	Uint8 temp;
-	fread_u8_die(&temp, 1, f);
-	if (temp == 12)
+	char name[40];
+	PackBank bank;
+	PackImage record;
+	snprintf(name, sizeof(name), "img/%s", file);
+	if (!pack_bank(name, &bank) || !pack_image(&bank, 0, 0, &record))
+		pack_fail("a PCX picture is missing");
+	// The original's palette, when it has one, is a raw entry beside the image.
+	snprintf(name, sizeof(name), "%s.pal", file);
+	const PackEntry *palette = pack_find(name, PACK_RAW);
+	if (palette)
 	{
+		size_t size;
+		const Uint8 *rgb = pack_bytes(palette, &size);
+		if (size != 768)
+			pack_fail("a PCX palette is damaged");
 		for (int i = 0; i < 256; i++)
-		{
-			Uint8 rgb[3];
-			fread_u8_die(rgb, 3, f);
-			colors[i].r = rgb[0];
-			colors[i].g = rgb[1];
-			colors[i].b = rgb[2];
-		}
+			colors[i] = (SDL_Color){ rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2], colors[i].a };
 	}
-	
-	efseek(f, 128, SEEK_SET);
-
-	for (int i = 0; i < 320 * 200; )
-	{
-		Uint8 color;
-		fread_u8_die(&color, 1, f);
-		int count = 1;
-		if ((color & 192) == 192)
-		{
-			count = color & 63;
-			fread_u8_die(&color, 1, f);
-		}
-		while (count--)
-		{
-			pixels[i] = color;
-			++i;
-		}
-	}
-
-	efclose(f);
 	RenderImage image = { 0 };
-	render_image_init(&image, 320, 200, pixels, coverage);
-	HDBank *bank = hd_bank_open(NULL, file, 7);
-	hd_bank_apply(bank, 0, 0, &image);
-	hd_bank_close(bank);
+	pack_image_bind(&image, &bank, &record);
 	render_blit(VGAScreen, 0, 0, &image, RENDER_COPY, 0, 0, true);
 	render_image_free(&image);
 }

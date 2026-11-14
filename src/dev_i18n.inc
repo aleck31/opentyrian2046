@@ -158,7 +158,7 @@ static void fixture_i18n_font(void)
 	// 13 wide and other glyphs 10, the story face's 10x9 at density 1 with the tiny font's Latin; CP437 text never takes a CJK glyph.
 	Glyph tiny, normal, glyph;
 	if (!font_glyph(FACE_TINY, 0x4e2d, &tiny) || tiny.advance != 6 || tiny.image->width != 16 || tiny.image->height != 16 ||
-	    !tiny.image->hd_pixels || !tiny.image->content_override ||
+	    !tiny.image->hd_pixels || !tiny.image->authored ||
 	    !font_glyph(FACE_NORMAL, 0x4e2d, &normal) || normal.advance != 13 || normal.image->width != 24 || normal.image->height != 20 ||
 	    normal.image->hd_pixels || font_glyph(FACE_LARGE, 0x4e2d, &glyph) || font_glyph(FACE_TINY, '~', &glyph) ||
 	    JE_textWidth("中文", TINY_FONT) != 12 || JE_textWidth("中文", SMALL_FONT_SHAPES) != 26 || JE_textWidth("资料", SMALL_FONT_SHAPES) != 20 ||

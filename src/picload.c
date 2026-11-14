@@ -19,7 +19,6 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "picload.h"
-#include "hd_assets.h"
 
 #include "file.h"
 #include "pack.h"
@@ -35,55 +34,31 @@
 
 static RenderImage pictures[PCX_NUM];
 
-static void load_pictures(void)
+// Picture `number` (from 1), bound from the pack on first use and kept.
+static const RenderImage *picture(unsigned int number)
 {
-	FILE *file = pack_fopen_die("tyrian.pic");
-	Uint16 count;
-	fread_u16_die(&count, 1, file);
-	fread_s32_die(pcxpos, PCX_NUM, file);
-	pcxpos[PCX_NUM] = (JE_longint)ftell_eof(file);
-	HDBank *bank = hd_bank_open(NULL, "tyrian.pic", 4);
-	Uint8 pixels[320 * 200], coverage[320 * 200];
-	memset(coverage, 1, sizeof(coverage));
-	for (unsigned int picture = 0; picture < PCX_NUM; ++picture)
+	RenderImage *image = &pictures[number - 1];
+	if (!image->pixels)
 	{
-		unsigned int size = pcxpos[picture + 1] - pcxpos[picture];
-		Uint8 *buffer = malloc(size), *p = buffer;
-		if (!buffer)
-			abort();
-		efseek(file, pcxpos[picture], SEEK_SET);
-		fread_u8_die(buffer, size, file);
-		for (int i = 0; i < 320 * 200; )
-		{
-			int run = 1;
-			Uint8 color = *p++;
-			if ((color & 192) == 192)
-			{
-				run = color & 63;
-				color = *p++;
-			}
-			while (run-- && i < 320 * 200)
-				pixels[i++] = color;
-		}
-		render_image_init(&pictures[picture], 320, 200, pixels, coverage);
-		hd_bank_apply(bank, 0, picture + 1, &pictures[picture]);
-		free(buffer);
+		char name[24];
+		PackBank bank;
+		PackImage record;
+		snprintf(name, sizeof(name), "img/tyrian.pic#%u", number);
+		if (!pack_bank(name, &bank) || !pack_image(&bank, 0, number, &record))
+			pack_fail("a picture is missing");
+		pack_image_bind(image, &bank, &record);
 	}
-	hd_bank_close(bank);
-	efclose(file);
+	return image;
 }
 
 void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 {
 	DIAGNOSTIC_SCOPE(DIAG_COMPOSITION);
-	if (!pictures[0].pixels)
-		load_pictures();
 	if (PCXnumber < 1 || PCXnumber > PCX_NUM)
 		return;
 	menu_frames_picture(PCXnumber);
-	--PCXnumber;
-	render_blit(screen, 0, 0, &pictures[PCXnumber], RENDER_COPY, 0, 0, true);
-	memcpy(colors, palettes[pcxpal[PCXnumber]], sizeof(colors));
+	render_blit(screen, 0, 0, picture(PCXnumber), RENDER_COPY, 0, 0, true);
+	memcpy(colors, palettes[pcxpal[PCXnumber - 1]], sizeof(colors));
 	if (storepal)
 		set_palette(colors, 0, 255);
 }
@@ -91,9 +66,7 @@ void JE_loadPic(SDL_Surface *screen, JE_byte PCXnumber, JE_boolean storepal)
 #ifdef OPENTYRIAN_DEV_HARNESS
 const RenderImage *picture_image(unsigned int number)
 {
-	if (!pictures[0].pixels)
-		load_pictures();
-	return number >= 1 && number <= PCX_NUM ? &pictures[number - 1] : NULL;
+	return number >= 1 && number <= PCX_NUM ? picture(number) : NULL;
 }
 #endif
 

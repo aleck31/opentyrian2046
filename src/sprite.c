@@ -17,7 +17,6 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  */
 #include "sprite.h"
-#include "hd_assets.h"
 
 #include "file.h"
 #include "pack.h"
@@ -46,94 +45,57 @@ Sprite2_array spriteSheet11;
 Sprite2_array spriteSheet12;
 Sprite2_array spriteSheetT2000;
 
-static void decode_sprite(Sprite *sprite)
+static void pack_missing(const char *name)
 {
-	const int size = sprite->width * sprite->height;
-	Uint8 *pixels = calloc(size, 1), *coverage = calloc(size, 1);
-	int offset = 0, x = 0;
-	for (unsigned int i = 0; i < sprite->size; ++i)
+	char what[64];
+	snprintf(what, sizeof(what), "%s is missing", name);
+	pack_fail(what);
+}
+
+// Binds sprite table `table` from group `group` of a bank: slot count from the group, one image per populated slot.
+static void bind_sprites(unsigned int table, const PackBank *bank, unsigned int group)
+{
+	free_sprites(table);
+	sprite_table[table].count = pack_bank_slots(bank, group);
+	if (sprite_table[table].count > SPRITES_PER_TABLE_MAX)
+		pack_fail("a sprite table is too large");
+	for (unsigned int slot = 0; slot < sprite_table[table].count; ++slot)
 	{
-		Uint8 byte = sprite->data[i];
-		if (byte == 255)
-		{
-			int skip = sprite->data[++i];
-			offset += skip;
-			x += skip;
-		}
-		else if (byte == 254)
-		{
-			offset += sprite->width - x;
-			x = sprite->width;
-		}
-		else if (byte == 253)
-		{
-			++offset;
-			++x;
-		}
-		else
-		{
-			if (offset >= 0 && offset < size)
-			{
-				pixels[offset] = byte;
-				coverage[offset] = 1;
-			}
-			++offset;
-			++x;
-		}
-		if (x >= sprite->width)
-		{
-			offset += sprite->width - x;
-			x = 0;
-		}
+		PackImage record;
+		if (!pack_image(bank, group, slot, &record))
+			continue;
+		Sprite *cur_sprite = sprite(table, slot);
+		cur_sprite->width = record.width;
+		cur_sprite->height = record.height;
+		pack_image_bind(&cur_sprite->image, bank, &record);
 	}
-	render_image_init(&sprite->image, sprite->width, sprite->height, pixels, coverage);
-	free(pixels);
-	free(coverage);
+}
+
+// Binds a Sprite2 sheet from group `group` of a bank; its cells are slots 1 to the group's slot count.
+static void bind_sprite2s(Sprite2_array *sprite2s, const PackBank *bank, unsigned int group)
+{
+	free_sprite2s(sprite2s);
+	sprite2s->count = pack_bank_slots(bank, group);
+	sprite2s->images = calloc(sprite2s->count + 1, sizeof(*sprite2s->images));
+	if (!sprite2s->images)
+		abort();
+	for (unsigned int slot = 1; slot <= sprite2s->count; ++slot)
+	{
+		PackImage record;
+		if (!pack_image(bank, group, slot, &record))
+			pack_fail("a sprite sheet lacks a cell");
+		pack_image_bind(&sprite2s->images[slot - 1], bank, &record);
+	}
 }
 
 void load_sprites_file(unsigned int table, const char *filename)
 {
-	free_sprites(table);
-	FILE *f = pack_fopen_die(filename);
-
-	load_sprites(table, f);
-	HDBank *bank = hd_bank_open(NULL, filename, 5);
-	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
-		hd_bank_apply(bank, table, i, &sprite(table, i)->image);
-	hd_bank_close(bank);
-
-	efclose(f);
-}
-
-void load_sprites(unsigned int table, FILE *f)
-{
-	free_sprites(table);
-	
-	Uint16 temp;
-	fread_u16_die(&temp, 1, f);
-	
-	sprite_table[table].count = temp;
-	
-	assert(sprite_table[table].count <= SPRITES_PER_TABLE_MAX);
-	
-	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
-	{
-		Sprite * const cur_sprite = sprite(table, i);
-
-		bool populated;
-		fread_bool_die(&populated, f);
-		if (!populated) // sprite is empty
-			continue;
-		
-		fread_u16_die(&cur_sprite->width,  1, f);
-		fread_u16_die(&cur_sprite->height, 1, f);
-		fread_u16_die(&cur_sprite->size,   1, f);
-		
-		cur_sprite->data = malloc(cur_sprite->size);
-		
-		fread_u8_die(cur_sprite->data, cur_sprite->size, f);
-		decode_sprite(cur_sprite);
-	}
+	char name[40];
+	PackBank bank;
+	snprintf(name, sizeof(name), "img/%s", filename);
+	if (!pack_bank(name, &bank))
+		pack_missing(name);
+	bind_sprites(table, &bank, table);
 }
 
 void free_sprites(unsigned int table)
@@ -141,16 +103,10 @@ void free_sprites(unsigned int table)
 	for (unsigned int i = 0; i < sprite_table[table].count; ++i)
 	{
 		Sprite * const cur_sprite = sprite(table, i);
-		
 		cur_sprite->width  = 0;
 		cur_sprite->height = 0;
-		cur_sprite->size   = 0;
-		
 		render_image_free(&cur_sprite->image);
-		free(cur_sprite->data);
-		cur_sprite->data = NULL;
 	}
-	
 	sprite_table[table].count = 0;
 }
 
@@ -202,70 +158,55 @@ void JE_loadCompShapes(Sprite2_array *sprite2s, char s, char s2)
 void JE_loadCompShapes(Sprite2_array *sprite2s, char s)
 #endif
 {
-	free_sprite2s(sprite2s);
-
-	char buffer[20];
+	char name[24];
 #ifdef __CDROM__
-    if (s2 == 0) {
-        memset(buffer, 0, sizeof(buffer));
+	if (s2 != 0)
+		snprintf(name, sizeof(name), "img/newsh%c%c.shp", tolower((unsigned char)s), tolower((unsigned char)s2));
+	else
 #endif
-        snprintf(buffer, sizeof(buffer), "newsh%c.shp", tolower((unsigned char)s));
-#ifdef __CDROM__
-    } else {
-        memset(buffer, 0, sizeof(buffer));
-        snprintf(buffer, sizeof(buffer), "newsh%c%c.shp", tolower((unsigned char)s), tolower((unsigned char)s2));
-    }
-#endif
-	FILE *f = pack_fopen_die(buffer);
-	
-	sprite2s->size = ftell_eof(f);
-	
-	JE_loadCompShapesB(sprite2s, f);
-	hd_sprite2_load(sprite2s, NULL, buffer);
-	
-	efclose(f);
+	snprintf(name, sizeof(name), "img/newsh%c.shp", tolower((unsigned char)s));
+	const Uint64 start = SDL_GetTicksNS();
+	PackBank bank;
+	if (!pack_bank(name, &bank))
+		pack_missing(name);
+	bind_sprite2s(sprite2s, &bank, 0);
+	pack_bind_report(name, bank.records, start);
 }
 
-void JE_loadCompShapesB(Sprite2_array *sprite2s, FILE *f)
+bool sprite2_decode(Sprite2_array *sprite2s, const Uint8 *data, size_t size)
 {
-	assert(sprite2s->data == NULL);
-
-	sprite2s->data = malloc(sprite2s->size);
-	fread_u8_die(sprite2s->data, sprite2s->size, f);
-	sprite2s->count = SDL_Swap16LE(*(Uint16 *)sprite2s->data) / 2;
-	sprite2s->images = calloc(sprite2s->count, sizeof(*sprite2s->images));
+	free_sprite2s(sprite2s);
+	if (size < 2)
+		return false;
+	const unsigned int count = (data[0] | data[1] << 8) / 2;
+	if (!count || 2 * (size_t)count > size)
+		return false;
+	sprite2s->images = calloc(count, sizeof(*sprite2s->images));
 	if (!sprite2s->images)
 		abort();
-	for (unsigned int i = 0; i < sprite2s->count; ++i)
+	for (unsigned int i = 0; i < count; ++i)
 	{
 		Uint8 pixels[12 * 14] = { 0 }, coverage[12 * 14] = { 0 };
-		const Uint8 *data = sprite2s->data + SDL_Swap16LE(((Uint16 *)sprite2s->data)[i]);
+		size_t cursor = data[2 * i] | data[2 * i + 1] << 8;
 		int offset = 0;
-		for (; *data != 15; ++data)
+		for (; cursor < size && data[cursor] != 15; ++cursor)
 		{
-			offset += *data & 15;
-			unsigned int count = *data >> 4;
-			while (count--)
+			offset += data[cursor] & 15;
+			unsigned int run = data[cursor] >> 4;
+			while (run-- && ++cursor < size)
 			{
-				++data;
 				if (offset < 12 * 14)
 				{
-					pixels[offset] = *data;
+					pixels[offset] = data[cursor];
 					coverage[offset] = 1;
 				}
 				++offset;
 			}
 		}
 		render_image_init(&sprite2s->images[i], 12, 14, pixels, coverage);
+		sprite2s->count = i + 1;
 	}
-}
-
-void hd_sprite2_load(Sprite2_array *sprites, const char *dir, const char *name)
-{
-	HDBank *bank = hd_bank_open(dir, name, 2);
-	for (unsigned int i = 0; i < sprites->count; ++i)
-		hd_bank_apply(bank, 0, i + 1, &sprites->images[i]);
-	hd_bank_close(bank);
+	return true;
 }
 
 void free_sprite2s(Sprite2_array *sprite2s)
@@ -275,10 +216,6 @@ void free_sprite2s(Sprite2_array *sprite2s)
 	free(sprite2s->images);
 	sprite2s->images = NULL;
 	sprite2s->count = 0;
-	free(sprite2s->data);
-	sprite2s->data = NULL;
-
-	sprite2s->size = 0;
 }
 
 void blit_sprite2(SDL_Surface *surface, int x, int y, Sprite2_array sprites, unsigned int index)
@@ -384,71 +321,20 @@ void blit_sprite2x2_filter_clip(SDL_Surface *surface, int x, int y, Sprite2_arra
 
 void JE_loadMainShapeTables(const char *shpfile)
 {
-	enum { SHP_NUM = 13 };
-	
-	FILE *f = pack_fopen_die(shpfile);
-
-	JE_word shpNumb;
-	JE_longint shpPos[SHP_NUM + 1]; // +1 for storing file length
-	
-	fread_u16_die(&shpNumb, 1, f);
-	assert(shpNumb + 1u == COUNTOF(shpPos));
-	
-	fread_s32_die(shpPos, shpNumb, f);
-	
-	efseek(f, 0, SEEK_END);
-	for (unsigned int i = shpNumb; i < COUNTOF(shpPos); ++i)
-		shpPos[i] = (JE_longint)eftell(f);
-
-	int i;
-	// fonts, interface, option sprites
-	for (i = 0; i < 7; i++)
-	{
-		efseek(f, shpPos[i], SEEK_SET);
-
-		load_sprites(i, f);
-	}
-	
-	// player shot sprites
-	spriteSheet8.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheet8, f);
-	i++;
-	
-	// player ship sprites
-	spriteSheet9.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheet9 , f);
-	i++;
-	
-	// power-up sprites
-	spriteSheet10.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheet10, f);
-	i++;
-	
-	// coins, datacubes, etc sprites
-	spriteSheet11.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheet11, f);
-	i++;
-	
-	// more player shot sprites
-	spriteSheet12.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheet12, f);
-	i++;
-
-	// tyrian 2000 ship sprites
-	spriteSheetT2000.size = shpPos[i + 1] - shpPos[i];
-	JE_loadCompShapesB(&spriteSheetT2000, f);
-	
-	HDBank *bank = hd_bank_open(NULL, shpfile, 1);
+	const Uint64 start = SDL_GetTicksNS();
+	char name[40];
+	PackBank bank;
+	snprintf(name, sizeof(name), "img/%s", shpfile);
+	if (!pack_bank(name, &bank))
+		pack_missing(name);
+	// Fonts, interface and option sprites, then the sheets: player shots, ships, power-ups, coins and datacubes, more
+	// player shots and the Tyrian 2000 ships.
 	for (unsigned int table = 0; table < 7; ++table)
-		for (unsigned int slot = 0; slot < sprite_table[table].count; ++slot)
-			hd_bank_apply(bank, table, slot, &sprite(table, slot)->image);
+		bind_sprites(table, &bank, table);
 	Sprite2_array *sheets[] = { &spriteSheet8, &spriteSheet9, &spriteSheet10, &spriteSheet11, &spriteSheet12, &spriteSheetT2000 };
-	for (unsigned int block = 0; block < COUNTOF(sheets); ++block)
-		for (unsigned int slot = 0; slot < sheets[block]->count; ++slot)
-			hd_bank_apply(bank, block + 7, slot + 1, &sheets[block]->images[slot]);
-	hd_bank_close(bank);
-
-	efclose(f);
+	for (unsigned int sheet = 0; sheet < COUNTOF(sheets); ++sheet)
+		bind_sprite2s(sheets[sheet], &bank, 7 + sheet);
+	pack_bind_report(name, bank.records, start);
 }
 
 void free_main_shape_tables(void)

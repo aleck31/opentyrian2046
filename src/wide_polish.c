@@ -4,7 +4,6 @@
 
 #include "display_list.h"
 #include "episodes.h"
-#include "hd_assets.h"
 #include "palette.h"
 #include "view.h"
 
@@ -576,7 +575,7 @@ void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_typ
 	const RenderImage *image = &sheet->images[index - 1];
 	if (piece)
 		large = true;
-	GlowMask *mask = glow_field(sheet, index, large, piece || (image->hd_pixels && (image->content_override || hd_art_enabled)),
+	GlowMask *mask = glow_field(sheet, index, large, piece || image->hd_pixels,
 	                            piece, category);
 	if (!mask || mask->width == 0)
 		return;

@@ -10,6 +10,8 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 - On Android, Setup → Graphics has no Display item, since the game always runs fullscreen there.
 - Chinese text takes the game's own font styles. Story pages are larger and beige: Fusion Pixel 10px at double size, 30 characters to a line, and they glow the way English ones do. Datacube text is one step darker, like the English small font. Menu text, such as the datacube senders, is Fusion Pixel 10px, 10 rows high with the menu font's lighting, beside the hand-drawn 中文 of Setup → Language.
 - Menus read confirm, back and the directions from keys, remotes and gamepads directly, instead of turning gamepad presses into fake key presses. A TV remote's OK and Back now work in every menu; Back on the title quits, as Escape and B do. Keypad Enter confirms too.
+- Setup → Graphics has no Art item: the game always shows HD art, and images without HD art draw their original pixels at 2×. A saved Art setting is ignored.
+- On Android, a custom ship (`newsh$.shp`) is read from `/sdcard/Android/data/org.libsdl.opentyrian/files/`, where a file manager or USB can put it.
 
 ## v1.0.0 — 2026-11-14
 

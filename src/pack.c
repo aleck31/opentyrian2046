@@ -150,6 +150,7 @@ const char *pack_locate(void)
 
 void pack_open(const char *path)
 {
+	const Uint64 start = SDL_GetTicksNS();
 	if (!path)
 		pack_fail("not found");
 	const int fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -176,7 +177,7 @@ void pack_open(const char *path)
 		abort();
 	char id[65];
 	digest_hex(pack_data + 32, 32, id);
-	SDL_Log("Pack %s: %u entries, %zu bytes, content id %s", path, pack_count, pack_size, id);
+	SDL_Log("Pack %s: %u entries, %zu bytes, content id %s, opened in %.3f ms", path, pack_count, pack_size, id, (SDL_GetTicksNS() - start) / 1e6);
 }
 
 static const Uint8 *lookup(const char *name)
@@ -381,6 +382,18 @@ bool pack_image(const PackBank *bank, unsigned int group, unsigned int slot, Pac
 	return false;
 }
 
+bool pack_contains(const void *pointer)
+{
+	const Uint8 *p = pointer;
+	return pack_data && p >= pack_data && p < pack_data + pack_size;
+}
+
+void pack_bind_report(const char *name, unsigned int images, Uint64 start)
+{
+	if (diagnostics_enabled)
+		SDL_Log("Pack %s: %u records bound in %.3f ms", name, images, (SDL_GetTicksNS() - start) / 1e6);
+}
+
 void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *record)
 {
 	const size_t pixels = (size_t)record->width * record->height, physical = 4 * pixels;
@@ -391,22 +404,13 @@ void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *
 		render_image_init(image, record->width, record->height, classic, classic + pixels);
 	}
 	else
-	{
-		Uint8 *blank = calloc(2, pixels);
-		if (!blank) abort();
-		render_image_init(image, record->width, record->height, blank, blank + pixels);
-		free(blank);
-		memcpy(image->pixels, hd, 2 * physical);
-	}
+		render_image_wrap(image, 2 * record->width, 2 * record->height, hd);
 	if (hd)
 	{
-		Uint8 *planes = malloc(2 * physical);
-		if (!planes) abort();
-		memcpy(planes, hd, 2 * physical);
-		image->hd_pixels = planes;
-		image->hd_coverage = planes + physical;
+		image->hd_pixels = hd;
+		image->hd_coverage = hd + physical;
 	}
-	image->content_override = record->flags & PACK_AUTHORED;
+	image->authored = record->flags & PACK_AUTHORED;
 }
 
 #ifdef OPENTYRIAN_DEV_HARNESS

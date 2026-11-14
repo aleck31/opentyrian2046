@@ -27,7 +27,7 @@ static bool art_ready(void)
 
 const RenderImage *pickup_art_piece(const Sprite2_array *sheet, unsigned int slot, bool *large)
 {
-	if (sheet != &spriteSheet11 || !hd_art_enabled || !art_ready())
+	if (sheet != &spriteSheet11 || !art_ready())
 		return NULL;
 	for (unsigned int i = 0; i < PICKUP_PIECES; ++i)
 		if (pickup_pieces[i].slot == slot)

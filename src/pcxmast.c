@@ -27,4 +27,3 @@ const JE_byte pcxpal[PCX_NUM] = /* [1..PCXnum] */
 const JE_byte facepal[12] = /* [1..12] */
 { 1, 2, 3, 4, 6, 9, 11, 12, 16, 13, 14, 15};
 
-JE_pcxpostype pcxpos;

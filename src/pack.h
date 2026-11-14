@@ -42,8 +42,13 @@ unsigned int pack_bank_slots(const PackBank *bank, unsigned int group);
 bool pack_image(const PackBank *bank, unsigned int group, unsigned int slot, PackImage *record);
 // Record `index` in (group, slot) order.
 void pack_image_at(const PackBank *bank, unsigned int index, PackImage *record);
-// Classic planes expanded to 2x; a record without them shows its HD planes as both.
+// Whether `pointer` lies inside the pack's mapping.
+bool pack_contains(const void *pointer);
+// Classic planes expanded to 2x on the heap, HD planes borrowed from the mapping; without classic planes the HD planes
+// serve as both.
 void pack_image_bind(RenderImage *image, const PackBank *bank, const PackImage *record);
+// With OPENTYRIAN_PROFILE, logs how long reading and binding `images` records of `name` took since `start` (SDL_GetTicksNS).
+void pack_bind_report(const char *name, unsigned int images, Uint64 start);
 #ifdef OPENTYRIAN_DEV_HARNESS
 // The name and kind of table entry `index`; false past the last.
 bool pack_entry(unsigned int index, const char **name, unsigned int *kind);

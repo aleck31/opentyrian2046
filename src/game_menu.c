@@ -182,7 +182,7 @@ void JE_itemScreen(void)
 	dev_harness_modal_begin("shop");
 #endif
 
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else

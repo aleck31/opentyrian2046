@@ -20,7 +20,6 @@
 
 #include "episodes.h"
 #include "file.h"
-#include "hd_assets.h"
 #include "joystick.h"
 #include "i18n.h"
 #include "loudness.h"
@@ -265,12 +264,9 @@ bool load_opentyrian_config(void)
 	section = config_find_section(config, "video", NULL);
 	if (section != NULL)
 	{
-		// Old files may still hold a "scaler" item; nothing reads it.
+		// Old files may still hold "scaler" and "art" items; nothing reads them.
 		config_get_int_option(section, "fullscreen", &fullscreen_display);
 
-		const char *art;
-		if (config_get_string_option(section, "art", &art))
-			hd_art_enabled = strcmp(art, "classic") != 0;
 		const char *haze;
 		if (config_get_string_option(section, "haze", &haze))
 			haze_setting = strcmp(haze, "off") != 0;
@@ -359,7 +355,6 @@ bool save_opentyrian_config(void)
 	
 	config_set_int_option(section, "fullscreen", fullscreen_display);
 
-	config_set_string_option(section, "art", hd_art_enabled ? "hd" : "classic");
 	config_set_string_option(section, "haze", haze_setting ? "on" : "off");
 
 	section = config_find_or_add_section(config, "language", NULL);

@@ -12,7 +12,7 @@ static struct
 	int menu, selection, picker, picker_selection, picker_count, picker_saved, picker_size;
 	int saved_display, saved_music_device;
 	unsigned int saved_detail, saved_speed, saved_music_volume, saved_effects_volume;
-	bool saved_art, saved_haze, saved_music_disabled, saved_samples_disabled;
+	bool saved_haze, saved_music_disabled, saved_samples_disabled;
 	bool top_done, live_done, quit_chosen, juke_started, juke_done, setup_poll_ready;
 	unsigned int attaches, detaches, controller_menu_steps;
 #ifdef WITH_SDL3
@@ -95,7 +95,6 @@ static void extra_save_settings(void)
 {
 	extra.saved_display = fullscreen_display;
 	extra.saved_music_device = music_device;
-	extra.saved_art = hd_art_enabled;
 	extra.saved_haze = haze_setting;
 	extra.saved_detail = processorType;
 	extra.saved_speed = gameSpeed;
@@ -108,7 +107,7 @@ static void extra_save_settings(void)
 static void extra_settings_restored(void)
 {
 	extra_require(fullscreen_display == extra.saved_display && music_device == extra.saved_music_device &&
-	              hd_art_enabled == extra.saved_art && haze_setting == extra.saved_haze &&
+	              haze_setting == extra.saved_haze &&
 	              processorType == extra.saved_detail && gameSpeed == extra.saved_speed &&
 	              tyrMusicVolume == extra.saved_music_volume && fxVolume == extra.saved_effects_volume &&
 	              music_disabled == extra.saved_music_disabled && samples_disabled == extra.saved_samples_disabled,
@@ -116,7 +115,7 @@ static void extra_settings_restored(void)
 }
 
 // The top-level Setup walk: Graphics (Display on desktop only), Sound, Jukebox, Done.
-enum { SETUP_PICKER_DISPLAY, SETUP_PICKER_ART, SETUP_PICKER_HAZE, SETUP_PICKER_MUSIC_DEVICE, SETUP_VOLUME, SETUP_JUKEBOX, SETUP_DONE };
+enum { SETUP_PICKER_DISPLAY, SETUP_PICKER_HAZE, SETUP_PICKER_MUSIC_DEVICE, SETUP_VOLUME, SETUP_JUKEBOX, SETUP_DONE };
 #if defined(__ANDROID__) || defined(ANDROID)
 #define SETUP_GRAPHICS_FIRST 0
 #else
@@ -126,7 +125,7 @@ static const struct { int menu, selection, kind; } extra_setup_items[] = {
 #if !defined(__ANDROID__) && !defined(ANDROID)
 	{2, 0, SETUP_PICKER_DISPLAY},
 #endif
-	{2, SETUP_GRAPHICS_FIRST, SETUP_PICKER_ART}, {2, SETUP_GRAPHICS_FIRST + 1, SETUP_PICKER_HAZE}, {2, SETUP_GRAPHICS_FIRST + 2, SETUP_DONE},
+	{2, SETUP_GRAPHICS_FIRST, SETUP_PICKER_HAZE}, {2, SETUP_GRAPHICS_FIRST + 1, SETUP_DONE},
 	{3, 0, SETUP_VOLUME}, {3, 1, SETUP_VOLUME}, {3, 2, SETUP_PICKER_MUSIC_DEVICE}, {3, 3, SETUP_DONE},
 	{1, 2, SETUP_JUKEBOX}, {1, 4, SETUP_DONE},
 };
@@ -392,7 +391,6 @@ static int extra_picker_value(unsigned int item)
 	switch (extra_setup_items[item].kind)
 	{
 	case SETUP_PICKER_DISPLAY: return fullscreen_display + 1;
-	case SETUP_PICKER_ART: return !hd_art_enabled;
 	case SETUP_PICKER_HAZE: return !haze_setting;
 	case SETUP_PICKER_MUSIC_DEVICE: return music_device;
 	default: input_fail("unexpected Setup picker");

@@ -139,7 +139,7 @@ static void input_session_init(void)
 	if (strcmp(session.menu, "none") && strcmp(session.menu, "shop") && strcmp(session.menu, "datacube") &&
 	    strcmp(session.menu, "map") && strcmp(session.menu, "setup-all") && strcmp(session.menu, "controller") &&
 	    strcmp(session.menu, "saves")) input_fail("unknown menu");
-	if (strcmp(session.art, "hd") && strcmp(session.art, "classic")) input_fail("unknown art selection");
+	if (strcmp(session.art, "hd")) input_fail("sessions draw HD art: the art field must be hd");
 	long header_size = ftell(file);
 	session.header = malloc(header_size + 1);
 	session.ticks = calloc(session.count, sizeof(*session.ticks));
@@ -207,7 +207,6 @@ void dev_harness_session_configure(void)
 	if (!session.loaded) return;
 	processorType = session.detail;
 	gammaCorrection = session.gamma;
-	hd_art_enabled = !strcmp(session.art, "hd");
 	const unsigned int speed_setting[] = {4, 5, 5, 1, 2, 3};
 	gameSpeed = speed_setting[session.speed];
 	JE_initProcessorType();

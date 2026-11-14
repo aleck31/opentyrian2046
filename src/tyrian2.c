@@ -1,4 +1,3 @@
-#include "hd_assets.h"
 #include "diagnostics.h"
 /*
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -1001,7 +1000,7 @@ start_level_first:
 	JE_gammaCorrect(&colors, gammaCorrection);
 	fade_palette(colors, 50, 0, 255);
 
-	if (explosionSpriteSheet.data == NULL)
+	if (explosionSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&explosionSpriteSheet, '6', 0);
 #else
@@ -3191,22 +3190,22 @@ new_game:
 		}
 	}
 
-	/* Read Shapes.DAT */
-	snprintf(tempStr, sizeof(tempStr), "shapes%c.dat", tolower((unsigned char)char_shapeFile));
-	FILE *shpFile = pack_fopen_die(tempStr);
-	HDBank *tileBank = hd_bank_open(NULL, tempStr, 3);
+	/* The level's tile bank: 600 tiles, blank ones flagged with zero pixels */
+	snprintf(tempStr, sizeof(tempStr), "img/shapes%c.dat", tolower((unsigned char)char_shapeFile));
+	const Uint64 tileStart = SDL_GetTicksNS();
+	PackBank tileBank;
+	if (!pack_bank(tempStr, &tileBank))
+		pack_fail("a tile bank is missing");
 	background_images_clear();
 	map_edges_begin_level();
 
 	for (int z = 0; z < 600; z++)
 	{
-		JE_boolean shapeBlank;
-		fread_bool_die(&shapeBlank, shpFile);
-
-		if (shapeBlank)
-			memset(shape, 0, sizeof(shape));
-		else
-			fread_u8_die(shape, sizeof(shape), shpFile);
+		PackImage record;
+		if (!pack_image(&tileBank, 0, z, &record) || record.width != 24 || record.height != 28 || !(record.flags & PACK_CLASSIC))
+			pack_fail("a tile bank is damaged");
+		const JE_boolean shapeBlank = record.flags & PACK_BLANK;
+		memcpy(shape, tileBank.data + record.classic, sizeof(shape));
 
 		/* Match 1 */
 		for (int x = 0; x <= 71; ++x)
@@ -3214,7 +3213,7 @@ new_game:
 			if (mapSh[0][x] == z+1)
 			{
 				memcpy(megaData1.shapes[x].sh, shape, sizeof(JE_DanCShape));
-				background_image_load(0, x, z, shape, tileBank);
+				background_image_bind(0, x, &tileBank, &record);
 
 				ref[0][x] = megaData1.shapes[x].sh;
 				map_edges_reference(0, x, ref[0][x]);
@@ -3229,7 +3228,7 @@ new_game:
 				if (x != 71 && !shapeBlank)
 				{
 					memcpy(megaData2.shapes[x].sh, shape, sizeof(JE_DanCShape));
-					background_image_load(1, x, z, shape, tileBank);
+					background_image_bind(1, x, &tileBank, &record);
 
 					y = 1;
 					for (yy = 0; yy < (24 * 28) >> 1; yy++)
@@ -3255,7 +3254,7 @@ new_game:
 				if (x < 70 && !shapeBlank)
 				{
 					memcpy(megaData3.shapes[x].sh, shape, sizeof(JE_DanCShape));
-					background_image_load(2, x, z, shape, tileBank);
+					background_image_bind(2, x, &tileBank, &record);
 
 					y = 1;
 					for (yy = 0; yy < (24 * 28) >> 1; yy++)
@@ -3274,8 +3273,8 @@ new_game:
 		}
 	}
 
-	hd_bank_close(tileBank);
-	efclose(shpFile);
+
+	pack_bind_report(tempStr, 600, tileStart);
 
 	fread_u8_die(mapBuf, 14 * 300, level_f);
 	bufLoc = 0;              /* MAP NUMBER 1 */
@@ -3433,7 +3432,7 @@ bool titleScreen(void)
 		MENU_ITEM_QUIT,
 	};
 
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);  // need mouse pointer sprites
 #else

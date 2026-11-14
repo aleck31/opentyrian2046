@@ -76,9 +76,6 @@ bool dev_harness_perf_active(void)
 void dev_harness_perf_configure(void)
 {
 	if (!perf_trace) return;
-	const char *art = getenv("OPENTYRIAN_PERF_ART");
-	if (art && strcmp(art, "hd") && strcmp(art, "classic")) input_fail("invalid performance art");
-	hd_art_enabled = !art || !strcmp(art, "hd");
 	if (!session.loaded) processorType = 4;
 	gameSpeed = 4;
 	JE_initProcessorType();
@@ -99,7 +96,7 @@ void dev_harness_profile_tick(const double phases[4])
 	if (!perf_started)
 	{
 		perf_started = now;
-		fprintf(perf_trace, "C %s %u %u %u\n", hd_art_enabled ? "hd" : "classic", processorType, gameSpeed, fastPlay);
+		fprintf(perf_trace, "C hd %u %u %u\n", processorType, gameSpeed, fastPlay);
 	}
 	unsigned enemies = 0, player_shots = 0, enemy_shots = 0;
 	for (unsigned i = 0; i < COUNTOF(enemyAvail); ++i) enemies += enemyAvail[i] != 1;

@@ -35,13 +35,15 @@ typedef struct
 // The classic camera, which every wide frame contains unchanged.
 static const SDL_Rect RENDER_CLASSIC_VIEW = { 24, 0, 264, 184 };
 
-// Planes are physical 2x images; each coverage plane directly follows its indices in one allocation and never changes.
+/* Planes are physical 2x images; each coverage plane directly follows its indices and never changes. Classic planes are
+ * the original's pixels at 2x; HD planes, when present, draw on density-2 targets, and on every target when authored.
+ * Planes inside the resource pack's read-only mapping are borrowed; the others are heap allocations the image owns. */
 typedef struct
 {
 	int width, height;
-	Uint8 *pixels, *coverage;
-	Uint8 *hd_pixels, *hd_coverage;
-	bool content_override;
+	const Uint8 *pixels, *coverage;
+	const Uint8 *hd_pixels, *hd_coverage;
+	bool authored;
 	RenderImageLifetime *lifetime;
 	Uint64 generation;
 } RenderImage;
@@ -80,7 +82,10 @@ void render_fill(SDL_Surface *surface, int x, int y, int width, int height, Uint
 void render_copy_all(SDL_Surface *destination, SDL_Surface *source);
 void render_wipe_step(SDL_Surface *destination, SDL_Surface *previous, SDL_Surface *picture, char kind, int amount);
 void render_copy(SDL_Surface *destination, int x, int y, SDL_Surface *source, int sx, int sy, int width, int height);
+// Logical planes expanded to 2x on the heap.
 void render_image_init(RenderImage *image, int width, int height, const Uint8 *pixels, const Uint8 *coverage);
+// An image over existing physical planes (width x height indices, then coverage): borrowed from the pack, else owned.
+void render_image_wrap(RenderImage *image, int width, int height, const Uint8 *planes);
 void render_image_free(RenderImage *image);
 // A horizontally reversed copy with its own lifetime.
 void render_image_mirror(RenderImage *image, const RenderImage *source);

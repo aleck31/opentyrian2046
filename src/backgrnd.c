@@ -1,4 +1,4 @@
-#include "hd_assets.h"
+#include "pack.h"
 #include "diagnostics.h"
 /* 
  * OpenTyrian: A modern cross-platform port of Tyrian
@@ -184,16 +184,12 @@ static const RenderImage *background_image_mirrored(const RenderImage *image)
 	return mirror;
 }
 
-void background_image_load(unsigned int layer, unsigned int slot, unsigned int tile, const Uint8 *pixels, HDBank *bank)
+void background_image_bind(unsigned int layer, unsigned int slot, const PackBank *bank, const PackImage *record)
 {
-	Uint8 coverage[24 * 28];
-	for (unsigned int i = 0; i < sizeof(coverage); ++i)
-		coverage[i] = pixels[i] != 0;
 	RenderImage *image = &background_images[layer][slot];
 	render_image_free(image);
 	render_image_free(&background_mirrors[layer][slot]);
-	render_image_init(image, 24, 28, pixels, coverage);
-	hd_bank_apply(bank, 0, tile, image);
+	pack_image_bind(image, bank, record);
 }
 
 static const RenderImage *background_image(const Uint8 *pixels)

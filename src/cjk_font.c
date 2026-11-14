@@ -50,17 +50,18 @@ static void init_image(RenderImage *image, const Uint8 *cell, int density, int w
 	if (density == 2)
 	{
 		const size_t count = (size_t)width * height;
-		image->hd_pixels = malloc(2 * count);
-		if (image->hd_pixels == NULL)
+		Uint8 *planes = malloc(2 * count);
+		if (planes == NULL)
 			abort();
-		image->hd_coverage = image->hd_pixels + count;
 		for (size_t i = 0; i < count; ++i)
 		{
-			image->hd_pixels[i] = cell[i] & 0x0f;
-			image->hd_coverage[i] = cell[i] != 0;
+			planes[i] = cell[i] & 0x0f;
+			planes[count + i] = cell[i] != 0;
 		}
-		// A font plane, drawn whatever the Art setting.
-		image->content_override = true;
+		image->hd_pixels = planes;
+		image->hd_coverage = planes + count;
+		// A font plane, drawn on every target.
+		image->authored = true;
 	}
 }
 

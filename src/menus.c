@@ -52,7 +52,7 @@ bool gameplaySelect(void)
 		MENU_ITEM_NETWORK,
 	};
 
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else
@@ -253,7 +253,7 @@ bool gameplaySelect(void)
 
 bool episodeSelect(void)
 {
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else
@@ -445,7 +445,7 @@ bool episodeSelect(void)
 
 bool difficultySelect(void)
 {
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else
@@ -698,7 +698,7 @@ bool difficultySelect(void)
 
 bool timedBattleSelect(void)
 {
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 #ifdef __CDROM__
         JE_loadCompShapes(&shopSpriteSheet, '1', 0);
 #else
@@ -885,7 +885,7 @@ bool timedBattleSelect(void)
 
 int resumeSelect(const char *mode, const SaveGame *save)
 {
-	if (shopSpriteSheet.data == NULL)
+	if (shopSpriteSheet.images == NULL)
 		JE_loadCompShapes(&shopSpriteSheet, '1');  // need mouse pointer sprites
 
 	static const char *const items[] = { "Resume", "New Game" };

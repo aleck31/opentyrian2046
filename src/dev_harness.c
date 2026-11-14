@@ -824,73 +824,6 @@ static void fixture_wipes(SDL_Surface *surface, int scale)
 	}
 }
 
-static void fixture_companions(void)
-{
-	const struct { const char *name; bool accepted, override; Uint8 hd[8]; } cases[] = {
-		{ "nearest", true, false, { 0x21, 0x21, 0, 0, 0x21, 0x21, 0, 0 } },
-		{ "trim-hue", true, false, { 0x91, 0, 0, 0, 0x91, 0x91, 0, 0 } },
-		{ "mask-only", true, false, { 0x21, 0, 0, 0, 0x21, 0x21, 0, 0 } },
-		{ "override", true, true, { 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8 } },
-		{ "override-mismatch", true, true, { 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8 } },
-		{ "extra-mask", false, false, {0} }, { "bad-mask", false, false, {0} },
-		{ "mismatch", false, false, {0} }, { "dimensions", false, false, {0} },
-		{ "reserved-flags", false, false, {0} }, { "v1", false, false, {0} },
-		{ "offset", false, false, {0} }, { "truncated", false, false, {0} },
-		{ "missing", false, false, {0} }
-	};
-	const Uint8 original[] = {0x21, 0}, mask[] = {1, 0};
-	bool saved_art = hd_art_enabled;
-	for (unsigned int i = 0; i < COUNTOF(cases); ++i)
-	{
-		char name[64];
-		snprintf(name, sizeof(name), "%s.dat", cases[i].name);
-		RenderImage image = {0};
-		render_image_init(&image, 2, 1, original, mask);
-		HDBank *bank = hd_bank_open(get_user_directory(), name, 2);
-		if (hd_bank_apply(bank, 0, 1, &image) != cases[i].accepted ||
-		    image.content_override != cases[i].override)
-			abort();
-		if (!cases[i].accepted && hd_bank_apply(bank, 0, 1, &image))
-			abort();
-		for (int scale = 1; scale <= 2; ++scale)
-		{
-			SDL_Surface *surface = render_create_target(2, 1, scale);
-			RenderTarget target = render_target(surface);
-			for (int art = 0; art <= 1; ++art)
-				for (int effect = RENDER_COPY; effect <= RENDER_FILTER; ++effect)
-				{
-					hd_art_enabled = art;
-					render_fill(surface, 0, 0, 2, 1, 0x65);
-					render_blit(surface, 0, 0, &image, effect, 0x30, 0, true);
-					bool use_hd = cases[i].accepted && (cases[i].override || (art && scale == 2));
-					for (int y = 0; y < scale; ++y)
-						for (int x = 0; x < 2 * scale; ++x)
-						{
-							Uint8 source = use_hd ? cases[i].hd[(y * 2 / scale) * 4 + x * 2 / scale] : original[x / scale];
-							Uint8 expected = 0x65;
-							if (source)
-								switch (effect)
-								{
-								case RENDER_COPY: expected = source; break;
-								case RENDER_BLEND: expected = (source & 240) | (((source & 15) + 5) / 2); break;
-								case RENDER_HV: case RENDER_HV_UNSAFE: case RENDER_FILTER: expected = 0x30 | (source & 15); break;
-								case RENDER_HV_BLEND: expected = 0x30 | (((source & 15) + 5) / 2); break;
-								case RENDER_DARK: expected = 0x62; break;
-								case RENDER_BLACK: expected = 0; break;
-								}
-							if (render_row(target, 0, y)[x] != expected) abort();
-						}
-				}
-			SDL_DestroySurface(surface);
-		}
-		hd_bank_close(bank);
-		render_image_free(&image);
-	}
-	hd_art_enabled = saved_art;
-	printf("THD2 v2: 14 file/record cases, both densities, both art settings and all effects pass\n");
-	exit(EXIT_SUCCESS);
-}
-
 static void fixture_integrity(void)
 {
 	char vector_directory[1024];
@@ -919,7 +852,6 @@ static void fixture_integrity(void)
 		{ "fresh", true }, { "tampered", false }, { "unindexed", false },
 		{ "wrong-size", false }, { "missing-index", false }, { "bad-index", false }, { "foreign-index", false }
 	};
-	const Uint8 original[] = {0x21, 0x21}, mask[] = {1, 1};
 	const HDUiPiece piece = {0, 1, 2, 1};
 	const char *saved_overlay = hd_overlay_dir;
 	Digest digest;
@@ -931,16 +863,6 @@ static void fixture_integrity(void)
 	{
 		char directory[1024];
 		snprintf(directory, sizeof(directory), "%s/%s", get_user_directory(), cases[i].name);
-		hd_overlay_dir = NULL;
-		RenderImage image = {0};
-		render_image_init(&image, 2, 1, original, mask);
-		HDBank *bank = hd_bank_open(directory, "case.dat", 2);
-		if ((bank != NULL) != cases[i].accepted || hd_bank_apply(bank, 0, 1, &image) != cases[i].accepted)
-			abort();
-		if ((image.hd_pixels != NULL) != cases[i].accepted || (image.hd_pixels && image.hd_pixels[0] != 0x91))
-			abort();
-		hd_bank_close(bank);
-		render_image_free(&image);
 		hd_overlay_dir = directory;
 		const char *names[] = {"hud2046.hd2", "menu2046.hd2"};
 		for (unsigned int j = 0; j < COUNTOF(names); ++j)
@@ -948,13 +870,13 @@ static void fixture_integrity(void)
 			RenderImage art = {0};
 			if (hd_ui_load(names[j], identity, &piece, 1, &art) != cases[i].accepted)
 				abort();
-			if ((art.hd_pixels != NULL) != cases[i].accepted || (art.hd_pixels && (!art.content_override || art.hd_pixels[0] != 0x91)))
+			if ((art.hd_pixels != NULL) != cases[i].accepted || (art.hd_pixels && (!art.authored || art.hd_pixels[0] != 0x91)))
 				abort();
 			render_image_free(&art);
 		}
 	}
 	hd_overlay_dir = saved_overlay;
-	printf("THD2 integrity: 7 packs / 21 files, ordinary and both kind-8 companions pass\n");
+	printf("THD2 integrity: 7 packs / 14 files, both kind-8 companions pass\n");
 	exit(EXIT_SUCCESS);
 }
 
@@ -982,8 +904,6 @@ void dev_harness_raster(void)
 	}
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "integrity") == 0)
 		fixture_integrity();
-	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "companions") == 0)
-		fixture_companions();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "spans") == 0)
 		fixture_spans();
 	if (strcmp(getenv("OPENTYRIAN_RASTER_TEST"), "frames") == 0)
@@ -1050,10 +970,25 @@ void dev_harness_raster(void)
 			}
 		if (!selected)
 			abort();
+		// A different custom ship decodes its own sheet: decoding the shipped one must give the pack's classic planes.
+		FILE *file = dir_fopen_die(custom_ship_directory(), "newsh$.shp", "rb");
+		fseek(file, 0, SEEK_END);
+		const size_t size = ftell(file);
+		Uint8 *bytes = malloc(size);
+		if (!bytes || fseek(file, 0, SEEK_SET) || fread(bytes, 1, size, file) != size)
+			abort();
+		fclose(file);
+		Sprite2_array decoded = {0};
+		if (!sprite2_decode(&decoded, bytes, size - sizeof(extraShips)) || decoded.count != reference.count)
+			abort();
+		free(bytes);
 		for (unsigned int i = 0; i < reference.count; ++i)
 			if (memcmp(reference.images[i].pixels, extraShapes.images[i].pixels, 24 * 28) ||
-			    memcmp(reference.images[i].coverage, extraShapes.images[i].coverage, 24 * 28))
+			    memcmp(reference.images[i].coverage, extraShapes.images[i].coverage, 24 * 28) ||
+			    memcmp(reference.images[i].pixels, decoded.images[i].pixels, 2 * 24 * 28) ||
+			    !extraShapes.images[i].hd_pixels != !reference.images[i].hd_pixels || decoded.images[i].hd_pixels)
 				abort();
+		free_sprite2s(&decoded);
 		for (unsigned int mode = 0; mode < 2; ++mode)
 		{
 			fixture_background(surface, scale);
@@ -1097,7 +1032,7 @@ void dev_harness_raster(void)
 	{
 		Sprite2_array sheet = { 0 };
 		JE_loadCompShapes(&sheet, *bank);
-		const int count = SDL_Swap16LE(*(Uint16 *)sheet.data) / 2;
+		const int count = sheet.count;
 		for (unsigned int mode = 0; mode < 6; ++mode)
 		{
 			fixture_background(surface, scale);

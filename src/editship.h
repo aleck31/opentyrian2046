@@ -28,9 +28,11 @@ typedef JE_byte JE_ShipsType[154]; /* [1..154] */
 extern JE_boolean extraAvail;
 extern JE_ShipsType extraShips;
 extern Sprite2_array extraShapes;
-extern JE_word extraShapeSize;
 
-void JE_decryptShips(void);
+// Where a custom ship goes: on Android the app's external files directory, where a file manager or USB can put it;
+// elsewhere the user directory. NULL when Android has no external storage.
+const char *custom_ship_directory(void);
+// Loads a user's custom ship (newsh$.shp); extraAvail says whether one loaded.
 void JE_loadExtraShapes(void);
 
 #endif /* EDITSHIP_H */

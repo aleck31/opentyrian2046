@@ -176,7 +176,7 @@ static void hud_image(int px, int py, const RenderImage *image, RenderEffect eff
 		command->blit.planes = render_planes_retain(image, 2);
 		return;
 	}
-	const bool hd = image->hd_pixels && (image->content_override || hd_art_enabled);
+	const bool hd = image->hd_pixels != NULL;
 	const RenderPlanes planes = { hd ? image->hd_pixels : image->pixels, NULL, image->width, image->height, hd };
 	render_blit_physical(*render_target_ref(wide_display), px, py, &planes, effect, hue, value);
 }

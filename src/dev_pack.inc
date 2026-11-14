@@ -150,7 +150,7 @@ static void fixture_pack(void)
 {
 	const unsigned int cases = pack_structure_cases();
 	unsigned int checks = 0;
-	const char *names[] = { "demo.4", "palette.dat", "tyrian.pic", "sources" };
+	const char *names[] = { "demo.4", "palette.dat", "tyrian.hdt", "sources" };
 	for (unsigned int i = 0; i < COUNTOF(names); ++i)
 		checks += pack_stream_checks(names[i]);
 	SDL_Log("pack: %u structure cases and %u stream checks on %u entries pass", cases, checks, (unsigned int)COUNTOF(names));
