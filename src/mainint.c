@@ -728,6 +728,9 @@ bool JE_loadScreen(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("load", (int)playersIndex, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -1242,6 +1245,9 @@ void JE_highScoreScreen(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("scores", (int)episodeIndex, 0);
+#endif
 		do
 		{
 			service_SDL_events(true);

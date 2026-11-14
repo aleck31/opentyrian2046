@@ -7,8 +7,94 @@ static int ui_menu, ui_selection, ui_scroll;
 static unsigned int ui_start_speed, ui_start_power;
 static unsigned long ui_start_cash;
 
+// Front-end walks drive the title, its menus, Load Game, High Scores and, for save fixtures, the shop. Each screen
+// publishes what waits for input; the walk answers it with one key once that screen has been presented.
+typedef SDL_Scancode (*FrontKey)(void);
+static struct
+{
+	FrontKey key;         // the active walk
+	const char *screen;   // the last published screen, and its page (the shop's menu) and selection
+	int page, selection;
+	Uint64 polled;        // presentations when it published
+	bool ready;           // published since the last key
+	bool any;             // waits that publish nothing (text screens, wait_input) get Return
+	bool shop, pressed, toggle;
+	bool gameplay_key;    // one Return for gameplay, at the game-over banner
+	unsigned int keys;
+} front;
+
+static void front_start(FrontKey key, bool any)
+{
+	memset(&front, 0, sizeof(front));
+	front.key = key;
+	front.any = any;
+}
+
+static void front_stop(void)
+{
+	front.key = NULL;
+	memset(keysactive, 0, sizeof(keysactive));
+	newkey = keydown = false;
+}
+
+void dev_harness_screen_poll(const char *screen, int page, int selection)
+{
+	if (!front.key) return;
+	front.screen = screen;
+	front.page = page;
+	front.selection = selection;
+	front.polled = dev_harness_frame_number();
+	front.ready = true;
+}
+
+static bool front_events(bool clear_new)
+{
+	// As with SDL input, a press sets newkey until a clearing poll and is released at the next poll.
+	if (clear_new) newkey = newmouse = new_text = false;
+	if (front.pressed)
+	{
+		keydown = false;
+		memset(keysactive, 0, sizeof(keysactive));
+		front.pressed = false;
+	}
+	const Uint64 frame = dev_harness_frame_number();
+	SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
+	if (in_tick || gameplay_clock_running())
+	{
+		newkey = false;
+		if (!front.gameplay_key) return true;
+		front.gameplay_key = false;
+		key = SDL_SCANCODE_RETURN;
+	}
+	else if (front.ready)
+	{
+		if (!clear_new && frame > front.polled)
+		{
+			const char *screen = front.screen;
+			const int page = front.page, selection = front.selection;
+			front.ready = false;
+			key = front.key();
+			fprintf(stderr, "front: key=%u screen=%s page=%d selection=%d input=%s frame=%llu\n", front.keys++, screen, page,
+			        selection, SDL_GetScancodeName(key), (unsigned long long)(frame - 1));
+		}
+	}
+	else if (front.any && !front.shop && (clear_new || (front.toggle = !front.toggle)))
+	{
+		// Clearing polls (JE_anyButton) always see a press; others every other time, so that waits for a press and
+		// waits for a release both end.
+		key = SDL_SCANCODE_RETURN;
+	}
+	if (key == SDL_SCANCODE_UNKNOWN) return true;
+	keysactive[key] = true;
+	lastkey_scan = key;
+	lastkey_mod = 0;
+	newkey = keydown = front.pressed = true;
+	return true;
+}
+
 void dev_harness_modal_begin(const char *name)
 {
+	if (front.key && !strcmp(name, "shop")) front.shop = true;
 	if (!dev_harness_session_active()) return;
 	if (ui_modal) abort();
 	ui_modal = name;
@@ -25,6 +111,7 @@ void dev_harness_modal_begin(const char *name)
 
 void dev_harness_modal_end(void)
 {
+	front.shop = false;
 	if (!ui_modal) return;
 	Uint64 frames = dev_harness_frame_number() - ui_frame_base;
 	if (!strcmp(ui_modal, "help") && frames < 3) abort();
@@ -49,6 +136,11 @@ void dev_harness_modal_end(void)
 
 void dev_harness_menu_poll(const char *name, int menu, int selection)
 {
+	if (front.key)
+	{
+		if (!strcmp(name, "shop")) dev_harness_screen_poll(name, menu, selection);
+		return;
+	}
 	if (!ui_modal) return;
 	if (!ui_armed)
 	{
@@ -107,6 +199,7 @@ static SDL_Scancode ui_shop_key(void)
 
 bool dev_harness_service_events(bool clear_new)
 {
+	if (front.key) return front_events(clear_new);
 	if (cube_fixture) return fixture_cube_events(clear_new);
 	if (i18n_setup_fixture) return fixture_i18n_setup_events(clear_new);
 	if (i18n_fixture_input)

@@ -938,6 +938,9 @@ start_level_first:
 	extraGame = false;
 
 	doNotSaveBackup = false;
+#ifdef OPENTYRIAN_DEV_HARNESS
+	dev_harness_level_begin();
+#endif
 	JE_loadMap();
 
 	if (mainLevel == 0)  // if quit itemscreen
@@ -3517,6 +3520,9 @@ bool titleScreen(void)
 		// Highlight selected menu item.
 		draw_font_hv(VGAScreen, render_target(VGAScreen).width / 2, (int)(yMenuItems + hMenuItem * selectedIndex), menuText[selectedIndex], normal_font, centered, 15, -1);
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("title", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStartFilter(0xF0);

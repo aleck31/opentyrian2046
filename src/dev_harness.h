@@ -39,6 +39,10 @@ void dev_harness_modal_end(void);
 void dev_harness_cube_poll(int menu, int selection, int scroll, int rows, bool translated, bool presented);
 void dev_harness_menu_poll(const char *name, int menu, int selection);
 void dev_harness_setup_poll(int menu, int selection, int picker, int picker_selection, int picker_count);
+// Front-end screens (title, menus.c, Load Game, High Scores) publish what waits for input: screen, page and selection.
+void dev_harness_screen_poll(const char *screen, int page, int selection);
+// Runs before each JE_loadMap of a game; OPENTYRIAN_SAVE_TEST=retry reports the state there.
+void dev_harness_level_begin(void);
 bool dev_harness_service_events(bool clear_new);
 void dev_harness_demo_end(void);
 bool dev_harness_fast(void);

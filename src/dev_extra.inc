@@ -2,7 +2,7 @@
 #include "joystick.h"
 #include "loudness.h"
 
-enum { EXTRA_NONE, EXTRA_MAP, EXTRA_SETUP, EXTRA_CONTROLLER };
+enum { EXTRA_NONE, EXTRA_MAP, EXTRA_SETUP, EXTRA_CONTROLLER, EXTRA_SAVES };
 static struct
 {
 	unsigned int kind, map_stage, map_wait, map_frames, map_destinations;
@@ -130,6 +130,73 @@ static const struct { int menu, selection, kind; } extra_setup_items[] = {
 	{3, 0, SETUP_VOLUME}, {3, 1, SETUP_VOLUME}, {3, 2, SETUP_PICKER_MUSIC_DEVICE}, {3, 3, SETUP_DONE},
 	{1, 2, SETUP_JUKEBOX}, {1, 4, SETUP_DONE},
 };
+// A front-end walk step moves Down to its selection, then presses its key. An optional step is skipped when another
+// screen is shown: the Resume prompt appears only when the mode has a latest save.
+typedef struct { const char *screen; int page, selection; SDL_Scancode key; bool optional; } FrontStep;
+#define FRONT_STEP(screen, page, selection, key) { screen, page, selection, SDL_SCANCODE_##key, false }
+#define FRONT_OPTIONAL(screen, page, selection, key) { screen, page, selection, SDL_SCANCODE_##key, true }
+
+// `menu saves` walks the title before the session's game: each mode through its Resume prompt to the episode and
+// difficulty menus and back, Back out of each menu, Load Game's three pages and every High Scores page.
+static const FrontStep saves_walk[] = {
+	// 1 Player Full Game: New Game at the Resume prompt, every episode, both directions in the difficulty menu.
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 0, RETURN), FRONT_OPTIONAL("resume", 0, 1, RETURN),
+	FRONT_STEP("episode", 0, 4, DOWN), FRONT_STEP("episode", 0, 0, RETURN),
+	FRONT_STEP("difficulty", 0, 1, UP), FRONT_STEP("difficulty", 0, 0, DOWN), FRONT_STEP("difficulty", 0, 1, ESCAPE),
+	// 1 Player Arcade and 2 Player Arcade.
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 1, RETURN), FRONT_OPTIONAL("resume", 0, 1, RETURN),
+	FRONT_STEP("episode", 0, 0, RETURN), FRONT_STEP("difficulty", 0, 1, ESCAPE),
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 3, RETURN), FRONT_OPTIONAL("resume", 0, 1, RETURN),
+	FRONT_STEP("episode", 0, 0, RETURN), FRONT_STEP("difficulty", 0, 1, ESCAPE),
+	// Back out of the Resume prompt (the episode menu when there is none), the mode menu and Timed Battle.
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 0, RETURN),
+	FRONT_OPTIONAL("resume", 0, 0, ESCAPE), FRONT_OPTIONAL("episode", 0, 0, ESCAPE),
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 0, ESCAPE),
+	FRONT_STEP("title", 0, 0, RETURN), FRONT_STEP("gameplay", 0, 2, RETURN), FRONT_STEP("timed", 0, 0, ESCAPE),
+	// Load Game: the 1P, 2P and arcade pages, both directions, then Exit to Main Menu, the last row.
+	FRONT_STEP("title", 0, 1, RETURN), FRONT_STEP("load", 0, 0, RIGHT), FRONT_STEP("load", 1, 0, RIGHT),
+	FRONT_STEP("load", 2, 0, RIGHT), FRONT_STEP("load", 0, 0, LEFT), FRONT_STEP("load", 2, 11, RETURN),
+	// High Scores: five episodes and three timed battles, round to the first page and back, then Back.
+	FRONT_STEP("title", 0, 2, RETURN), FRONT_STEP("scores", 0, 0, RIGHT), FRONT_STEP("scores", 1, 0, RIGHT),
+	FRONT_STEP("scores", 2, 0, RIGHT), FRONT_STEP("scores", 3, 0, RIGHT), FRONT_STEP("scores", 4, 0, RIGHT),
+	FRONT_STEP("scores", 5, 0, RIGHT), FRONT_STEP("scores", 6, 0, RIGHT), FRONT_STEP("scores", 7, 0, RIGHT),
+	FRONT_STEP("scores", 0, 0, LEFT), FRONT_STEP("scores", 7, 0, ESCAPE),
+	// Back on the title quits it.
+	FRONT_STEP("title", 0, 2, ESCAPE),
+};
+static unsigned int saves_walk_step, saves_walk_moves;
+
+static SDL_Scancode saves_walk_key(void)
+{
+	while (saves_walk_step < COUNTOF(saves_walk) && saves_walk[saves_walk_step].optional &&
+	       strcmp(saves_walk[saves_walk_step].screen, front.screen))
+	{
+		fprintf(stderr, "front: skip step=%u screen=%s\n", saves_walk_step, saves_walk[saves_walk_step].screen);
+		++saves_walk_step;
+	}
+	extra_require(saves_walk_step < COUNTOF(saves_walk), "extra saves walk input");
+	const FrontStep *step = &saves_walk[saves_walk_step];
+	extra_require(!strcmp(step->screen, front.screen) && step->page == front.page, "saves walk reached another screen");
+	if (front.selection != step->selection)
+	{
+		extra_require(++saves_walk_moves <= 12, "saves walk cannot reach its selection");
+		return SDL_SCANCODE_DOWN;
+	}
+	saves_walk_moves = 0;
+	++saves_walk_step;
+	return step->key;
+}
+
+static void extra_saves_walk(void)
+{
+	saves_walk_step = saves_walk_moves = 0;
+	fprintf(stderr, "front: begin walk=saves frame=%llu\n", (unsigned long long)frame_number);
+	front_start(saves_walk_key, false);
+	extra_require(!titleScreen() && saves_walk_step == COUNTOF(saves_walk), "saves walk did not quit the title");
+	fprintf(stderr, "front: end walk=saves steps=%u keys=%u frame=%llu\n", saves_walk_step, front.keys,
+	        (unsigned long long)frame_number);
+	front_stop();
+}
 
 static void extra_session_start(void)
 {
@@ -137,6 +204,7 @@ static void extra_session_start(void)
 	if (!strcmp(session.menu, "map")) extra.kind = EXTRA_MAP;
 	if (!strcmp(session.menu, "setup-all")) extra.kind = EXTRA_SETUP;
 	if (!strcmp(session.menu, "controller")) extra.kind = EXTRA_CONTROLLER;
+	if (!strcmp(session.menu, "saves")) extra.kind = EXTRA_SAVES;
 	if (extra.kind == EXTRA_SETUP)
 	{
 #ifndef WITH_SDL3
@@ -185,6 +253,8 @@ static void extra_tick_end(void)
 	if (extra.kind == EXTRA_CONTROLLER)
 		extra_require(extra.controller_menu_steps == 5 && extra.attaches == 4 && extra.detaches == 4 &&
 		              joysticks == 0 && !extra.hotplug_pending, "controller session did not complete all hotplug cycles");
+	if (extra.kind == EXTRA_SAVES)
+		extra_require(saves_walk_step == COUNTOF(saves_walk), "saves session did not walk the title");
 	if (extra.kind != EXTRA_NONE)
 		fprintf(stderr, "coverage: extra-end recipe=%s top_items=%x detail=%x speed=%x map_frames=%u destinations=%x attach=%u detach=%u quit=%u\n",
 		        session.menu, extra.top_seen, extra.detail_seen, extra.speed_seen, extra.map_frames,

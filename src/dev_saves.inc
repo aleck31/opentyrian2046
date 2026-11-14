@@ -1,0 +1,195 @@
+// OPENTYRIAN_SAVE_TEST fixtures for the save paths no gate reaches. `load` reports what the configuration loader read
+// and saves it again. `retry` with OPENTYRIAN_SAVE_CASE=MODE:START starts a game through the mode's real entry, at
+// episode 1 section 3 (`level`) or at the section 40 savepoint `s b I` (`savepoint`), loses the next level it plays and
+// reports the state the retry starts from, or the return to the title when there is none.
+static const struct { const char *name; int gameplay; } save_modes[] = {
+	{ "full", 0 }, { "arcade", 1 }, { "timed", 2 }, { "two-player", 3 }, { "super-arcade", -1 }, { "super-tyrian", -1 }
+};
+enum { SAVE_RETRY_LOSS_TICK = 35 };
+static SDL_Scancode save_retry_key(void);
+
+static struct
+{
+	bool load, load_done;
+	int mode;               // save_modes index for `retry`; -1 otherwise
+	bool savepoint;
+	const char *name;
+	unsigned int levels;    // level starts seen
+	Uint64 loss_tick;
+	bool lost;
+} save_test = { .mode = -1 };
+
+static void save_test_init(void)
+{
+	const char *test = getenv("OPENTYRIAN_SAVE_TEST");
+	if (!test) return;
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	if (!strcmp(test, "load"))
+	{
+		save_test.load = true;
+		return;
+	}
+	const char *selected = getenv("OPENTYRIAN_SAVE_CASE");
+	if (strcmp(test, "retry") || !selected) input_fail("OPENTYRIAN_SAVE_TEST is load, or retry with OPENTYRIAN_SAVE_CASE");
+	const char *start = strchr(selected, ':');
+	if (!start) input_fail("OPENTYRIAN_SAVE_CASE is MODE:level or MODE:savepoint");
+	for (unsigned int i = 0; i < COUNTOF(save_modes); ++i)
+		if (strlen(save_modes[i].name) == (size_t)(start - selected) && !strncmp(selected, save_modes[i].name, start - selected))
+			save_test.mode = i;
+	save_test.savepoint = !strcmp(start + 1, "savepoint");
+	// A timed battle plays its own section and never reaches the savepoint.
+	if (save_test.mode < 0 || (!save_test.savepoint && strcmp(start + 1, "level")) ||
+	    (save_test.savepoint && !strcmp(save_modes[save_test.mode].name, "timed")))
+		input_fail("unknown OPENTYRIAN_SAVE_CASE");
+	save_test.name = selected;
+	// From the intro on: unpublished waits get Return.
+	front_start(save_retry_key, true);
+}
+
+static void save_print_pitems(const char *label, const JE_PItemsType items)
+{
+	printf(" %s=ship:%u,front:%u,rear:%u,mode:%u,left:%u,right:%u,generator:%u,shield:%u,special:%u,"
+	       "sidekick_level:%u,sidekick_series:%u,initial_episode:%u", label, items[11], items[0], items[1], items[2],
+	       items[3], items[4], items[5], items[9], items[10], items[6], items[7], items[8]);
+}
+
+static void save_print_slot(unsigned int slot)
+{
+	const JE_SaveFileType *save = &saveFiles[slot - 1];
+	printf("save-test: slot %u level=%u episode=%u name='%.14s' level_name='%s' cash=%d,%d power=%u,%u cubes=%u "
+	       "difficulty=%u initial_difficulty=%u secret_hint=%u input=%u,%u repeated=%u", slot, save->level,
+	       save->episode, save->name, save->levelName, save->score, save->score2, save->power[0], save->power[1],
+	       save->cubes, save->difficulty, save->initialDifficulty, save->secretHint, save->input1, save->input2,
+	       save->gameHasRepeated);
+	save_print_pitems("items", save->items);
+	save_print_pitems("last", save->lastItems);
+	printf("\n");
+}
+
+static void save_print_items(const char *label, const PlayerItems *items)
+{
+	printf(" %s=ship:%u,front:%u/%u,rear:%u/%u,mode:%u,left:%u,right:%u,generator:%u,shield:%u,special:%u,"
+	       "sidekick_level:%u,sidekick_series:%u", label, items->ship, items->weapon[FRONT_WEAPON].id,
+	       items->weapon[FRONT_WEAPON].power, items->weapon[REAR_WEAPON].id, items->weapon[REAR_WEAPON].power,
+	       items->super_arcade_mode, items->sidekick[LEFT_SIDEKICK], items->sidekick[RIGHT_SIDEKICK], items->generator,
+	       items->shield, items->special, items->sidekick_level, items->sidekick_series);
+}
+
+// The flags, items, cash and level a game starts its next JE_loadMap from, then the three latest slots.
+static void save_print_state(const char *phase)
+{
+	printf("save-test: retry case=%s phase=%s main_level=%u save_level=%u episode=%u initial_episode=%u "
+	       "level_name='%s' one_player_action=%u two_player=%u timed=%u super_arcade=%u super_tyrian=%u galaga=%u "
+	       "difficulty=%d initial_difficulty=%d repeated=%u secret_hint=%u cubes=%u input=%u,%u cash=%lu,%lu",
+	       save_test.name, phase, mainLevel, saveLevel, episodeNum, initial_episode_num, lastLevelName,
+	       onePlayerAction, twoPlayerMode, timedBattleMode, superArcadeMode, superTyrian, galagaMode,
+	       difficultyLevel, initialDifficulty, gameHasRepeated, secretHint, cubeMax, inputDevice[0], inputDevice[1],
+	       player[0].cash, player[1].cash);
+	save_print_items("p1", &player[0].items);
+	save_print_items("p1_last", &player[0].last_items);
+	save_print_items("p2", &player[1].items);
+	printf("\n");
+	for (unsigned int slot = 11; slot <= SAVE_SLOTS_NUM; slot += 11)
+		save_print_slot(slot);
+}
+
+static void save_load_report(void)
+{
+	if (!save_test.load || save_test.load_done) return;
+	save_test.load_done = true;
+	Digest digest;
+	unsigned char rng[20];
+	char text[41];
+	digest_init(&digest, 160);
+	mt_state_digest(&digest);
+	digest_final(&digest, rng);
+	digest_hex(rng, sizeof(rng), text);
+	printf("save-test: load rng=%s editor_level=%u\n", text, editorLevel);
+	for (unsigned int slot = 1; slot <= SAVE_SLOTS_NUM; ++slot)
+		if (saveFiles[slot - 1].level)
+			save_print_slot(slot);
+	for (unsigned int table = 0; table < COUNTOF(t2kHighScores); ++table)
+	{
+		printf("save-test: scores %u", table);
+		for (unsigned int i = 0; i < COUNTOF(t2kHighScores[0]); ++i)
+			printf(" %d/%u/'%s'", t2kHighScores[table][i].score, t2kHighScores[table][i].difficulty,
+			       t2kHighScores[table][i].playerName);
+		printf("\n");
+	}
+	JE_saveConfiguration();
+	printf("save-test: load saved\n");
+	exit(EXIT_SUCCESS);
+}
+
+// Menus reached through the mode's entry choose the mode, New Game at a Resume prompt, episode 1 and the default
+// difficulty; the shop plays the next level, from the map's first destination in a full game.
+static SDL_Scancode save_retry_key(void)
+{
+	const char *screen = front.screen;
+	if (!strcmp(screen, "gameplay"))
+		return front.selection == save_modes[save_test.mode].gameplay ? SDL_SCANCODE_RETURN : SDL_SCANCODE_DOWN;
+	if (!strcmp(screen, "resume"))
+		return front.selection == 1 ? SDL_SCANCODE_RETURN : SDL_SCANCODE_DOWN;
+	if (!strcmp(screen, "episode") || !strcmp(screen, "difficulty") || !strcmp(screen, "timed"))
+		return SDL_SCANCODE_RETURN;
+	if (!strcmp(screen, "shop"))
+	{
+		if (front.page == 0) return front.selection < 6 ? SDL_SCANCODE_DOWN : SDL_SCANCODE_RETURN;
+		if (front.page == 3) return SDL_SCANCODE_RETURN;
+		// 2 Player Arcade, 1 Player Arcade and Super Tyrian shops: Play Next Level is the first row.
+		if ((front.page == 9 || front.page == 10 || front.page == 13) && front.selection == 2) return SDL_SCANCODE_RETURN;
+	}
+	fprintf(stderr, "save-test: no input for screen=%s page=%d selection=%d\n", screen, front.page, front.selection);
+	input_fail("retry fixture reached an unexpected screen");
+}
+
+static bool save_retry_start(void)
+{
+	if (save_test.mode < 0) return false;
+	if (save_test.levels)
+	{
+		// The game went back to the title without a retry.
+		if (!save_test.lost) input_fail("retry fixture returned to the title before losing");
+		save_print_state("title");
+		printf("save-test: retry done keys=%u\n", front.keys);
+		exit(EXIT_SUCCESS);
+	}
+	const char *mode = save_modes[save_test.mode].name;
+	const bool started = !strcmp(mode, "super-arcade") ? newSuperArcadeGame(0) :
+	                     !strcmp(mode, "super-tyrian") ? newSuperTyrianGame() : newGame();
+	if (!started) input_fail("retry fixture did not start its game");
+	// A timed battle starts at its episode's first section, which jumps to the chosen battle.
+	if (strcmp(mode, "timed")) mainLevel = save_test.savepoint ? 40 : 3;
+	return true;
+}
+
+void dev_harness_level_begin(void)
+{
+	if (save_test.mode < 0) return;
+	if (save_test.levels++)
+	{
+		if (!save_test.lost || player[0].is_alive) input_fail("retry fixture did not lose its level");
+		save_print_state("retry");
+		printf("save-test: retry done keys=%u\n", front.keys);
+		exit(EXIT_SUCCESS);
+	}
+	save_print_state("start");
+	save_test.loss_tick = tick_number + SAVE_RETRY_LOSS_TICK;
+}
+
+// Every player loses all lives at once, through the damage path; Return dismisses the game-over banner.
+static void save_retry_tick(void)
+{
+	if (save_test.mode < 0 || !save_test.levels) return;
+	if (save_test.lost && allPlayersGone) front.gameplay_key = true;
+	if (save_test.lost || tick_number < save_test.loss_tick) return;
+	for (unsigned int p = 0; p < (twoPlayerMode ? 2u : 1u); ++p)
+	{
+		if (onePlayerAction || twoPlayerMode) *player[p].lives = 1;
+		player[p].shield = 0;
+		while (player[p].is_alive) JE_playerDamage(255, &player[p]);
+	}
+	save_test.lost = true;
+	printf("save-test: retry case=%s lost tick=%llu main_level=%u level_name='%s' episode=%u\n", save_test.name,
+	       (unsigned long long)tick_number, mainLevel, levelName, episodeNum);
+}

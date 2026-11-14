@@ -137,7 +137,8 @@ static void input_session_init(void)
 	if (strcmp(session.mode, "story") && strcmp(session.mode, "arcade") && strcmp(session.mode, "two-player") &&
 	    strcmp(session.mode, "galaga") && strcmp(session.mode, "timed")) input_fail("unknown mode");
 	if (strcmp(session.menu, "none") && strcmp(session.menu, "shop") && strcmp(session.menu, "datacube") &&
-	    strcmp(session.menu, "map") && strcmp(session.menu, "setup-all") && strcmp(session.menu, "controller")) input_fail("unknown menu");
+	    strcmp(session.menu, "map") && strcmp(session.menu, "setup-all") && strcmp(session.menu, "controller") &&
+	    strcmp(session.menu, "saves")) input_fail("unknown menu");
 	if (strcmp(session.art, "hd") && strcmp(session.art, "classic")) input_fail("unknown art selection");
 	long header_size = ftell(file);
 	session.header = malloc(header_size + 1);
@@ -202,6 +203,7 @@ void dev_harness_session_options(void)
 
 void dev_harness_session_configure(void)
 {
+	save_load_report();
 	if (!session.loaded) return;
 	processorType = session.detail;
 	gammaCorrection = session.gamma;
@@ -215,8 +217,11 @@ void dev_harness_session_configure(void)
 
 bool dev_harness_start_session(void)
 {
+	if (save_retry_start()) return true;
 	if (!session.loaded) return false;
 	if (session.active) input_fail("session returned to title before completion");
+	// The title walk runs before the session sets up its game, so the game starts from the session's own state.
+	if (!strcmp(session.menu, "saves")) extra_saves_walk();
 	JE_initEpisode(session.episode);
 	mainLevel = saveLevel = session.level;
 	difficultyLevel = initialDifficulty = session.difficulty;

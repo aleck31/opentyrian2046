@@ -148,11 +148,17 @@ static void extra_modal_begin(const char *name);
 static void extra_modal_end(void);
 static SDL_Scancode extra_map_key(void);
 static int extra_service_events(bool clear_new);
+static void extra_saves_walk(void);
+static bool save_retry_start(void);
+static void save_load_report(void);
+static void save_test_init(void);
+static void save_retry_tick(void);
 
 #include "dev_input.inc"
 #include "dev_network.inc"
 #include "dev_ui.inc"
 #include "dev_extra.inc"
+#include "dev_saves.inc"
 #include "dev_perf.inc"
 #include "dev_frames.inc"
 #include "dev_kernels.inc"
@@ -297,6 +303,7 @@ void dev_harness_init(void)
 		skip_state = seed;
 	}
 	input_session_init();
+	save_test_init();
 	perf_init();
 	view_trace = getenv("OPENTYRIAN_VIEW_TRACE") && atoi(getenv("OPENTYRIAN_VIEW_TRACE"));
 	virtual_ticks = SDL_GetTicks();
@@ -458,6 +465,7 @@ static void tick_state(unsigned char *state, unsigned char *rng)
 void dev_harness_tick_begin(void)
 {
 	in_tick = true;
+	save_retry_tick();
 	input_tick_begin();
 	perf_tick_begin();
 }

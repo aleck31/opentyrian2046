@@ -19,6 +19,7 @@
 #include "menus.h"
 
 #include "config.h"
+#include "dev_harness.h"
 #include "episodes.h"
 #include "font.h"
 #include "helptext.h"
@@ -107,6 +108,9 @@ bool gameplaySelect(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("gameplay", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -307,6 +311,9 @@ bool episodeSelect(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("episode", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -499,6 +506,9 @@ bool difficultySelect(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("difficulty", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -749,6 +759,9 @@ bool timedBattleSelect(void)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("timed", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
@@ -930,6 +943,9 @@ int resumeSelect(const char *mode, const JE_SaveFileType *save)
 			restart = false;
 		}
 
+#ifdef OPENTYRIAN_DEV_HARNESS
+		dev_harness_screen_poll("resume", 0, (int)selectedIndex);
+#endif
 		service_SDL_events(true);
 
 		JE_mouseStart();
