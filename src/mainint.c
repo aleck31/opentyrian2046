@@ -4812,9 +4812,20 @@ const char * JE_getName(JE_byte pnum)
 	return miscText[47 + pnum];
 }
 
+// Demos and the harness's recorded sessions use the original pickup reach they were recorded under.
+static bool original_pickup_reach(void)
+{
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (dev_harness_session_active())
+		return true;
+#endif
+	return play_demo || record_demo;
+}
+
 void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 {
 	char tempStr[256];
+	const bool touch_pickups = !original_pickup_reach();
 
 	for (int z = 0; z < 100; z++)
 	{
@@ -4822,7 +4833,14 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 		{
 			int enemy_screen_x = enemy[z].ex + enemy[z].mapoffset;
 
-			if (abs(this_player->x - enemy_screen_x) < 12 && abs(this_player->y - enemy[z].ey) < 14)
+			/* A pickup counts once the ship's 24x28 box touches the item's drawn box shrunk by 10%, so a glow alone doesn't
+			 * reach it: 16x18 of a 1x1 item's 18x21 (the cash art's 1.5x), 22x26 of a 2x2 item's 24x28. Anything else, and every
+			 * pickup under the original reach, collides with its centre inside the ship's box. Fixed sizes, not the art
+			 * setting, so both peers of a network game agree. */
+			const bool touch = touch_pickups && enemy[z].scoreitem;
+			const int reach_x = touch ? (enemy[z].size == 1 ? 11 : 8) : 0;
+			const int reach_y = touch ? (enemy[z].size == 1 ? 13 : 9) : 0;
+			if (abs(this_player->x - enemy_screen_x) < 12 + reach_x && abs(this_player->y - enemy[z].ey) < 14 + reach_y)
 			{   /*Collide*/
 				int evalue = enemy[z].evalue;
 				if (evalue > 29999)

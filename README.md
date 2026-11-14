@@ -4,7 +4,7 @@ OpenTyrian 2046 is a remaster of [OpenTyrian2000](https://github.com/andyvand/op
 
 - **Wider view.** A 16:9 camera shows about 40% more of each level: 28 original pixels more on the left, right and top. Enemies show up before they reach the classic screen and stay visible as they leave it. The HUD moves into columns beside the playfield. This is the only view: menus, the shop, datacubes and cutscenes keep their original 320×200 layout inside a frame.
 - **2× detail.** Everything is drawn at twice the original resolution, in 256 colours with the original palettes, so the game's palette effects work as before. Optional HD art, upscaled from the original sprites, tiles and pictures, replaces the doubled pixels. Faces, lettering and other art that upscaling would distort keep their original pixels.
-- **Same game.** The simulation is bit-identical to OpenTyrian2000: enemy patterns, weapons, collisions, spawns, random numbers, music and controls. The ship stays inside the classic playfield. The five bundled demos replay tick for tick against the original.
+- **Same game.** The simulation is bit-identical to OpenTyrian2000: enemy patterns, weapons, collisions, spawns, random numbers, music and controls. One change is deliberate: pickups are collected as soon as the ship touches them. The ship stays inside the classic playfield. The five bundled demos replay tick for tick against the original.
 
 Keyboard controls, network play and the other upstream notes are in [README](README).
 
@@ -117,6 +117,8 @@ These settings are in Setup → Graphics, and Language is in Setup:
 - **Controllers.** Only devices with sticks count as joysticks; TV remotes and keypads act as keyboards. The game detects joysticks again whenever one connects or disconnects. Gamepads use A to fire, B to change fire mode, LB and RB for the sidekicks, Back for the in-game menu and Start to pause; in menus, A and Start confirm and B and Back go back. A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2; a player whose joystick isn't connected gets the keyboard, or the mouse when the other player has the keyboard.
 
 ## Pickups and capsules
+
+A pickup is collected as soon as the ship's box touches the item's outline, shrunk by 10% so that touching its glow isn't enough. Enemy collisions are the original's, and the demos play back and record with the original pickup rule, so they replay as recorded.
 
 Static pickups glow with a soft pulsing light, and the colour tells you the kind: red armour repair, gold cash, orange superbombs, blue front, rear and sidekick capsules (each in its own background colour), and a colour-cycling glow for special weapons. Animated pickups such as spinning coins and flashing datacubes have no glow. In two-player games a capsule only one player can collect shows "1P" or "2P" above it: front weapons and specials belong to player 1, rear weapons and sidekicks to player 2.
 
