@@ -16,6 +16,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ### Fixed
 
+- Winning a level saves the game, so quitting at the menu before the next level, or the app being closed there, resumes at that menu instead of replaying the level.
 - Settings could be ignored at startup when the configuration happened to sit at certain memory addresses: the configuration parser now always reports a successful read.
 
 ## v1.1.0 — 2026-11-15

@@ -883,6 +883,15 @@ start_level:
 			JE_endLevelAni();
 
 			fade_song();
+
+			// Resume continues from the next level's menu with what the level earned; as at a level start, not after an
+			// ENGAGE mini-game (doNotSaveBackup).
+			if (!doNotSaveBackup)
+			{
+				saveLevel = mainLevel;
+				lastCubeMax = cubeMax;
+				save_checkpoint();
+			}
 		}
 		else
 		{

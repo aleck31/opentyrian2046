@@ -3,7 +3,8 @@
 // episode 1 section 3 (`level`) or at the section 40 savepoint `s b I` (`savepoint`), loses the next level it plays and
 // reports the state the retry starts from, or the return to the title when there is none. `progress` with
 // OPENTYRIAN_SAVE_CASE=MODE starts the mode's first episode, wins each level and reports the difficulty at each level
-// start, up to the next episode's first.
+// start, up to the next episode's first. MODE:quit stops at the menu after the first won level and reports the game
+// there; MODE:resume resumes the latest save and reports the game at the menu it enters.
 static const struct { const char *name; int gameplay; } save_modes[] = {
 	{ "full", 0 }, { "arcade", 1 }, { "timed", 2 }, { "two-player", 3 }, { "super-arcade", -1 }, { "super-tyrian", -1 }
 };
@@ -19,6 +20,8 @@ static struct
 	unsigned int levels;    // level starts seen
 	Uint64 loss_tick;
 	bool lost;
+	enum { MENU_NONE, MENU_QUIT, MENU_RESUME } menu;
+	unsigned int wins;
 } save_test = { .mode = -1 };
 
 static void save_test_init(void)
@@ -37,9 +40,13 @@ static void save_test_init(void)
 		input_fail("OPENTYRIAN_SAVE_TEST is load, or retry or progress with OPENTYRIAN_SAVE_CASE");
 	if (save_test.progress)
 	{
+		const char *menu = strchr(selected, ':');
+		const size_t length = menu ? (size_t)(menu - selected) : strlen(selected);
 		for (unsigned int i = 0; i < COUNTOF(save_modes); ++i)
-			if (!strcmp(selected, save_modes[i].name))
+			if (strlen(save_modes[i].name) == length && !strncmp(selected, save_modes[i].name, length))
 				save_test.mode = i;
+		save_test.menu = !menu ? MENU_NONE : !strcmp(menu, ":quit") ? MENU_QUIT : !strcmp(menu, ":resume") ? MENU_RESUME : 99;
+		if (save_test.menu > MENU_RESUME) input_fail("unknown OPENTYRIAN_SAVE_CASE");
 		if (save_test.mode < 0) input_fail("unknown OPENTYRIAN_SAVE_CASE");
 		save_test.name = selected;
 		front_start(save_retry_key, true);
@@ -143,6 +150,23 @@ static void save_load_report(void)
 	exit(EXIT_SUCCESS);
 }
 
+// What Resume restores at the menu before a level, then the game stops there.
+_Noreturn static void save_print_menu(void)
+{
+	printf("save-test: menu case=%s episode=%u main_level=%u save_level=%u level_name='%s' cash=%lu,%lu levels_finished=%u "
+	       "difficulty=%d initial_difficulty=%d cubes=%u game_mode=%s one_player_action=%u super_arcade=%u super_tyrian=%u "
+	       "shop_menu=%d", save_test.name, episodeNum, mainLevel, saveLevel, lastLevelName, player[0].cash, player[1].cash,
+	       levels_finished, difficultyLevel, initialDifficulty, cubeMax, save_mode_names[game_mode], onePlayerAction,
+	       superArcadeMode, superTyrian, front.page);
+	save_print_items("p1", &player[0].items);
+	// The shop reads only these of player 1's last items.
+	const PlayerItems *last = &player[0].last_items;
+	printf(" p1_last=ship:%u,front:%u,rear:%u,shield:%u,generator:%u,left:%u,right:%u\n", last->ship,
+	       last->weapon[FRONT_WEAPON].id, last->weapon[REAR_WEAPON].id, last->shield, last->generator,
+	       last->sidekick[LEFT_SIDEKICK], last->sidekick[RIGHT_SIDEKICK]);
+	exit(EXIT_SUCCESS);
+}
+
 // Menus reached through the mode's entry choose the mode, New Game at a Resume prompt, episode 1 and the default
 // difficulty; the shop plays the next level, from the map's first destination in a full game.
 static SDL_Scancode save_retry_key(void)
@@ -151,11 +175,13 @@ static SDL_Scancode save_retry_key(void)
 	if (!strcmp(screen, "gameplay"))
 		return front.selection == save_modes[save_test.mode].gameplay ? SDL_SCANCODE_RETURN : SDL_SCANCODE_DOWN;
 	if (!strcmp(screen, "resume"))
-		return front.selection == 1 ? SDL_SCANCODE_RETURN : SDL_SCANCODE_DOWN;
+		return front.selection == (save_test.menu == MENU_RESUME ? 0 : 1) ? SDL_SCANCODE_RETURN : SDL_SCANCODE_DOWN;
 	if (!strcmp(screen, "episode") || !strcmp(screen, "difficulty") || !strcmp(screen, "timed"))
 		return SDL_SCANCODE_RETURN;
 	if (!strcmp(screen, "shop"))
 	{
+		if ((save_test.menu == MENU_QUIT && save_test.wins) || save_test.menu == MENU_RESUME)
+			save_print_menu();
 		if (front.page == 0) return front.selection < 6 ? SDL_SCANCODE_DOWN : SDL_SCANCODE_RETURN;
 		if (front.page == 3) return SDL_SCANCODE_RETURN;
 		// 2 Player Arcade, 1 Player Arcade and Super Tyrian shops: Play Next Level is the first row.
@@ -219,9 +245,14 @@ static void save_retry_tick(void)
 	if (save_test.mode < 0 || !save_test.levels) return;
 	if (save_test.progress)
 	{
-		// Each level ends won.
+		if (save_test.menu == MENU_RESUME) input_fail("Resume played a level before the menu");
+		// Each level ends won, having earned 1000.
 		if (!save_test.lost && tick_number >= save_test.loss_tick)
+		{
 			reallyEndLevel = save_test.lost = true;
+			player[0].cash += 1000;
+			++save_test.wins;
+		}
 		return;
 	}
 	if (save_test.lost && allPlayersGone) front.gameplay_key = true;
