@@ -694,18 +694,25 @@ static void fixture_game(SDL_Surface *surface, int scale)
 		JE_darkenBackground(i);
 		dev_harness_frame(surface);
 	}
+	// The game runs the filters and presents the camera only on the wide view's world surfaces; those frames dump the
+	// world, then the presented wide display.
+	SDL_Surface *menu_world = game_screen;
+	render_context.scale = scale;
+	view_gameplay_begin();
+	fixture_surface = game_screen;
 	void (*filters[])(SDL_Surface *, SDL_Surface *) = { lava_filter, water_filter, iced_blur_filter, blur_filter };
 	smoothie_data[1] = 11;
 	for (unsigned int i = 0; i < COUNTOF(filters); ++i)
 	{
-		fixture_background(surface, scale);
 		fixture_background(game_screen, scale);
+		fixture_background(VGAScreen2, scale);
 		for (int j = 0; j < 4; ++j)
 		{
-			filters[i](surface, game_screen);
-			dev_harness_frame(surface);
+			filters[i](game_screen, VGAScreen2);
+			dev_harness_frame(game_screen);
 		}
 	}
+	fixture_surface = surface;
 	filtrationAvail = explosionTransparent = true;
 	filterFade = false;
 	for (int i = -16; i < 17; ++i)
@@ -718,12 +725,16 @@ static void fixture_game(SDL_Surface *surface, int scale)
 	processorType = 4;
 	player[0].x = 77;
 	player[0].y = 123;
+	fixture_surface = wide_display;
 	for (int i = 0; i < 3; ++i)
 	{
 		fixture_background(surface, scale);
 		starShowVGASpecialCode = i;
 		JE_starShowVGA();
 	}
+	fixture_surface = surface;
+	view_gameplay_end();
+	if (game_screen != menu_world) abort();
 	fixture_background(surface, scale);
 	memset(superpixels, 0, sizeof(superpixels));
 	JE_doSP(1, 1, 16, 3, 112);
