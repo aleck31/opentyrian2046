@@ -1,7 +1,7 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
 // JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory, and the
-// X, Y, triggers and RB of a virtual Xbox pad; then the pickup reach around a real ship under both rules. It prints
-// `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+// X, Y, triggers and RB of a virtual Xbox pad and two-player devices; then the pickup reach around a real ship under
+// both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -141,7 +141,9 @@ static void weapon_test_run(void)
 	pad.name = "Weapon Test Gamepad";
 	if (!ignore_joystick) deinit_joysticks();
 	ignore_joystick = false;
-	weapon_expect(SDL_InitSubSystem(SDL_INIT_JOYSTICK) && SDL_AttachVirtualJoystick(&pad), "virtual pad attached");
+	weapon_expect(SDL_InitSubSystem(SDL_INIT_JOYSTICK), "joysticks initialised");
+	SDL_JoystickID pad_a = SDL_AttachVirtualJoystick(&pad);
+	weapon_expect(pad_a != 0, "virtual pad attached");
 	init_joysticks();
 	weapon_expect(joysticks == 1 && joystick[0].switch_button[0] == 2 && joystick[0].switch_button[1] == 3,
 	              "X and Y are the pad's buttons 2 and 3");
@@ -194,6 +196,33 @@ static void weapon_test_run(void)
 		}
 		clear_player_buttons();
 	}
+
+	// Two-player devices: the connected gamepads first, then the keyboard, then the mouse, at a new or loaded game and
+	// at every connection or disconnection; a player's own choice holds until then.
+	weapon_test_game(GAME_TWO_PLAYER);
+	SDL_DetachVirtualJoystick(pad_a);
+	refresh_joysticks();
+	weapon_expect(joysticks == 0 && inputDevice[0] == 1 && inputDevice[1] == 2, "no pads: keyboard, then mouse");
+	pad_a = SDL_AttachVirtualJoystick(&pad);
+	refresh_joysticks();
+	weapon_expect(inputDevice[0] == 3 && inputDevice[1] == 1, "one pad: the pad, then the keyboard");
+	inputDevice[0] = 2, inputDevice[1] = 3;  // chosen in the shop's 2-player menu
+	poll_joysticks();
+	weapon_expect(inputDevice[0] == 2 && inputDevice[1] == 3, "a player's choice holds");
+	const SDL_JoystickID pad_b = SDL_AttachVirtualJoystick(&pad);
+	refresh_joysticks();
+	weapon_expect(inputDevice[0] == 3 && inputDevice[1] == 4, "two pads: joysticks 1 and 2");
+	inputDevice[0] = 1, inputDevice[1] = 2;  // saved with the keyboard and the mouse
+	saveLevel = 3;
+	save_store(0, "DEVICES");
+	save_load(PAGE_TWO_PLAYER, 0);
+	weapon_expect(inputDevice[0] == 3 && inputDevice[1] == 4, "a resumed keyboard-and-mouse save takes the pads");
+	SDL_DetachVirtualJoystick(pad_a);
+	refresh_joysticks();
+	weapon_expect(joysticks == 1 && inputDevice[0] == 3 && inputDevice[1] == 1, "a pad disconnects: the other, then the keyboard");
+	SDL_DetachVirtualJoystick(pad_b);
+	refresh_joysticks();
+	weapon_expect(inputDevice[0] == 1 && inputDevice[1] == 2, "the last pad disconnects: keyboard, then mouse");
 
 	// Pickup reach: a coin counts once its pixels in the spin phase drawn touch the ship's, here the unbanked USP Talon;
 	// under the original rules, which recordings keep, once its centre is inside the ship's 24x28 box.

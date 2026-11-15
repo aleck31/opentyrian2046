@@ -94,6 +94,8 @@ bool joystick_analog_angle(int j, float *angle);
 void poll_joystick(int j);
 void poll_joysticks(void);
 
+// Two-player devices: the connected gamepads first, then the keyboard, then the mouse. A new two-player game, a loaded
+// one and every joystick connection or disconnection during one apply it.
 void resolve_input_devices(void);
 
 void init_joysticks(void);

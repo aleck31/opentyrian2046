@@ -245,7 +245,8 @@ void save_load(SavePage page, unsigned int row)
 	secretHint = game->secret_hint;
 	inputDevice[0] = game->input[0];
 	inputDevice[1] = game->input[1];
-	resolve_input_devices();
+	if (twoPlayerMode)
+		resolve_input_devices();
 
 	for (uint port = 0; port < 2; ++port)
 		player[twoPlayerMode ? port : 0].items.weapon[port].power = game->power[port];

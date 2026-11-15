@@ -3818,8 +3818,6 @@ bool newGame(void)
 
 			difficultyLevel++;
 
-			inputDevice[0] = 3;  // Joystick 1
-			inputDevice[1] = 4;  // Joystick 2
 			resolve_input_devices();
 		}
 		else if (richMode)

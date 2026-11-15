@@ -259,12 +259,15 @@ void poll_joysticks(void)
 		poll_joystick(j);
 }
 
-// A 2-player input device whose joystick isn't connected becomes the keyboard, or the mouse when the other player has the keyboard
+// Two-player devices: the connected gamepads in order, then the keyboard, then the mouse
 void resolve_input_devices(void)
 {
-	for (uint i = 0; i < COUNTOF(inputDevice); i++)
-		if (inputDevice[i] > 2 + joysticks)
-			inputDevice[i] = inputDevice[i == 0 ? 1 : 0] == 1 ? 2 : 1;
+	unsigned int assigned = 0;
+	for (int j = 0; j < joysticks && assigned < COUNTOF(inputDevice); ++j)
+		if (joystick[j].gamepad)
+			inputDevice[assigned++] = 3 + j;
+	for (JE_byte device = 1; assigned < COUNTOF(inputDevice); ++device)  // 1 keyboard, 2 mouse
+		inputDevice[assigned++] = device;
 }
 
 static void find_switch_buttons(int j);
@@ -281,25 +284,32 @@ static void open_joysticks(void)
 #endif
 
 	joystick = malloc(joysticks * sizeof(*joystick));
-	
-	for (int j = 0; j < joysticks; j++)
+
+	// Only the joysticks that open count: a device's number is its place among them.
+	const int listed = joysticks;
+	joysticks = 0;
+	for (int k = 0; k < listed; k++)
 	{
+		const int j = joysticks;
 		memset(&joystick[j], 0, sizeof(*joystick));
 
 #ifdef WITH_SDL3
-        joystick[j].handle = SDL_OpenJoystick(joyIDs[j]);
-        joystick[j].gamepad = SDL_IsGamepad(joyIDs[j]) ? SDL_OpenGamepad(joyIDs[j]) : NULL;
+        joystick[j].handle = SDL_OpenJoystick(joyIDs[k]);
+        joystick[j].gamepad = joystick[j].handle && SDL_IsGamepad(joyIDs[k]) ? SDL_OpenGamepad(joyIDs[k]) : NULL;
 #else
-		joystick[j].handle = SDL_JoystickOpen(j);
+		joystick[j].handle = SDL_JoystickOpen(k);
 #endif
 
-		if (joystick[j].handle != NULL)
+		if (joystick[j].handle == NULL)
+			SDL_Log("joystick %d of %d not opened: %s", k + 1, listed, SDL_GetError());
+		else
 		{
+			++joysticks;
 #ifdef WITH_SDL3
             _fprintf(stdout, "joystick detected: %s ", SDL_GetJoystickName(joystick[j].handle));
 #else
 #ifdef WITH_SDL1
-            _fprintf(stdout, "joystick detected: %s ", SDL_JoystickName(j));
+            _fprintf(stdout, "joystick detected: %s ", SDL_JoystickName(k));
 #else
 			_fprintf(stdout, "joystick detected: %s ", SDL_JoystickName(joystick[j].handle));
 #endif
@@ -317,7 +327,8 @@ static void open_joysticks(void)
 #endif
 
 #if defined(WITH_SDL3) && (defined(ANDROID) || defined(__ANDROID__))
-			SDL_Log("joystick %d: %s (%d axes)", j + 1, SDL_GetJoystickName(joystick[j].handle), SDL_GetNumJoystickAxes(joystick[j].handle));
+			SDL_Log("joystick %d: %s (%d axes, %s)", j + 1, SDL_GetJoystickName(joystick[j].handle), SDL_GetNumJoystickAxes(joystick[j].handle),
+			        joystick[j].gamepad ? "gamepad" : "not a gamepad");
 #endif
 
 			if (!load_joystick_assignments(&opentyrian_config, j))
@@ -404,6 +415,9 @@ void refresh_joysticks(void)
 
 	close_joysticks();
 	open_joysticks();
+	// A two-player game gives its players the gamepads connected now; a player's own choice holds until the next change.
+	if (twoPlayerMode)
+		resolve_input_devices();
 }
 #endif
 

@@ -19,6 +19,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - Winning a level saves the game, so quitting at the menu before the next level, or the app being closed there, resumes at that menu instead of replaying the level.
 - Settings could be ignored at startup when the configuration happened to sit at certain memory addresses: the configuration parser now always reports a successful read.
+- Two-player games give their players the connected gamepads first, then the keyboard, then the mouse, when the game starts, when a save is resumed or loaded, and whenever a joystick connects or disconnects. A save made with the keyboard and mouse no longer keeps the players off the pads, and a player can no longer end up on a joystick that isn't there ("Joystick 5" with two pads): only joysticks that open count, and only gamepads are handed out.
 
 ## v1.1.0 — 2026-11-15
 

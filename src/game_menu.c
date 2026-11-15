@@ -787,14 +787,13 @@ void JE_itemScreen(void)
 		/* 2 player input devices */
 		if (curMenu == MENU_2_PLAYER_ARCADE)
 		{
-			resolve_input_devices();
 			for (uint i = 0; i < COUNTOF(inputDevice); i++)
 			{
 				char temp[64];
 				if (joysticks > 1 && inputDevice[i] > 2)
 					snprintf(temp, sizeof(temp), "%s %d", inputDevices[2], inputDevice[i] - 2);
 				else
-					snprintf(temp, sizeof(temp), "%s", inputDevices[inputDevice[i] - 1]);
+					snprintf(temp, sizeof(temp), "%s", inputDevices[MIN(MAX(inputDevice[i], 1), 3) - 1]);
 				JE_dString(VGAScreen, 186, 38 + 2 * (i + 1) * 16, temp, SMALL_FONT_SHAPES);
 			}
 		}
