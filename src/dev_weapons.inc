@@ -1,6 +1,6 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
-// JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory and the
-// X and Y buttons of a virtual Xbox pad; then the pickup reach around a real ship under both rules. It prints
+// JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory, and the
+// X, Y, triggers and RB of a virtual Xbox pad; then the pickup reach around a real ship under both rules. It prints
 // `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
@@ -157,6 +157,42 @@ static void weapon_test_run(void)
 		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, true);
 		poll_joystick(0);
 		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, false);
+		joystick[0].assignment[6][1].type = NONE;
+
+		// The triggers fire the sidekicks and RB drops a super bomb; a sidekick drops one only under the original rules.
+		static const struct { const char *name; int axis, button; bool left, right, bomb, original_bomb; } presses[] = {
+			{ "LT", 4, -1, true, false, false, true }, { "RT", 5, -1, false, true, false, true },
+			{ "RB", -1, 10, false, false, true, false }, { "LB", -1, 9, false, false, false, false },
+		};
+		for (unsigned int i = 0; i < COUNTOF(presses); ++i)
+		{
+			if (presses[i].axis >= 0)
+				SDL_SetJoystickVirtualAxis(joystick[0].handle, presses[i].axis, SDL_JOYSTICK_AXIS_MAX);
+			else
+				SDL_SetJoystickVirtualButton(joystick[0].handle, presses[i].button, true);
+			poll_joystick(0);
+			for (unsigned int original = 0; original < 2; ++original)
+			{
+				record_demo = original;
+				clear_player_buttons();
+				joystick_player_buttons(0);
+				char what[96];
+				snprintf(what, sizeof(what), "%s fires %s%s under the %s rules", presses[i].name,
+				         presses[i].left ? "the left sidekick" : presses[i].right ? "the right sidekick" : "no sidekick",
+				         (original ? presses[i].original_bomb : presses[i].bomb) ? " and drops a bomb" : "",
+				         original ? "original" : "2046");
+				weapon_expect(button[1] == presses[i].left && button[2] == presses[i].right &&
+				              superbomb_input() == (original ? presses[i].original_bomb : presses[i].bomb), what);
+			}
+			record_demo = false;
+			if (presses[i].axis >= 0)
+				SDL_SetJoystickVirtualAxis(joystick[0].handle, presses[i].axis, SDL_JOYSTICK_AXIS_MIN);
+			else
+				SDL_SetJoystickVirtualButton(joystick[0].handle, presses[i].button, false);
+			poll_joystick(0);
+		}
+		clear_player_buttons();
 	}
 
 	// Pickup reach: a coin counts once its pixels in the spin phase drawn touch the ship's, here the unbanked USP Talon;

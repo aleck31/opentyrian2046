@@ -77,6 +77,9 @@
 #endif
 
 bool button[4];
+// The super bomb's input this tick under the 2046 rules: a joystick's own action, or the sidekick buttons of a keyboard,
+// a mouse or a joystick without one. Recordings and network games drop it with either sidekick button instead.
+static bool superbomb_button;
 
 #define MAX_PAGE 8
 #define TOPICS 6
@@ -3723,10 +3726,7 @@ redo:
 	{
 		*mouseX_ = this_player->x;
 		*mouseY_ = this_player->y;
-		button[1-1] = false;
-		button[2-1] = false;
-		button[3-1] = false;
-		button[4-1] = false;
+		clear_player_buttons();
 
 		/* --- Movement Routine Beginning --- */
 
@@ -3776,13 +3776,7 @@ redo:
 							this_player->y += (joystick[j].direction[0] ? -CURRENT_KEY_SPEED : 0) + (joystick[j].direction[2] ? CURRENT_KEY_SPEED : 0);
 						}
 
-						button[0] |= joystick[j].action[0];
-						button[1] |= joystick[j].action[2];
-						button[2] |= joystick[j].action[3];
-						button[3] |= joystick[j].action_pressed[1];
-
-						ingamemenu_pressed |= joystick[j].action_pressed[4];
-						pause_pressed |= joystick[j].action_pressed[5];
+						joystick_player_buttons(j);
 
 						switch_pressed[FRONT_WEAPON] |= joystick[j].switch_pressed[0];
 						switch_pressed[REAR_WEAPON] |= joystick[j].switch_pressed[1];
@@ -3815,6 +3809,7 @@ redo:
 					button[1] |= mouse_pressed[1];
 					button[2] |= mouse_pressed[2];
 					button[3] |= mouse_pressed[3];
+					superbomb_button |= mouse_pressed[1] || mouse_pressed[2];
 					Sint32 mouseXR;
 					Sint32 mouseYR;
 					mouseGetRelativePosition(&mouseXR, &mouseYR);
@@ -3839,11 +3834,13 @@ redo:
 					button[3] = button[3] || keysactive[keySettings[KEY_SETTING_CHANGE_FIRE]];
 					button[1] = button[1] || keysactive[keySettings[KEY_SETTING_LEFT_SIDEKICK]];
 					button[2] = button[2] || keysactive[keySettings[KEY_SETTING_RIGHT_SIDEKICK]];
+					superbomb_button |= keysactive[keySettings[KEY_SETTING_LEFT_SIDEKICK]] || keysactive[keySettings[KEY_SETTING_RIGHT_SIDEKICK]];
 
 					if (constantPlay)
 					{
 						for (unsigned int i = 0; i < 4; i++)
 							button[i] = true;
+						superbomb_button = true;
 
 						++this_player->y;
 						this_player->x += constantLastX;
@@ -4559,7 +4556,7 @@ redo:
 					{
 						--shotRepeat[SHOT_P1_SUPERBOMB + temp-1];
 					}
-					else if (button[3-1] || button[2-1])
+					else if (superbomb_input())
 					{
 						--player[temp-1].superbombs;
 						shotMultiPos[SHOT_P1_SUPERBOMB + temp-1] = 0;
@@ -4866,6 +4863,30 @@ bool original_gameplay(void)
 		return true;
 #endif
 	return play_demo || record_demo;
+}
+
+void clear_player_buttons(void)
+{
+	memset(button, 0, sizeof(button));
+	superbomb_button = false;
+}
+
+void joystick_player_buttons(int j)
+{
+	button[0] |= joystick[j].action[0];
+	button[1] |= joystick[j].action[2];
+	button[2] |= joystick[j].action[3];
+	button[3] |= joystick[j].action_pressed[1];
+	const bool own_bomb = joystick[j].assignment[10][0].type != NONE || joystick[j].assignment[10][1].type != NONE;
+	superbomb_button |= own_bomb ? joystick[j].action[6] : joystick[j].action[2] || joystick[j].action[3];
+
+	ingamemenu_pressed |= joystick[j].action_pressed[4];
+	pause_pressed |= joystick[j].action_pressed[5];
+}
+
+bool superbomb_input(void)
+{
+	return original_gameplay() || isNetworkGame ? button[1] || button[2] : superbomb_button;
 }
 
 void JE_playerCollide(Player *this_player, JE_byte playerNum_)

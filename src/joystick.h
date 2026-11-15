@@ -38,7 +38,8 @@ typedef enum
 	NONE,
 	AXIS,
 	BUTTON,
-	HAT
+	HAT,
+	TRIGGER  // a gamepad trigger through SDL's mapping, num an SDL_GamepadAxis; "LT" and "RT" in the configuration
 }
 Joystick_assignment_types;
 
@@ -58,8 +59,9 @@ Joystick_assignment;
 typedef struct
 {
 	SDL_Joystick *handle;
+	SDL_Gamepad *gamepad;  // when SDL maps the joystick as a gamepad, for its triggers
 
-	Joystick_assignment assignment[10][2]; // 0-3: directions, 4-9: actions
+	Joystick_assignment assignment[11][2]; // 0-3: directions, 4-10: actions
 
 	bool analog;
 	int sensitivity, threshold;
@@ -69,7 +71,7 @@ typedef struct
 	bool direction[4], direction_pressed[4]; // up, right, down, left  (_pressed, for emulating key presses)
 
 	bool confirm, cancel;
-	bool action[6], action_pressed[6]; // fire, mode swap, left fire, right fire, menu, pause
+	bool action[7], action_pressed[7]; // fire, mode swap, left fire, right fire, menu, pause, super bomb
 
 	Uint32 joystick_delay;
 	bool input_pressed;

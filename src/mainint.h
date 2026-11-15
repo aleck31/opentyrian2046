@@ -27,6 +27,13 @@
 #include "sprite.h"
 
 extern bool button[4]; // fire, left fire, right fire, mode swap
+// Clears a player's buttons before reading this tick's input.
+void clear_player_buttons(void);
+// Adds a joystick's buttons, menu and pause presses for the player it steers.
+void joystick_player_buttons(int j);
+// Whether this tick's input drops a super bomb: its own input under the 2046 rules, either sidekick button in
+// recordings and network games, whose peers send only the four buttons.
+bool superbomb_input(void);
 
 extern JE_shortint constantLastX;
 extern JE_word textErase;
