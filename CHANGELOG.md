@@ -13,6 +13,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - In the full game, 1 Player Arcade, 2 Player Arcade and Super Tyrian, the difficulty rises with progress through the episode instead of with the score: each episode starts at the chosen difficulty (one higher for two players) and goes up one step after 20%, 50% and 85% of its normal levels, three steps at most. Bonus levels and the mini-games don't count. Super Arcade, timed battle and demos keep the score rule.
 
+### Fixed
+
+- Settings could be ignored at startup when the configuration happened to sit at certain memory addresses: the configuration parser now always reports a successful read.
+
 ## v1.1.0 — 2026-11-15
 
 These changes are relative to v1.0.0.

@@ -193,8 +193,9 @@ ConfigSection * config_find_sections(Config *config, const char *type, ConfigSec
 	
 	ConfigSection *sections_end = &config->sections[config->sections_count];
 	
+	// Resume after the section the previous call returned.
 	ConfigSection *section = save != NULL && *save != NULL ?
-		*save :
+		*save + 1 :
 		&config->sections[0];
 	
 	for (; section < sections_end; ++section)
@@ -935,7 +936,7 @@ bool config_parse(Config *config, FILE *file)
 	
 	free(buffer);
 	
-	return (bool)((long)(config) & 0xFF);
+	return true;
 }
 
 /* config writer */
