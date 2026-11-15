@@ -54,6 +54,7 @@
 #include "params.h"
 #include "pcxload.h"
 #include "pcxmast.h"
+#include "pickup_contact.h"
 #include "picload.h"
 #include "shots.h"
 #include "sprite.h"
@@ -283,12 +284,6 @@ static void draw_pickup_glow(unsigned int i, int cycle, bool visible, const Rend
 	display_list_classic_visible(true);
 }
 
-// The cash pickup piece for enemy i's frame, when it replaces as many cells as the enemy draws.
-static const SpriteFrame *pickup_piece(unsigned int i, int cycle)
-{
-	return enemy[i].sprite2s == &spriteSheet11 ? sprite_frame(&pickupFrames, enemy[i].egr[cycle - 1], enemy[i].size == 1 ? 2 : 1) : NULL;
-}
-
 /* A piece draws centred on the cells it replaces, after the glow and with their effects: the hit filter, or a small
  * enemy's fade-in at the top. It shows wherever classic would draw any of its cells, so it is never cut at the crop's
  * edge; display only. */
@@ -405,7 +400,7 @@ void JE_drawEnemy(int enemyOffset) // actually does a whole lot more than just d
 				cosmetic_cycle[i] = 0;
 			if ((classic_draw || (cycle > 0 && cycle <= (int)COUNTOF(enemy[i].egr))) && enemy[i].egr[cycle - 1] != 999)
 			{
-				const SpriteFrame *piece = pickup_piece(i, cycle);
+				const SpriteFrame *piece = enemy_pickup_piece(i, cycle);
 				const bool fade = enemy[i].size != 1 && classic_draw && enemy[i].ey <= -13 && fade_age[i] < FADE_TICKS &&
 				                  enemy[i].filter == 0;
 				if (piece)

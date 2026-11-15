@@ -50,6 +50,7 @@
 #include "params.h"
 #include "pcxmast.h"
 #include "picload.h"
+#include "pickup_contact.h"
 #include "player.h"
 #include "shots.h"
 #include "sndmast.h"
@@ -4273,6 +4274,9 @@ redo:
 		ship_banking = MAX(-2, MIN(ship_banking, 2));
 
 		int ship_sprite = ship_banking * 2 + shipGr_;
+		this_player->ship_sheet = shipGrPtr_;
+		this_player->ship_graphic = shipGr_;
+		this_player->ship_frame = ship_sprite;
 
 		explosionFollowAmountX = this_player->x - this_player->last_x_explosion_follow;
 		explosionFollowAmountY = this_player->y - this_player->last_y_explosion_follow;
@@ -4875,14 +4879,13 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 		{
 			int enemy_screen_x = enemy[z].ex + enemy[z].mapoffset;
 
-			/* A pickup counts once the ship's 24x28 box touches the item's drawn box shrunk by 10%, so a glow alone doesn't
-			 * reach it: 16x18 of a 1x1 item's 18x21 (the cash art's 1.5x), 22x26 of a 2x2 item's 24x28. Anything else, and every
-			 * pickup under the original reach, collides with its centre inside the ship's box. Fixed sizes, not the art
-			 * setting, so both peers of a network game agree. */
-			const bool touch = touch_pickups && enemy[z].scoreitem;
-			const int reach_x = touch ? (enemy[z].size == 1 ? 11 : 8) : 0;
-			const int reach_y = touch ? (enemy[z].size == 1 ? 13 : 9) : 0;
-			if (abs(this_player->x - enemy_screen_x) < 12 + reach_x && abs(this_player->y - enemy[z].ey) < 14 + reach_y)
+			/* A pickup counts once its drawn pixels touch the ship's, past a box check that holds every ship and item
+			 * frame. Anything else, and every pickup under the original reach, collides with its centre inside the
+			 * ship's 24x28 box. */
+			const int dx = abs(this_player->x - enemy_screen_x), dy = abs(this_player->y - enemy[z].ey);
+			const bool collide = touch_pickups && enemy[z].scoreitem ? dx < 48 && dy < 48 && pickup_touches_ship(this_player, z)
+			                                                         : dx < 12 && dy < 14;
+			if (collide)
 			{   /*Collide*/
 				int evalue = enemy[z].evalue;
 				if (evalue > 29999)

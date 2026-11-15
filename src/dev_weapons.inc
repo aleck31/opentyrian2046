@@ -1,7 +1,7 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
 // JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory and the
-// X and Y buttons of a virtual Xbox pad; then the pickup reach under both rules. It prints `weapon-test: pass CHECKS`
-// or a FAIL line per check, then exits.
+// X and Y buttons of a virtual Xbox pad; then the pickup reach around a real ship under both rules. It prints
+// `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -159,14 +159,22 @@ static void weapon_test_run(void)
 		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
 	}
 
-	// Pickup reach: a pickup counts once the ship's 24x28 box touches its drawn box shrunk by 10%, 16x18 for a 1x1 item
-	// and 22x26 for a 2x2 one; under the original rules, which recordings keep, once its centre is inside the ship's box.
-	static const struct { Uint8 size; int dx, dy; bool touch, centre; } reach[] = {
-		{ 0, 19, 0, true, false }, { 0, -20, 0, false, false }, { 0, 0, 22, true, false }, { 0, 0, -23, false, false },
-		{ 1, 22, 0, true, false }, { 1, -23, 0, false, false }, { 1, 0, 26, true, false }, { 1, 0, -27, false, false },
-		{ 0, 11, 0, true, true }, { 0, 12, 0, true, false }, { 1, 0, 13, true, true }, { 1, 0, 14, true, false },
+	// Pickup reach: a coin counts once its pixels in the spin phase drawn touch the ship's, here the unbanked USP Talon;
+	// under the original rules, which recordings keep, once its centre is inside the ship's 24x28 box.
+	enum { WIDE_COIN = 7, NARROW_COIN = 10 };  // spriteSheet11 frames of the 25-credit coin: full disc, edge-on
+	static const struct { Uint16 frame; int dx, dy; bool touch, centre; const char *where; } reach[] = {
+		{ WIDE_COIN, -10, -10, false, true, "at the box's empty corner beside the nose" },
+		{ WIDE_COIN, -15, 5, true, false, "touching the wing tip outside the box" },
+		{ WIDE_COIN, -16, 5, false, false, "a pixel beyond the wing tip" },
+		{ NARROW_COIN, -11, 5, false, true, "edge-on beside the wing" },
+		{ NARROW_COIN, -10, 5, true, true, "edge-on touching the wing" },
+		{ WIDE_COIN, -11, 5, true, true, "whole where the edge-on coin misses" },
 	};
 	weapon_test_game(GAME_ARCADE);
+	JE_getShipInfo();
+	player[0].ship_sheet = shipGrPtr;
+	player[0].ship_graphic = shipGr;
+	player[0].ship_frame = shipGr;
 	for (unsigned int original = 0; original < 2; ++original)
 	{
 		record_demo = original;
@@ -176,17 +184,19 @@ static void weapon_test_run(void)
 			memset(&enemy[0], 0, sizeof(enemy[0]));
 			enemyAvail[0] = 0;
 			enemy[0].scoreitem = true;
-			enemy[0].size = reach[i].size;
-			enemy[0].evalue = 100;  // cash
+			enemy[0].sprite2s = &spriteSheet11;
+			enemy[0].enemycycle = 1;
+			enemy[0].egr[0] = reach[i].frame;
+			enemy[0].evalue = 25;  // cash
 			enemy[0].ex = player[0].x + reach[i].dx;
 			enemy[0].ey = player[0].y + reach[i].dy;
 			player[0].cash = 0;
 			JE_playerCollide(&player[0], 1);
 			const bool expected = original ? reach[i].centre : reach[i].touch;
-			char what[96];
-			snprintf(what, sizeof(what), "%s rule, %ux%u pickup at %+d,%+d %s", original ? "centre" : "touch",
-			         reach[i].size + 1, reach[i].size + 1, reach[i].dx, reach[i].dy, expected ? "collected" : "left");
-			weapon_expect((enemyAvail[0] == 1) == expected && player[0].cash == (expected ? 100u : 0u), what);
+			char what[128];
+			snprintf(what, sizeof(what), "%s rule, coin %s (%+d,%+d) %s", original ? "centre" : "touch", reach[i].where,
+			         reach[i].dx, reach[i].dy, expected ? "collected" : "left");
+			weapon_expect((enemyAvail[0] == 1) == expected && player[0].cash == (expected ? 25u : 0u), what);
 		}
 	}
 	record_demo = false;

@@ -60,7 +60,7 @@ Choosing 1 Player Full Game, 1 Player Arcade or 2 Player Arcade with saved progr
 
 ## Pickups and capsules
 
-A pickup is collected as soon as the ship's box touches the item's outline, shrunk by 10% so that touching its glow isn't enough. Enemy collisions are the original's, and the demos play back and record with the original pickup rule, so they replay as recorded.
+A pickup is collected once its pixels touch the ship's on screen: a spinning coin in the phase it shows, and neither the glow nor the sidekicks count. Enemy collisions are the original's, and the demos play back and record with the original pickup rule, so they replay as recorded.
 
 Static pickups glow with a soft pulsing light, and the colour tells you the kind: red armour repair, gold cash, orange superbombs, blue front, rear and sidekick capsules (each in its own background colour), and a colour-cycling glow for special weapons. Animated pickups such as spinning coins and flashing datacubes have no glow. In two-player games a capsule only one player can collect shows "1P" or "2P" above it: front weapons and specials belong to player 1, rear weapons and sidekicks to player 2.
 

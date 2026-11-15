@@ -21,6 +21,7 @@
 
 #include "config.h"
 #include "opentyr.h"
+#include "sprite.h"
 
 enum
 {
@@ -83,6 +84,10 @@ typedef struct
 	
 	int x, y;
 	int old_x[20], old_y[20];
+
+	// The ship as JE_playerMovement last drew it, which pickups must touch: its sheet, graphic and banking frame
+	const Sprite2_array *ship_sheet;
+	int ship_graphic, ship_frame;
 	
 	int x_velocity, y_velocity;
 	uint x_friction_ticks, y_friction_ticks;  // ticks until friction is applied
