@@ -1,6 +1,7 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
 // JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory and the
-// X and Y buttons of a virtual Xbox pad. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+// X and Y buttons of a virtual Xbox pad; then the pickup reach under both rules. It prints `weapon-test: pass CHECKS`
+// or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -157,6 +158,38 @@ static void weapon_test_run(void)
 		poll_joystick(0);
 		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
 	}
+
+	// Pickup reach: a pickup counts once the ship's 24x28 box touches its drawn box shrunk by 10%, 16x18 for a 1x1 item
+	// and 22x26 for a 2x2 one; under the original rules, which recordings keep, once its centre is inside the ship's box.
+	static const struct { Uint8 size; int dx, dy; bool touch, centre; } reach[] = {
+		{ 0, 19, 0, true, false }, { 0, -20, 0, false, false }, { 0, 0, 22, true, false }, { 0, 0, -23, false, false },
+		{ 1, 22, 0, true, false }, { 1, -23, 0, false, false }, { 1, 0, 26, true, false }, { 1, 0, -27, false, false },
+		{ 0, 11, 0, true, true }, { 0, 12, 0, true, false }, { 1, 0, 13, true, true }, { 1, 0, 14, true, false },
+	};
+	weapon_test_game(GAME_ARCADE);
+	for (unsigned int original = 0; original < 2; ++original)
+	{
+		record_demo = original;
+		for (unsigned int i = 0; i < COUNTOF(reach); ++i)
+		{
+			memset(enemyAvail, 1, sizeof(enemyAvail));
+			memset(&enemy[0], 0, sizeof(enemy[0]));
+			enemyAvail[0] = 0;
+			enemy[0].scoreitem = true;
+			enemy[0].size = reach[i].size;
+			enemy[0].evalue = 100;  // cash
+			enemy[0].ex = player[0].x + reach[i].dx;
+			enemy[0].ey = player[0].y + reach[i].dy;
+			player[0].cash = 0;
+			JE_playerCollide(&player[0], 1);
+			const bool expected = original ? reach[i].centre : reach[i].touch;
+			char what[96];
+			snprintf(what, sizeof(what), "%s rule, %ux%u pickup at %+d,%+d %s", original ? "centre" : "touch",
+			         reach[i].size + 1, reach[i].size + 1, reach[i].dx, reach[i].dy, expected ? "collected" : "left");
+			weapon_expect((enemyAvail[0] == 1) == expected && player[0].cash == (expected ? 100u : 0u), what);
+		}
+	}
+	record_demo = false;
 
 	printf(weapon_failures ? "weapon-test: %u of %u checks failed\n" : "weapon-test: pass %u checks\n",
 	       weapon_failures ? weapon_failures : weapon_checks, weapon_checks);
