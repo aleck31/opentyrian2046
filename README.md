@@ -32,7 +32,7 @@ Tyrian 2000's data is freeware with no specific licence. So the HD art is genera
 
 ### Android
 
-You need JDK 17, Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, and the resource pack (`.dev/assets/tyrian2046.pak`, or `-Ppack=FILE`); builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
+You need JDK 17 or newer (21 is what the project builds with), Android SDK platform 35 with build-tools 35.0.0, NDK 27.0.12077973, and the resource pack (`.dev/assets/tyrian2046.pak`, or `-Ppack=FILE`); builds stop with an error without it. `android-project/build.sh` sources an optional toolchain script (`TOOLCHAIN_ENV`) and writes `local.properties` from `ANDROID_HOME`. [android-project/README.md](android-project/README.md) has the details.
 
 ```sh
 android-project/build.sh
