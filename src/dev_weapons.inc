@@ -1,7 +1,7 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
 // JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory, and the
-// X, Y, triggers and RB of a virtual Xbox pad and two-player devices; then the pickup reach around a real ship under
-// both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+// X, Y, triggers and RB of a virtual Xbox pad, two-player devices and the ships at level start; then the pickup reach
+// around a real ship under both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -155,12 +155,12 @@ static void weapon_test_run(void)
 		poll_joystick(0);
 		weapon_expect(x && !joystick[0].switch_pressed[0], "a press of X switches once");
 		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, false);
-		joystick[0].assignment[6][1] = (Joystick_assignment){ .type = BUTTON, .num = 3 };  // Y also fires the left sidekick
+		joystick[0].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][1] = (Joystick_assignment){ .type = BUTTON, .num = 3 };  // Y also fires the left sidekick
 		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, true);
 		poll_joystick(0);
 		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
 		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, false);
-		joystick[0].assignment[6][1].type = NONE;
+		joystick[0].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][1].type = NONE;
 
 		// The triggers fire the sidekicks and RB drops a super bomb; a sidekick drops one only under the original rules.
 		static const struct { const char *name; int axis, button; bool left, right, bomb, original_bomb; } presses[] = {
@@ -194,6 +194,22 @@ static void weapon_test_run(void)
 				SDL_SetJoystickVirtualButton(joystick[0].handle, presses[i].button, false);
 			poll_joystick(0);
 		}
+		// RB assigned to fire in the joystick menu leaves the super bomb, and the sidekicks don't take it over.
+		assign_joystick_input(0, JOY_ASSIGNMENT(JOY_FIRE), &(Joystick_assignment){ .type = BUTTON, .num = 10 });
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, true);
+		poll_joystick(0);
+		clear_player_buttons();
+		joystick_player_buttons(0);
+		weapon_expect(joystick[0].assignment[JOY_ASSIGNMENT(JOY_SUPERBOMB)][0].type == NONE && button[0] && !superbomb_input(),
+		              "RB moved to fire fires and drops no bomb");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, false);
+		SDL_SetJoystickVirtualAxis(joystick[0].handle, 4, SDL_JOYSTICK_AXIS_MAX);
+		poll_joystick(0);
+		clear_player_buttons();
+		joystick_player_buttons(0);
+		weapon_expect(button[1] && !superbomb_input(), "LT then fires the left sidekick and drops no bomb");
+		SDL_SetJoystickVirtualAxis(joystick[0].handle, 4, SDL_JOYSTICK_AXIS_MIN);
+		poll_joystick(0);
 		clear_player_buttons();
 	}
 
@@ -223,6 +239,39 @@ static void weapon_test_run(void)
 	SDL_DetachVirtualJoystick(pad_b);
 	refresh_joysticks();
 	weapon_expect(inputDevice[0] == 1 && inputDevice[1] == 2, "the last pad disconnects: keyboard, then mouse");
+	// Other joysticks with two axes and four buttons come after the gamepads; a device without sticks takes no player.
+	SDL_VirtualJoystickDesc receiver, stick;
+	SDL_INIT_INTERFACE(&receiver);
+	receiver.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+	receiver.nbuttons = 2;
+	receiver.name = "Keyboard Receiver";
+	SDL_INIT_INTERFACE(&stick);
+	stick.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+	stick.naxes = 2;
+	stick.nbuttons = 4;
+	stick.name = "Arcade Stick";
+	const SDL_JoystickID receiver_id = SDL_AttachVirtualJoystick(&receiver);
+	refresh_joysticks();
+	weapon_expect(joysticks == 1 && inputDevice[0] == 1 && inputDevice[1] == 2, "a device without sticks takes no player");
+	const SDL_JoystickID stick_id = SDL_AttachVirtualJoystick(&stick);
+	refresh_joysticks();
+	weapon_expect(inputDevice[0] == 4 && inputDevice[1] == 1, "an arcade stick comes before the keyboard");
+	pad_a = SDL_AttachVirtualJoystick(&pad);
+	refresh_joysticks();
+	weapon_expect(inputDevice[0] == 5 && inputDevice[1] == 4, "a gamepad comes before the arcade stick");
+	SDL_DetachVirtualJoystick(pad_a);
+	SDL_DetachVirtualJoystick(stick_id);
+	SDL_DetachVirtualJoystick(receiver_id);
+	refresh_joysticks();
+
+	// A level starts with the ships as they are now, which the shop may have changed since the last draw.
+	player[0].ship_sheet = NULL;
+	player[0].ship_graphic = player[0].ship_frame = -1;
+	player[0].items.ship = 2;
+	JE_getShipInfo();
+	reset_drawn_ships();
+	weapon_expect(player[0].ship_sheet == shipGrPtr && player[0].ship_graphic == shipGr && player[0].ship_frame == shipGr,
+	              "level start shows the current ship unbanked");
 
 	// Pickup reach: a coin counts once its pixels in the spin phase drawn touch the ship's, here the unbanked USP Talon;
 	// under the original rules, which recordings keep, once its centre is inside the ship's 24x28 box.

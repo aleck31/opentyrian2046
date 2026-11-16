@@ -56,22 +56,36 @@ typedef struct
 }
 Joystick_assignment;
 
+// A joystick's assignments are the four directions, then the actions; action[a] and action_pressed[a] come from
+// assignment[JOY_ASSIGNMENT(a)], so action[JOY_SUPERBOMB] reads assignment[10], except on a sidekick_superbomb pad.
+enum { JOY_UP, JOY_RIGHT, JOY_DOWN, JOY_LEFT, JOY_DIRECTIONS };
+typedef enum
+{
+	JOY_FIRE, JOY_CHANGE_FIRE, JOY_LEFT_SIDEKICK, JOY_RIGHT_SIDEKICK, JOY_MENU, JOY_PAUSE, JOY_SUPERBOMB,
+	JOY_ACTIONS
+}
+JoystickAction;
+#define JOY_ASSIGNMENT(action) (JOY_DIRECTIONS + (action))
+
 typedef struct
 {
 	SDL_Joystick *handle;
 	SDL_Gamepad *gamepad;  // when SDL maps the joystick as a gamepad, for its triggers
 
-	Joystick_assignment assignment[11][2]; // 0-3: directions, 4-10: actions
+	Joystick_assignment assignment[JOY_DIRECTIONS + JOY_ACTIONS][2];
 
 	bool analog;
 	int sensitivity, threshold;
 
 	signed int x, y;
-	int analog_direction[4];
-	bool direction[4], direction_pressed[4]; // up, right, down, left  (_pressed, for emulating key presses)
+	int analog_direction[JOY_DIRECTIONS];
+	bool direction[JOY_DIRECTIONS], direction_pressed[JOY_DIRECTIONS]; // (_pressed, for emulating key presses)
 
 	bool confirm, cancel;
-	bool action[7], action_pressed[7]; // fire, mode swap, left fire, right fire, menu, pause, super bomb
+	bool action[JOY_ACTIONS], action_pressed[JOY_ACTIONS];
+	// No super-bomb action of its own, as its defaults or the move to them left it: the sidekick actions drop bombs,
+	// as in the original. Saved as `sidekick bombs`; an input on the super-bomb row ends it.
+	bool sidekick_superbomb;
 
 	Uint32 joystick_delay;
 	bool input_pressed;
@@ -94,8 +108,9 @@ bool joystick_analog_angle(int j, float *angle);
 void poll_joystick(int j);
 void poll_joysticks(void);
 
-// Two-player devices: the connected gamepads first, then the keyboard, then the mouse. A new two-player game, a loaded
-// one and every joystick connection or disconnection during one apply it.
+// Two-player devices: the connected gamepads first, then other joysticks with two axes and four buttons, then the
+// keyboard, then the mouse. A new two-player game, a loaded one and every joystick connection or disconnection during
+// one apply it.
 void resolve_input_devices(void);
 
 void init_joysticks(void);
@@ -105,6 +120,9 @@ void refresh_joysticks(void);
 #endif
 
 void reset_joystick_assignments(int j);
+// The joystick menu's assignment of an input to row a: an input the row has comes off it, else it takes an empty slot
+// or the oldest one. The super bomb shares no input with another row: the row assigned last keeps it.
+void assign_joystick_input(int j, uint a, const Joystick_assignment *input);
 bool load_joystick_assignments(Config* config, int j);
 bool save_joystick_assignments(Config* config, int j);
 

@@ -77,8 +77,9 @@
 #endif
 
 bool button[4];
-// The super bomb's input this tick under the 2046 rules: a joystick's own action, or the sidekick buttons of a keyboard,
-// a mouse or a joystick without one. Recordings and network games drop it with either sidekick button instead.
+// The super bomb's input this tick under the 2046 rules: a joystick's super-bomb action (its sidekicks' on a pad that
+// never had one), or the sidekick buttons of a keyboard or mouse. Recordings and network games drop it with either
+// sidekick button instead.
 static bool superbomb_button;
 
 #define MAX_PAGE 8
@@ -4865,6 +4866,14 @@ bool original_gameplay(void)
 	return play_demo || record_demo;
 }
 
+void reset_drawn_ships(void)
+{
+	player[0].ship_sheet = shipGrPtr;
+	player[0].ship_graphic = player[0].ship_frame = shipGr;
+	player[1].ship_sheet = shipGr2ptr;
+	player[1].ship_graphic = player[1].ship_frame = shipGr2;
+}
+
 void clear_player_buttons(void)
 {
 	memset(button, 0, sizeof(button));
@@ -4873,15 +4882,15 @@ void clear_player_buttons(void)
 
 void joystick_player_buttons(int j)
 {
-	button[0] |= joystick[j].action[0];
-	button[1] |= joystick[j].action[2];
-	button[2] |= joystick[j].action[3];
-	button[3] |= joystick[j].action_pressed[1];
-	const bool own_bomb = joystick[j].assignment[10][0].type != NONE || joystick[j].assignment[10][1].type != NONE;
-	superbomb_button |= own_bomb ? joystick[j].action[6] : joystick[j].action[2] || joystick[j].action[3];
+	const Joystick *const pad = &joystick[j];
+	button[0] |= pad->action[JOY_FIRE];
+	button[1] |= pad->action[JOY_LEFT_SIDEKICK];
+	button[2] |= pad->action[JOY_RIGHT_SIDEKICK];
+	button[3] |= pad->action_pressed[JOY_CHANGE_FIRE];
+	superbomb_button |= pad->action[JOY_SUPERBOMB];
 
-	ingamemenu_pressed |= joystick[j].action_pressed[4];
-	pause_pressed |= joystick[j].action_pressed[5];
+	ingamemenu_pressed |= pad->action_pressed[JOY_MENU];
+	pause_pressed |= pad->action_pressed[JOY_PAUSE];
 }
 
 bool superbomb_input(void)

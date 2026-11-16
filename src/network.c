@@ -18,6 +18,9 @@
  */
 #include "network.h"
 
+#include "digest.h"
+#include "pack.h"
+
 #include "episodes.h"
 #include "fonthand.h"
 #include "helptext.h"
@@ -45,7 +48,7 @@
  * Hopefully it'll be rewritten some day.
  */
 
-#define NET_VERSION       2            // increment whenever networking changes might create incompatibility
+#define NET_VERSION       3            // increment whenever networking changes might create incompatibility
 #define NET_PORT          1333         // UDP
 
 #define NET_PACKET_SIZE   256
@@ -992,6 +995,63 @@ void network_state_reset(void)
 	last_state_in_tick = (Uint32)SDL_GetTicks();
 }
 
+#if defined(WITH_SDL3) && !defined(WITH_SDL2NET)
+#define PACKET_BYTES(packet) ((packet)->buf)
+#define PACKET_LENGTH(packet) ((size_t)(packet)->buflen)
+#else
+#define PACKET_BYTES(packet) ((packet)->data)
+#define PACKET_LENGTH(packet) ((size_t)(packet)->len)
+#endif
+
+/* The connect packet: protocol version (NET_VERSION), delay, episodes, player number and name, then the game version
+ * and the resource pack's content id. Peers play only with the same protocol, game version and pack, since both
+ * simulate the whole game and pickups read the pack's art. */
+enum { CONNECT_NAME = 12, CONNECT_GAME_VERSION = 34, CONNECT_PACK = 64, CONNECT_SIZE = 96 };
+
+static const char *connect_game_version(void)
+{
+#ifdef OPENTYRIAN_DEV_HARNESS
+	const char *forced = getenv("OPENTYRIAN_NET_GAME_VERSION");  // a peer of another release, for the mismatch check
+	if (forced)
+		return forced;
+#endif
+	return opentyrian_version;
+}
+
+static void write_connect(Uint8 *packet, Uint16 episodes)
+{
+	SDLNet_Write16(NET_VERSION, &packet[4]);
+	SDLNet_Write16(network_delay, &packet[6]);
+	SDLNet_Write16(episodes, &packet[8]);
+	SDLNet_Write16(thisPlayerNum, &packet[10]);
+	memset(&packet[CONNECT_NAME], 0, CONNECT_SIZE - CONNECT_NAME);
+	strlcpy((char *)&packet[CONNECT_NAME], network_player_name, CONNECT_GAME_VERSION - CONNECT_NAME);
+	strlcpy((char *)&packet[CONNECT_GAME_VERSION], connect_game_version(), CONNECT_PACK - CONNECT_GAME_VERSION);
+	memcpy(&packet[CONNECT_PACK], pack_content_id(), 32);
+}
+
+// A peer of another protocol (a v1.1 one among them), game version or pack, logged; false when it matches
+static bool connect_mismatch(const Uint8 *packet, size_t length)
+{
+	char theirs[2 * 32 + 1], ours[2 * 32 + 1];
+	digest_hex(pack_content_id(), 32, ours);
+	if (length < CONNECT_SIZE || SDLNet_Read16(&packet[4]) != NET_VERSION)
+	{
+		_fprintf(stderr, "error: the other player's network protocol is %u, not %u\n", SDLNet_Read16(&packet[4]), NET_VERSION);
+		return true;
+	}
+	const char *version = (const char *)&packet[CONNECT_GAME_VERSION];
+	const bool named = memchr(version, '\0', CONNECT_PACK - CONNECT_GAME_VERSION) != NULL;
+	digest_hex(&packet[CONNECT_PACK], 32, theirs);
+	if (!named || strcmp(version, connect_game_version()) || memcmp(&packet[CONNECT_PACK], pack_content_id(), 32))
+	{
+		_fprintf(stderr, "error: the other player runs %s with pack %s; this game runs %s with pack %s\n",
+		         named ? version : "?", theirs, connect_game_version(), ours);
+		return true;
+	}
+	return false;
+}
+
 // attempt to punch through firewall by firing off UDP packets at the opponent
 // exchange game information
 int network_connect(void)
@@ -1025,26 +1085,14 @@ int network_connect(void)
 	}
 	episodes_local = episodes;
 
-	assert(NET_PACKET_SIZE - 12 >= 20 + 1);
+	assert(NET_PACKET_SIZE >= CONNECT_SIZE);
 	if (strlen(network_player_name) > 20)
 		network_player_name[20] = '\0';
 
 connect_reset:
 	network_prepare(PACKET_CONNECT);
-#if defined(WITH_SDL3) && !defined(WITH_SDL2NET)
-	SDLNet_Write16(NET_VERSION, &packet_out_temp->buf[4]);
-	SDLNet_Write16(network_delay,   &packet_out_temp->buf[6]);
-	SDLNet_Write16(episodes_local,  &packet_out_temp->buf[8]);
-	SDLNet_Write16(thisPlayerNum,   &packet_out_temp->buf[10]);
-	strlcpy((char *)&packet_out_temp->buf[12], network_player_name, packet_out_temp->buflen);
-#else
-	SDLNet_Write16(NET_VERSION, &packet_out_temp->data[4]);
-	SDLNet_Write16(network_delay,   &packet_out_temp->data[6]);
-	SDLNet_Write16(episodes_local,  &packet_out_temp->data[8]);
-	SDLNet_Write16(thisPlayerNum,   &packet_out_temp->data[10]);
-	strlcpy((char *)&packet_out_temp->data[12], network_player_name, packet_out_temp->len);
-#endif
-	network_send((int)(12 + strlen(network_player_name) + 1)); // PACKET_CONNECT
+	write_connect(PACKET_BYTES(packet_out_temp), episodes_local);
+	network_send(CONNECT_SIZE); // PACKET_CONNECT
 
 	// until opponent sends connect packet
 	while (true)
@@ -1071,12 +1119,9 @@ connect_reset:
 	}
 
 connect_again:
+	if (connect_mismatch(PACKET_BYTES(packet_in[0]), PACKET_LENGTH(packet_in[0])))
+		network_tyrian_halt(4, true);
 #if defined(WITH_SDL3) && !defined(WITH_SDL2NET)
-    if (SDLNet_Read16(&packet_in[0]->buf[4]) != NET_VERSION)
-    {
-        _fprintf(stderr, "error: network version did not match opponent's\n");
-        network_tyrian_halt(4, true);
-    }
     if (SDLNet_Read16(&packet_in[0]->buf[6]) != network_delay)
     {
         _fprintf(stderr, "error: network delay did not match opponent's\n");
@@ -1094,14 +1139,9 @@ connect_again:
         episodes >>= 1;
     }
 
-    network_opponent_name = malloc(packet_in[0]->buflen - 12 + 1);
-    strlcpy(network_opponent_name, (char *)&packet_in[0]->buf[12], packet_in[0]->buflen);
+    network_opponent_name = malloc(CONNECT_GAME_VERSION - CONNECT_NAME);
+    strlcpy(network_opponent_name, (char *)&packet_in[0]->buf[CONNECT_NAME], CONNECT_GAME_VERSION - CONNECT_NAME);
 #else
-	if (SDLNet_Read16(&packet_in[0]->data[4]) != NET_VERSION)
-	{
-		_fprintf(stderr, "error: network version did not match opponent's\n");
-		network_tyrian_halt(4, true);
-	}
 	if (SDLNet_Read16(&packet_in[0]->data[6]) != network_delay)
 	{
 		_fprintf(stderr, "error: network delay did not match opponent's\n");
@@ -1119,8 +1159,8 @@ connect_again:
 		episodes >>= 1;
 	}
 
-	network_opponent_name = malloc(packet_in[0]->len - 12 + 1);
-	strlcpy(network_opponent_name, (char *)&packet_in[0]->data[12], packet_in[0]->len);
+	network_opponent_name = malloc(CONNECT_GAME_VERSION - CONNECT_NAME);
+	strlcpy(network_opponent_name, (char *)&packet_in[0]->data[CONNECT_NAME], CONNECT_GAME_VERSION - CONNECT_NAME);
 #endif
 
 	network_update();
@@ -1157,21 +1197,9 @@ connect_again:
     {
         return -1;
     }
-
-    SDLNet_Write16(NET_VERSION, &packet_out_temp->buf[4]);
-    SDLNet_Write16(network_delay,   &packet_out_temp->buf[6]);
-    SDLNet_Write16(episodes_local,  &packet_out_temp->buf[8]);
-    SDLNet_Write16(thisPlayerNum,   &packet_out_temp->buf[10]);
-    strlcpy((char *)&packet_out_temp->buf[12], network_player_name, packet_out_temp->buflen);
-#else
-	SDLNet_Write16(NET_VERSION, &packet_out_temp->data[4]);
-	SDLNet_Write16(network_delay,   &packet_out_temp->data[6]);
-	SDLNet_Write16(episodes_local,  &packet_out_temp->data[8]);
-	SDLNet_Write16(thisPlayerNum,   &packet_out_temp->data[10]);
-	strlcpy((char *)&packet_out_temp->data[12], network_player_name, packet_out_temp->len);
 #endif
-
-	network_send((int)(12 + strlen(network_player_name) + 1)); // PACKET_CONNECT
+	write_connect(PACKET_BYTES(packet_out_temp), episodes_local);
+	network_send(CONNECT_SIZE); // PACKET_CONNECT
 
 	connected = true;
 
@@ -1186,7 +1214,8 @@ void network_tyrian_halt(unsigned int err, bool attempt_sync)
 		"Other player quit the game.",
 		"Network connection was lost.",
 		"Network connection failed.",
-		"Network version mismatch.",
+		// A peer of another protocol, game version or pack
+		"The other player runs a different\ngame version or resource pack.\nBoth players need the same release.",
 		"Network delay mismatch.",
 		"Network player number conflict.",
 	};
@@ -1201,7 +1230,16 @@ void network_tyrian_halt(unsigned int err, bool attempt_sync)
 	VGAScreen = VGAScreenSeg;
 
 	JE_loadPic(VGAScreen, 2, false);
-	JE_dString(VGAScreen, JE_fontCenter(err_msg[err], SMALL_FONT_SHAPES), 140, err_msg[err], SMALL_FONT_SHAPES);
+	// One centred line per '\n'
+	const char *line = err_msg[err];
+	for (int y = 140; *line; y += 12)
+	{
+		char text[64];
+		const size_t length = strcspn(line, "\n");
+		snprintf(text, sizeof(text), "%.*s", (int)length, line);
+		JE_dString(VGAScreen, JE_fontCenter(text, SMALL_FONT_SHAPES), y, text, SMALL_FONT_SHAPES);
+		line += length + (line[length] == '\n');
+	}
 
 	JE_showVGA();
 	fade_palette(colors, 10, 0, 255);

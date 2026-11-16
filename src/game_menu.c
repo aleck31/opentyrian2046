@@ -453,9 +453,11 @@ void JE_itemScreen(void)
 				menuInt[6][8],
 				"MENU",
 				"PAUSE",
+				"SUPER BOMB",
 				menuInt[6][9],
 				menuInt[6][10]
 			};
+			const uint assignment_rows = 4 + COUNTOF(joystick->assignment);
 
 			if (joystick_config >= joysticks)  // a joystick was disconnected
 				joystick_config = 0;
@@ -469,7 +471,7 @@ void JE_itemScreen(void)
 				temp = (i == curSel[curMenu] - 2u) ? 252 : 250;
 
 				char value[30] = "";
-				if (joysticks == 0 && i < 14) // no joysticks, everything disabled
+				if (joysticks == 0 && i < assignment_rows) // no joysticks, everything disabled
 				{
 					snprintf(value, sizeof(value), "-");
 				}
@@ -487,7 +489,7 @@ void JE_itemScreen(void)
 						temp -= 3;
 					snprintf(value, sizeof(value), "%d", i == 2 ? joystick[joystick_config].sensitivity : joystick[joystick_config].threshold);
 				}
-				else if (i < 14) // assignments
+				else if (i < assignment_rows) // assignments
 				{
 					joystick_assignments_to_string(value, sizeof(value), joystick[joystick_config].assignment[i - 4]);
 				}
@@ -2403,7 +2405,7 @@ void JE_drawMainMenuHelpText(void)
 	temp = curSel[curMenu] - 2;
 	if (curMenu == MENU_JOYSTICK_CONFIG) // joystick settings menu help
 	{
-		const int help[16] = { 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 24, 11 };
+		const int help[17] = { 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 24, 11 };
 		memcpy(tempStr, mainMenuHelp[help[curSel[curMenu] - 2]], sizeof(tempStr));
 	}
 	else if (curMenu < MENU_PLAY_NEXT_LEVEL || curMenu >= MENU_2_PLAYER_ARCADE)
@@ -3069,7 +3071,7 @@ void JE_menuFunction(JE_byte select)
 		break;
 
 	case MENU_JOYSTICK_CONFIG:
-		if (joysticks == 0 && select != 17)
+		if (joysticks == 0 && select != 18)
 			break;
 
 		switch (select)
@@ -3095,10 +3097,10 @@ void JE_menuFunction(JE_byte select)
 				joystick[joystick_config].threshold %= 11;
 			}
 			break;
-		case 16:
+		case 17:
 			reset_joystick_assignments(joystick_config);
 			break;
-		case 17:
+		case 18:
 			curMenu = isNetworkGame
 				? MENU_LIMITED_OPTIONS
 				: MENU_OPTIONS;
@@ -3115,36 +3117,7 @@ void JE_menuFunction(JE_byte select)
 			Joystick_assignment temp;
 			if (detect_joystick_assignment(joystick_config, &temp))
 			{
-				// if the detected assignment was already set, unset it
-				for (uint i = 0; i < COUNTOF(*joystick->assignment); i++)
-				{
-					if (joystick_assignment_cmp(&temp, &joystick[joystick_config].assignment[select - 6][i]))
-					{
-						joystick[joystick_config].assignment[select - 6][i].type = NONE;
-						goto joystick_assign_done;
-					}
-				}
-
-				// if there is an empty assignment, set it
-				for (uint i = 0; i < COUNTOF(*joystick->assignment); i++)
-				{
-					if (joystick[joystick_config].assignment[select - 6][i].type == NONE)
-					{
-						joystick[joystick_config].assignment[select - 6][i] = temp;
-						goto joystick_assign_done;
-					}
-				}
-
-				// if no assignments are empty, shift them all forward and set the last one
-				for (uint i = 0; i < COUNTOF(*joystick->assignment); i++)
-				{
-					if (i == COUNTOF(*joystick->assignment) - 1)
-						joystick[joystick_config].assignment[select - 6][i] = temp;
-					else
-						joystick[joystick_config].assignment[select - 6][i] = joystick[joystick_config].assignment[select - 6][i + 1];
-				}
-
-joystick_assign_done:
+				assign_joystick_input(joystick_config, select - 6, &temp);
 				curSelect++;
 
 				poll_joysticks();

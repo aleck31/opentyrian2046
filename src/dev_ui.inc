@@ -30,8 +30,8 @@ static bool front_pad_seen(SDL_Scancode key)
 {
 	switch (key)
 	{
-	case SDL_SCANCODE_RETURN: return joystick[0].action[0];
-	case SDL_SCANCODE_ESCAPE: return joystick[0].action[1];
+	case SDL_SCANCODE_RETURN: return joystick[0].action[JOY_FIRE];
+	case SDL_SCANCODE_ESCAPE: return joystick[0].action[JOY_CHANGE_FIRE];
 	case SDL_SCANCODE_UP: return joystick[0].direction[0];
 	case SDL_SCANCODE_RIGHT: return joystick[0].direction[1];
 	case SDL_SCANCODE_DOWN: return joystick[0].direction[2];

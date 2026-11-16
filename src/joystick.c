@@ -220,7 +220,9 @@ void poll_joystick(int j)
 	{
 		bool old = joystick[j].action[d];
 		
-		joystick[j].action[d] = check_assigned(&joystick[j], joystick[j].assignment[d + COUNTOF(joystick[j].direction)]) > (joystick_analog_max / 2);
+		joystick[j].action[d] = d == JOY_SUPERBOMB && joystick[j].sidekick_superbomb
+		                        ? joystick[j].action[JOY_LEFT_SIDEKICK] || joystick[j].action[JOY_RIGHT_SIDEKICK]
+		                        : check_assigned(&joystick[j], joystick[j].assignment[JOY_ASSIGNMENT(d)]) > (joystick_analog_max / 2);
 		joydown |= joystick[j].action[d];
 		
 		joystick[j].action_pressed[d] = joystick[j].action[d] && (!old || repeat);
@@ -228,8 +230,8 @@ void poll_joystick(int j)
 	}
 
 	// In menus fire and pause confirm, change fire and menu go back: A/Start and B/Back on a gamepad
-	joystick[j].confirm = joystick[j].action[0] || joystick[j].action[5];
-	joystick[j].cancel = joystick[j].action[1] || joystick[j].action[4];
+	joystick[j].confirm = joystick[j].action[JOY_FIRE] || joystick[j].action[JOY_PAUSE];
+	joystick[j].cancel = joystick[j].action[JOY_CHANGE_FIRE] || joystick[j].action[JOY_MENU];
 	
 	// if new input, reset press-repeat delay
 	if (joystick[j].input_pressed)
@@ -259,18 +261,69 @@ void poll_joysticks(void)
 		poll_joystick(j);
 }
 
-// Two-player devices: the connected gamepads in order, then the keyboard, then the mouse
+// Whether a joystick that SDL doesn't map as a gamepad can still steer a ship: two axes and four buttons, as arcade
+// sticks and generic HID pads have; devices without sticks never take a player.
+static bool joystick_like(int j)
+{
+	return SDL_GetNumJoystickAxes(joystick[j].handle) >= 2 && SDL_GetNumJoystickButtons(joystick[j].handle) >= 4;
+}
+
+// Two-player devices: the connected gamepads in order, then other joysticks with sticks, then the keyboard, then the mouse
 void resolve_input_devices(void)
 {
 	unsigned int assigned = 0;
-	for (int j = 0; j < joysticks && assigned < COUNTOF(inputDevice); ++j)
-		if (joystick[j].gamepad)
-			inputDevice[assigned++] = 3 + j;
+	for (int pass = 0; pass < 2; ++pass)
+		for (int j = 0; j < joysticks && assigned < COUNTOF(inputDevice); ++j)
+			if (pass == 0 ? joystick[j].gamepad != NULL : joystick[j].gamepad == NULL && joystick_like(j))
+				inputDevice[assigned++] = 3 + j;
 	for (JE_byte device = 1; assigned < COUNTOF(inputDevice); ++device)  // 1 keyboard, 2 mouse
 		inputDevice[assigned++] = device;
 }
 
 static void find_switch_buttons(int j);
+
+// Removes the input from assignment row a; false when the row didn't have it
+static bool drop_input(int j, uint a, const Joystick_assignment *input)
+{
+	bool had = false;
+	for (uint i = 0; i < COUNTOF(joystick[j].assignment[a]); ++i)
+		if (joystick_assignment_cmp(input, &joystick[j].assignment[a][i]))
+		{
+			joystick[j].assignment[a][i].type = NONE;
+			had = true;
+		}
+	return had;
+}
+
+static bool superbomb_unassigned(int j)
+{
+	const Joystick_assignment *bomb = joystick[j].assignment[JOY_ASSIGNMENT(JOY_SUPERBOMB)];
+	return bomb[0].type == NONE && bomb[1].type == NONE;
+}
+
+void assign_joystick_input(int j, uint a, const Joystick_assignment *input)
+{
+	if (drop_input(j, a, input))
+		return;
+
+	const uint bomb = JOY_ASSIGNMENT(JOY_SUPERBOMB);
+	for (uint other = 0; other < COUNTOF(joystick[j].assignment); ++other)
+		if (other != a && (a == bomb || other == bomb))
+			drop_input(j, other, input);
+	if (a == bomb)
+		joystick[j].sidekick_superbomb = false;
+
+	Joystick_assignment *row = joystick[j].assignment[a];
+	const uint slots = COUNTOF(joystick[j].assignment[a]);
+	for (uint i = 0; i < slots; ++i)
+		if (row[i].type == NONE)
+		{
+			row[i] = *input;
+			return;
+		}
+	memmove(&row[0], &row[1], (slots - 1) * sizeof(*row));
+	row[slots - 1] = *input;
+}
 
 // opens all joysticks found and loads their assignments
 static void open_joysticks(void)
@@ -331,8 +384,9 @@ static void open_joysticks(void)
 			        joystick[j].gamepad ? "gamepad" : "not a gamepad");
 #endif
 
-			if (!load_joystick_assignments(&opentyrian_config, j))
-				reset_joystick_assignments(j);
+			// The defaults first, which tell whether the pad has a super-bomb action of its own; saved ones replace them.
+			reset_joystick_assignments(j);
+			load_joystick_assignments(&opentyrian_config, j);
 			find_switch_buttons(j);
 		}
 	}
@@ -434,9 +488,9 @@ static const SDL_GamepadButton default_gamepad_buttons[5] =
 	SDL_GAMEPAD_BUTTON_START,
 	SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
 };
-static const uint default_gamepad_actions[5] = { 4, 5, 8, 9, 10 };  // assignment indices
+static const JoystickAction default_gamepad_actions[5] = { JOY_FIRE, JOY_CHANGE_FIRE, JOY_MENU, JOY_PAUSE, JOY_SUPERBOMB };
 
-// A, B, LB, RB, Back and Start for actions 4-9: the defaults of earlier versions, and today's for a gamepad whose
+// A, B, LB, RB, Back and Start for the first six actions: the defaults of earlier versions, and today's for a gamepad whose
 // triggers SDL doesn't map
 static const SDL_GamepadButton shoulder_gamepad_buttons[6] =
 {
@@ -506,24 +560,24 @@ static bool assign_gamepad_actions(int j)
 		if (buttons[a] < 0)
 			return false;
 
-	for (uint a = 4; a < COUNTOF(joystick[j].assignment); ++a)
-		memset(joystick[j].assignment[a], 0, sizeof(joystick[j].assignment[a]));  // type NONE
+	for (uint a = 0; a < JOY_ACTIONS; ++a)
+		memset(joystick[j].assignment[JOY_ASSIGNMENT(a)], 0, sizeof(joystick[j].assignment[0]));  // type NONE
 	for (uint a = 0; a < count; ++a)
-		joystick[j].assignment[triggers ? default_gamepad_actions[a] : 4 + a][0] = (Joystick_assignment){ .type = BUTTON, .num = buttons[a] };
+		joystick[j].assignment[JOY_ASSIGNMENT(triggers ? default_gamepad_actions[a] : a)][0] = (Joystick_assignment){ .type = BUTTON, .num = buttons[a] };
 	if (triggers)
 	{
-		joystick[j].assignment[6][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_LEFT_TRIGGER };
-		joystick[j].assignment[7][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER };
+		joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_LEFT_TRIGGER };
+		joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER };
 	}
 	return true;
 }
 
-// Whether actions 4-9 hold exactly these buttons, one each
+// Whether the first six actions, fire to pause, hold exactly these buttons, one each
 static bool has_action_buttons(int j, const int buttons[6])
 {
 	for (int a = 0; a < 6; ++a)
 	{
-		const Joystick_assignment *assignment = joystick[j].assignment[4 + a];
+		const Joystick_assignment *assignment = joystick[j].assignment[JOY_ASSIGNMENT(a)];
 		const Joystick_assignment expected = { .type = buttons[a] >= 0 ? BUTTON : NONE, .num = MAX(buttons[a], 0) };
 		if (!joystick_assignment_cmp(&assignment[0], &expected) || assignment[1].type != NONE)
 			return false;
@@ -546,14 +600,16 @@ static bool has_old_gamepad_defaults(int j)
 // A new super-bomb action takes RB unless another action already uses it.
 static void assign_default_superbomb(int j)
 {
+	static const SDL_GamepadButton superbomb = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
 	int rb;
-	if (!mapped_buttons(j, &default_gamepad_buttons[4], 1, &rb) || rb < 0)
+	if (!mapped_buttons(j, &superbomb, 1, &rb) || rb < 0)
 		return;
-	for (uint a = 4; a < 10; ++a)
+	const Joystick_assignment input = { .type = BUTTON, .num = rb };
+	for (uint a = 0; a < JOY_ASSIGNMENT(JOY_SUPERBOMB); ++a)
 		for (uint i = 0; i < COUNTOF(joystick[j].assignment[a]); ++i)
-			if (joystick[j].assignment[a][i].type == BUTTON && joystick[j].assignment[a][i].num == rb)
+			if (joystick_assignment_cmp(&input, &joystick[j].assignment[a][i]))
 				return;
-	joystick[j].assignment[10][0] = (Joystick_assignment){ .type = BUTTON, .num = rb };
+	joystick[j].assignment[JOY_ASSIGNMENT(JOY_SUPERBOMB)][0] = input;
 }
 
 // Whether the actions hold the raw default of earlier versions, buttons 1-6 in order, which puts pause on a gamepad's Guide button
@@ -583,7 +639,7 @@ void reset_joystick_assignments(int j)
 		for (uint i = 0; i < COUNTOF(joystick[j].assignment[a]); i++)
 			joystick[j].assignment[a][i].type = NONE;
 		
-		if (a < 4)
+		if (a < JOY_DIRECTIONS)
 		{
 #ifdef WITH_SDL3
             if (SDL_GetNumJoystickAxes(joystick[j].handle) >= 2)
@@ -620,75 +676,75 @@ void reset_joystick_assignments(int j)
 #endif
 		}
 #if !defined(VITA) && !defined(PSP) && !defined(__PS2__)
-		else if (a < 10)  // the super bomb has no raw default: such a joystick drops bombs with its sidekick buttons
+		else if (a < JOY_ASSIGNMENT(JOY_SUPERBOMB))  // no raw default for the super bomb: the sidekick buttons drop bombs
 		{
 #ifdef WITH_SDL3
-            if (a - 4 < (unsigned)SDL_GetNumJoystickButtons(joystick[j].handle))
+            if (a - JOY_DIRECTIONS < (unsigned)SDL_GetNumJoystickButtons(joystick[j].handle))
 #else
-			if (a - 4 < (unsigned)SDL_JoystickNumButtons(joystick[j].handle))
+			if (a - JOY_DIRECTIONS < (unsigned)SDL_JoystickNumButtons(joystick[j].handle))
 #endif
 			{
 				joystick[j].assignment[a][0].type = BUTTON;
-				joystick[j].assignment[a][0].num = a - 4;
+				joystick[j].assignment[a][0].num = a - JOY_DIRECTIONS;
 			}
 		}
 #endif
 	}
 
 #if defined(__PS2__)
-    joystick[j].assignment[4][0].type = BUTTON;
-    joystick[j].assignment[4][0].num = 14; // X (fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].num = 14; // X (fire)
 
-    joystick[j].assignment[5][0].type = BUTTON;
-    joystick[j].assignment[5][0].num = 13; // O (change fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].num = 13; // O (change fire)
 
-    joystick[j].assignment[6][0].type = BUTTON;
-    joystick[j].assignment[6][0].num = 10; // L (left sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].num = 10; // L (left sidekick)
 
-    joystick[j].assignment[7][0].type = BUTTON;
-    joystick[j].assignment[7][0].num = 11; // R (right sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].num = 11; // R (right sidekick)
 
-    joystick[j].assignment[8][0].type = BUTTON;
-    joystick[j].assignment[8][0].num = 0; // SELECT (menu)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].num = 0; // SELECT (menu)
 
-    joystick[j].assignment[9][0].type = BUTTON;
-    joystick[j].assignment[9][0].num = 3; // START (pause)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].num = 3; // START (pause)
 #elif defined(VITA) || defined(PSP)
-    joystick[j].assignment[4][0].type = BUTTON;
-    joystick[j].assignment[4][0].num = 2; // X (fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].num = 2; // X (fire)
 
-    joystick[j].assignment[5][0].type = BUTTON;
-    joystick[j].assignment[5][0].num = 1; // O (change fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].num = 1; // O (change fire)
 
-    joystick[j].assignment[6][0].type = BUTTON;
-    joystick[j].assignment[6][0].num = 4; // L (left sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].num = 4; // L (left sidekick)
 
-    joystick[j].assignment[7][0].type = BUTTON;
-    joystick[j].assignment[7][0].num = 5; // R (right sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].num = 5; // R (right sidekick)
 
-    joystick[j].assignment[8][0].type = BUTTON;
-    joystick[j].assignment[8][0].num = 10; // SELECT (menu)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].num = 10; // SELECT (menu)
 
-    joystick[j].assignment[9][0].type = BUTTON;
-    joystick[j].assignment[9][0].num = 11; // START (pause)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].num = 11; // START (pause)
 #elif defined(__3DS__)
-    joystick[j].assignment[4][0].type = BUTTON;
-    joystick[j].assignment[4][0].num = 0; // A (fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_FIRE)][0].num = 0; // A (fire)
 
-    joystick[j].assignment[5][0].type = BUTTON;
-    joystick[j].assignment[5][0].num = 1; // B (change fire)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_CHANGE_FIRE)][0].num = 1; // B (change fire)
 
-    joystick[j].assignment[6][0].type = BUTTON;
-    joystick[j].assignment[6][0].num = 10; // X (left sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0].num = 10; // X (left sidekick)
 
-    joystick[j].assignment[7][0].type = BUTTON;
-    joystick[j].assignment[7][0].num = 11; // Y (right sidekick)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0].num = 11; // Y (right sidekick)
 
-    joystick[j].assignment[8][0].type = BUTTON;
-    joystick[j].assignment[8][0].num = 2; // back (menu)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_MENU)][0].num = 2; // back (menu)
 
-    joystick[j].assignment[9][0].type = BUTTON;
-    joystick[j].assignment[9][0].num = 3; // START (pause)
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].type = BUTTON;
+    joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].num = 3; // START (pause)
 #elif defined(GAMEPAD_MAPPED_DEFAULTS)
 	// A, B, the triggers, Back, Start and RB; Android TV takes the Guide button for itself
 	if (!assign_gamepad_actions(j))
@@ -698,7 +754,12 @@ void reset_joystick_assignments(int j)
 	joystick[j].analog = false;
 	joystick[j].sensitivity = 5;
 	joystick[j].threshold = 5;
+	joystick[j].sidekick_superbomb = superbomb_unassigned(j);
 }
+
+// The assignments' layout in opentyrian.cfg: 1 (no number) the defaults of earlier versions, 2 the triggers on the
+// sidekicks and the super-bomb action.
+enum { JOYSTICK_LAYOUT = 2 };
 
 static const char* const assignment_names[] =
 {
@@ -746,7 +807,7 @@ bool load_joystick_assignments(Config *config, int j)
 		ConfigOption *option = config_get_option(section, assignment_names[a]);
 		if (option == NULL)
 			continue;
-		superbomb_saved |= a == 10;
+		superbomb_saved |= a == JOY_ASSIGNMENT(JOY_SUPERBOMB);
 		
 		foreach_option_i_value(i, value, option)
 		{
@@ -757,14 +818,25 @@ bool load_joystick_assignments(Config *config, int j)
 		}
 	}
 
+	int layout;
+	if (!config_get_int_option(section, "layout", &layout))
+		layout = 1;
 #ifdef GAMEPAD_MAPPED_DEFAULTS
-	// Actions saved with an earlier default, buttons 1-6 or A, B, LB, RB, Back and Start, move to today's gamepad
-	// defaults; directions, other settings and custom actions stay, and a super-bomb action not saved yet takes RB.
-	if (!((has_raw_action_defaults(j) || has_old_gamepad_defaults(j)) && assign_gamepad_actions(j)) && !superbomb_saved)
+	// Assignments saved before the layout number, with an earlier default, buttons 1-6 or A, B, LB, RB, Back and Start,
+	// move to today's gamepad defaults once; directions, other settings and custom actions stay, and a super-bomb
+	// action not saved yet takes RB. From then on the saved layout is the player's, whatever it holds.
+	if (layout < JOYSTICK_LAYOUT &&
+	    !((has_raw_action_defaults(j) || has_old_gamepad_defaults(j)) && assign_gamepad_actions(j)) && !superbomb_saved)
 		assign_default_superbomb(j);
 #else
 	(void)superbomb_saved;
 #endif
+	// Without the item: assignments from before the layout number never had a super-bomb action, and later ones
+	// take the pad's defaults' (the caller resets to them first).
+	bool sidekick_bombs;
+	if (!config_get_bool_option(section, "sidekick bombs", &sidekick_bombs))
+		sidekick_bombs = layout < JOYSTICK_LAYOUT || joystick[j].sidekick_superbomb;
+	joystick[j].sidekick_superbomb = sidekick_bombs && superbomb_unassigned(j);
 
 	return true;
 }
@@ -789,6 +861,10 @@ bool save_joystick_assignments(Config *config, int j)
 	config_set_int_option(section, "sensitivity", joystick[j].sensitivity);
 	
 	config_set_int_option(section, "threshold", joystick[j].threshold);
+
+	config_set_int_option(section, "layout", JOYSTICK_LAYOUT);
+
+	config_set_bool_option(section, "sidekick bombs", joystick[j].sidekick_superbomb, NO_YES);
 	
 	for (size_t a = 0; a < COUNTOF(assignment_names); ++a)
 	{
@@ -840,11 +916,13 @@ void code_to_assignment(Joystick_assignment *assignment, const char *buffer)
 {
 	memset(assignment, 0, sizeof(*assignment));
 
-	char trigger;
-	if (sscanf(buffer, " %cT", &trigger) == 1 && (trigger == 'L' || trigger == 'R'))
+	const char *code = buffer;
+	while (isspace((unsigned char)*code))
+		++code;
+	if (!strcmp(code, "LT") || !strcmp(code, "RT"))
 	{
 		assignment->type = TRIGGER;
-		assignment->num = trigger == 'L' ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+		assignment->num = code[0] == 'L' ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
 		return;
 	}
 

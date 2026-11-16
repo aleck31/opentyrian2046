@@ -21,7 +21,11 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 - A saved game whose finished-level count is unreadable loads with no count instead of making the whole `saves.cfg` unreadable.
 - Winning a level saves the game, so quitting at the menu before the next level, or the app being closed there, resumes at that menu instead of replaying the level.
 - Settings could be ignored at startup when the configuration happened to sit at certain memory addresses: the configuration parser now always reports a successful read.
-- Two-player games give their players the connected gamepads first, then the keyboard, then the mouse, when the game starts, when a save is resumed or loaded, and whenever a joystick connects or disconnects. A save made with the keyboard and mouse no longer keeps the players off the pads, and a player can no longer end up on a joystick that isn't there ("Joystick 5" with two pads): only joysticks that open count, and only gamepads are handed out.
+- Two-player games give their players the connected gamepads first, then other joysticks with at least two axes and four buttons, such as arcade sticks, then the keyboard, then the mouse, when the game starts, when a save is resumed or loaded, and whenever a joystick connects or disconnects. A save made with the keyboard and mouse no longer keeps the players off the pads, and a player can no longer end up on a joystick that isn't there ("Joystick 5" with two pads) or on a receiver with no sticks: only joysticks that open count.
+- Network games check at connect that both players run the same game version and resource pack. On a mismatch the connect screen says so and the game doesn't start, instead of the two games drifting apart; a v1.1 player sees "Network version mismatch."
+- Setup → Joystick has a Super Bomb row. Assigning an input to it or to another row takes that input off the other, so one press never fires an action and drops a bomb; a pad whose bomb was cleared drops no bombs until one is assigned, and only a pad that never had a bomb input (no mapped triggers) drops them with the sidekick buttons.
+- Joystick assignments in `opentyrian.cfg` carry a layout number, so the move to the new gamepad defaults happens once: LB and RB put back on the sidekicks afterwards stay there.
+- From a level's first frame, pickups touch the ship bought in the shop, not the ship flown in the previous level.
 
 ## v1.1.0 — 2026-11-15
 

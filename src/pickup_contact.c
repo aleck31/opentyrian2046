@@ -95,7 +95,7 @@ static void item_shape(unsigned int i, Shape *shape)
 // The coverage plane a density-2 draw uses: HD where the image has it
 static const Uint8 *coverage(const RenderImage *image)
 {
-	return (image->hd_pixels ? image->hd_pixels : image->pixels) + (size_t)image->width * image->height;
+	return image->hd_pixels ? image->hd_coverage : image->coverage;
 }
 
 static bool pieces_touch(const RenderImage *a, int ax, int ay, const RenderImage *b, int bx, int by)

@@ -460,6 +460,11 @@ invalid:
 	return false;
 }
 
+const Uint8 *pack_content_id(void)
+{
+	return pack_data + 32;
+}
+
 #ifdef OPENTYRIAN_DEV_HARNESS
 const Uint8 *pack_mapped(size_t *size)
 {

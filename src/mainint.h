@@ -27,6 +27,9 @@
 #include "sprite.h"
 
 extern bool button[4]; // fire, left fire, right fire, mode swap
+// The ships as level start shows them, unbanked, which pickups touch until JE_playerMovement first draws them: the shop
+// may have changed a ship since the last draw.
+void reset_drawn_ships(void);
 // Clears a player's buttons before reading this tick's input.
 void clear_player_buttons(void);
 // Adds a joystick's buttons, menu and pause presses for the player it steers.

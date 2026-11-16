@@ -1037,6 +1037,7 @@ start_level_first:
 
 	/* Setup player ship graphics */
 	JE_getShipInfo();
+	reset_drawn_ships();
 
 	for (uint i = 0; i < COUNTOF(player); ++i)
 	{

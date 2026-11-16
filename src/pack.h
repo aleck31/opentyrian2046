@@ -62,6 +62,8 @@ const Uint8 *pack_mapped(size_t *size);
 // The name and kind of table entry `index`; false past the last.
 bool pack_entry(unsigned int index, const char **name, unsigned int *kind);
 #endif
+// The open pack's content id, 32 bytes.
+const Uint8 *pack_content_id(void);
 // One message box naming `what`, then exit.
 void pack_fail(const char *what);
 // zlib/IEEE CRC-32.
