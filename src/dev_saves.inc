@@ -4,7 +4,8 @@
 // reports the state the retry starts from, or the return to the title when there is none. `progress` with
 // OPENTYRIAN_SAVE_CASE=MODE starts the mode's first episode, wins each level and reports the difficulty at each level
 // start, up to the next episode's first. MODE:quit stops at the menu after the first won level and reports the game
-// there; MODE:resume resumes the latest save and reports the game at the menu it enters.
+// there; MODE:resume resumes the latest save and reports the game at the menu it enters. MODE:rich earns a score that
+// would raise the difficulty under the score rule.
 static const struct { const char *name; int gameplay; } save_modes[] = {
 	{ "full", 0 }, { "arcade", 1 }, { "timed", 2 }, { "two-player", 3 }, { "super-arcade", -1 }, { "super-tyrian", -1 }
 };
@@ -20,7 +21,7 @@ static struct
 	unsigned int levels;    // level starts seen
 	Uint64 loss_tick;
 	bool lost;
-	enum { MENU_NONE, MENU_QUIT, MENU_RESUME } menu;
+	enum { MENU_NONE, MENU_QUIT, MENU_RESUME, MENU_RICH } menu;
 	unsigned int wins;
 } save_test = { .mode = -1 };
 
@@ -45,8 +46,13 @@ static void save_test_init(void)
 		for (unsigned int i = 0; i < COUNTOF(save_modes); ++i)
 			if (strlen(save_modes[i].name) == length && !strncmp(selected, save_modes[i].name, length))
 				save_test.mode = i;
-		save_test.menu = !menu ? MENU_NONE : !strcmp(menu, ":quit") ? MENU_QUIT : !strcmp(menu, ":resume") ? MENU_RESUME : 99;
-		if (save_test.menu > MENU_RESUME) input_fail("unknown OPENTYRIAN_SAVE_CASE");
+		static const char *const menus[] = { "", ":quit", ":resume", ":rich" };
+		const char *suffix = menu ? menu : "";
+		save_test.menu = COUNTOF(menus);
+		for (unsigned int i = 0; i < COUNTOF(menus); ++i)
+			if (!strcmp(suffix, menus[i]))
+				save_test.menu = i;
+		if (save_test.menu == COUNTOF(menus)) input_fail("unknown OPENTYRIAN_SAVE_CASE");
 		if (save_test.mode < 0) input_fail("unknown OPENTYRIAN_SAVE_CASE");
 		save_test.name = selected;
 		front_start(save_retry_key, true);
@@ -246,11 +252,11 @@ static void save_retry_tick(void)
 	if (save_test.progress)
 	{
 		if (save_test.menu == MENU_RESUME) input_fail("Resume played a level before the menu");
-		// Each level ends won, having earned 1000.
+		// Each level ends won, having earned 1000, or a fortune when rich.
 		if (!save_test.lost && tick_number >= save_test.loss_tick)
 		{
 			reallyEndLevel = save_test.lost = true;
-			player[0].cash += 1000;
+			player[0].cash += save_test.menu == MENU_RICH ? 10000000 : 1000;
 			++save_test.wins;
 		}
 		return;

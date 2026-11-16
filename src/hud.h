@@ -5,7 +5,7 @@
 #include "render.h"
 
 // The wide camera's HUD (hud_layout.h layouts, hud2046.hd2 art). Its columns live in the wide display's retained HUD and
-// stay current under both cameras, so a camera switch needs no redraw; it reads simulation state and never writes it.
+// are redrawn where they change; it reads simulation state and never writes it.
 bool hud_art_ready(void);
 void hud_begin_level(void);
 // Redraws changed column elements; once per gameplay tick.

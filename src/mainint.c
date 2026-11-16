@@ -2347,7 +2347,6 @@ void JE_highScoreCheck(void)
 	}
 }
 
-// increases game difficulty based on player's total score / total of players' scores
 JE_byte levels_finished;
 
 // Normal levels on the longest route through each episode's script, the bonus levels, timed battles and ENGAGE
@@ -2379,18 +2378,19 @@ void difficulty_episode_start(void)
 
 void difficulty_level_end(void)
 {
-	// The ENGAGE mini-games keep the score rule and don't count; neither do bonus levels, which change nothing.
-	if (!progress_difficulty() || doNotSaveBackup)
+	if (!progress_difficulty())
 	{
 		adjust_difficulty();
 		return;
 	}
-	if (bonusLevelCurrent || normalBonusLevelCurrent)
+	// The ENGAGE mini-games and bonus levels don't count and change nothing.
+	if (doNotSaveBackup || bonusLevelCurrent || normalBonusLevelCurrent)
 		return;
 	++levels_finished;
 	difficultyLevel = progress_level();
 }
 
+// The score rule: the difficulty the player's total score earns (both players' cash in two-player games), if higher.
 void adjust_difficulty(void)
 {
 	const float score_multiplier[10] =

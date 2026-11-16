@@ -366,9 +366,8 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 	    !get_byte(section, "secret hint", &game->secret_hint) || !get_byte(section, "cubes", &game->cubes) ||
 	    !config_get_bool_option(section, "game has repeated", &game->game_has_repeated))
 		return false;
-	// Optional: 0 when absent.
-	if (config_get_option(section, "levels finished") && !get_byte(section, "levels finished", &game->levels_finished))
-		return false;
+	// Optional keys keep their defaults when absent or malformed: no finished levels, no weapons.
+	get_byte(section, "levels finished", &game->levels_finished);
 	// Every row has a name; the latest rows' is LAST LEVEL.
 	if (!get_text(section, "name", game->name, sizeof(game->name)))
 		return false;
