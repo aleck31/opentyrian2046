@@ -4,30 +4,30 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+## v1.2.0 — 2026-11-20
+
+These changes are relative to v1.1.0.
+
 ### Added
 
 - In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each gun remembers its last three weapons. On a gamepad, LB switches the front gun and RB the rear gun to the next remembered weapon, keeping its power; a front weapon brings its special weapon along. In two-player games each player's LB or RB switches that player's own gun. Saves keep the remembered weapons, and a new game starts without any.
 - In the same modes, a capsule for the weapon a gun already fires raises its power by one; at the maximum it gives 1000 cash instead.
 - In the same modes the sidekicks remember their last three kinds too, and Y switches to the next older ones as they were left, without refilling their ammo; each level starts them all full. These are player 1's sidekicks in 1 Player Arcade and Super Tyrian, and player 2's series with its level in 2 Player Arcade, where only player 2's Y switches. A capsule for remembered sidekicks brings them back in front, a series at its level. Saves keep them; network games keep the original sidekicks.
+- Setup → Joystick has a Super Bomb row. Assigning an input to it or to another row takes that input off the other, so one press never fires an action and drops a bomb; a pad whose bomb was cleared drops no bombs until one is assigned.
+- Network games check at connect that both players run the same game version and resource pack. On a mismatch the connect screen says so and the game doesn't start, instead of the two games drifting apart; a v1.1 player sees "Network version mismatch."
 
 ### Changed
 
-- In the full game, 1 Player Arcade, 2 Player Arcade and Super Tyrian, the difficulty rises with progress through the episode instead of with the score: each episode starts at the chosen difficulty (one higher for two players) and goes up one step after 20%, 50% and 85% of its normal levels, three steps at most. Bonus levels and the mini-games don't count. Super Arcade, timed battle and demos keep the score rule.
+- In the full game, 1 Player Arcade, 2 Player Arcade and Super Tyrian, the difficulty rises with progress through the episode instead of with the score: each episode starts at the chosen difficulty (one higher for two players) and goes up one step after 20%, 50% and 85% of its normal levels, three steps at most. Bonus levels and the mini-games don't count, and the end of an ENGAGE mini-game leaves the difficulty as it was. Super Arcade, timed battle and demos keep the score rule.
 - Pickups are collected only once their pixels touch the ship's on screen, instead of when a box around the item touches the ship's box: a coin in an empty corner beside the ship's nose, or a spinning coin edge-on beside a wing, stays where it is. Sidekicks and glows don't count. Demos keep the original rule.
-- On gamepads, LT and RT fire the sidekicks and X drops a super bomb, so firing a sidekick no longer spends a bomb; LB and RB switch the guns and Y the sidekicks. A gamepad without some of these inputs, such as triggers, leaves those actions unassigned for the joystick menu. Pads saved with the earlier defaults (LB and RB on the sidekicks) move to the new ones, and custom assignments stay. The keyboard and mouse, network games and demos keep the original rule: either sidekick button drops a bomb.
+- On gamepads, LT and RT fire the sidekicks and X drops a super bomb, so firing a sidekick no longer spends a bomb; LB and RB switch the guns and Y the sidekicks. A gamepad without some of these inputs, such as triggers, leaves those actions unassigned for the joystick menu. Pads saved with the v1.1 defaults (LB and RB on the sidekicks) move to the new ones once; custom assignments stay, and so do LB and RB put back on the sidekicks afterwards. The keyboard and mouse, network games and demos keep the original rule: either sidekick button drops a bomb.
 - Only gamepads SDL recognises count as joysticks, which covers Xbox, PlayStation, Switch Pro, 8BitDo and most current pads. Other joysticks are ignored and take no player or menu slot, so the buttons 1–6 default for them is gone.
 
 ### Fixed
 
-- The end of an ENGAGE mini-game no longer raises the difficulty from the score for the next level; with progress difficulty it leaves it as it was.
-- A saved game whose finished-level count is unreadable loads with no count instead of making the whole `saves.cfg` unreadable.
 - Winning a level saves the game, so quitting at the menu before the next level, or the app being closed there, resumes at that menu instead of replaying the level.
 - Settings could be ignored at startup when the configuration happened to sit at certain memory addresses: the configuration parser now always reports a successful read.
 - Two-player games give their players the connected gamepads first, then the keyboard, then the mouse, when the game starts, when a save is resumed or loaded, and whenever a joystick connects or disconnects. A save made with the keyboard and mouse no longer keeps the players off the pads, and a player can no longer end up on a joystick that isn't there ("Joystick 5" with two pads): only gamepads that open count.
-- Network games check at connect that both players run the same game version and resource pack. On a mismatch the connect screen says so and the game doesn't start, instead of the two games drifting apart; a v1.1 player sees "Network version mismatch."
-- Setup → Joystick has a Super Bomb row. Assigning an input to it or to another row takes that input off the other, so one press never fires an action and drops a bomb; a pad whose bomb was cleared drops no bombs until one is assigned.
-- Joystick assignments in `opentyrian.cfg` carry a layout number, so the move to the new gamepad defaults happens once: LB and RB put back on the sidekicks afterwards stay there.
-- From a level's first frame, pickups touch the ship bought in the shop, not the ship flown in the previous level.
 
 ## v1.1.0 — 2026-11-15
 
