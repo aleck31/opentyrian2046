@@ -77,9 +77,8 @@
 #endif
 
 bool button[4];
-// The super bomb's input this tick under the 2046 rules: a joystick's super-bomb action (its sidekicks' on a pad that
-// never had one), or the sidekick buttons of a keyboard or mouse. Recordings and network games drop it with either
-// sidekick button instead.
+// The super bomb's input this tick under the 2046 rules: a joystick's super-bomb action, or the sidekick buttons of a
+// keyboard or mouse, which have no bomb key. Recordings and network games drop it with either sidekick button instead.
 static bool superbomb_button;
 
 #define MAX_PAGE 8

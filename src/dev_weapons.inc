@@ -404,7 +404,7 @@ static void weapon_test_run(void)
 	SDL_DetachVirtualJoystick(pad_b);
 	refresh_joysticks();
 	weapon_expect(inputDevice[0] == 1 && inputDevice[1] == 2, "the last pad disconnects: keyboard, then mouse");
-	// Other joysticks with two axes and four buttons come after the gamepads; a device without sticks takes no player.
+	// Devices SDL doesn't map as gamepads aren't opened: they take no player.
 	SDL_VirtualJoystickDesc receiver, stick;
 	SDL_INIT_INTERFACE(&receiver);
 	receiver.type = SDL_JOYSTICK_TYPE_UNKNOWN;
@@ -417,13 +417,13 @@ static void weapon_test_run(void)
 	stick.name = "Arcade Stick";
 	const SDL_JoystickID receiver_id = SDL_AttachVirtualJoystick(&receiver);
 	refresh_joysticks();
-	weapon_expect(joysticks == 1 && inputDevice[0] == 1 && inputDevice[1] == 2, "a device without sticks takes no player");
+	weapon_expect(joysticks == 0 && inputDevice[0] == 1 && inputDevice[1] == 2, "a device without sticks takes no player");
 	const SDL_JoystickID stick_id = SDL_AttachVirtualJoystick(&stick);
 	refresh_joysticks();
-	weapon_expect(inputDevice[0] == 4 && inputDevice[1] == 1, "an arcade stick comes before the keyboard");
+	weapon_expect(joysticks == 0 && inputDevice[0] == 1 && inputDevice[1] == 2, "an unmapped arcade stick isn't opened");
 	pad_a = SDL_AttachVirtualJoystick(&pad);
 	refresh_joysticks();
-	weapon_expect(inputDevice[0] == 5 && inputDevice[1] == 4, "a gamepad comes before the arcade stick");
+	weapon_expect(joysticks == 1 && inputDevice[0] == 3 && inputDevice[1] == 1, "a gamepad beside them is joystick 1");
 	SDL_DetachVirtualJoystick(pad_a);
 	SDL_DetachVirtualJoystick(stick_id);
 	SDL_DetachVirtualJoystick(receiver_id);

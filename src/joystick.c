@@ -220,9 +220,7 @@ void poll_joystick(int j)
 	{
 		bool old = joystick[j].action[d];
 		
-		joystick[j].action[d] = d == JOY_SUPERBOMB && joystick[j].sidekick_superbomb
-		                        ? joystick[j].action[JOY_LEFT_SIDEKICK] || joystick[j].action[JOY_RIGHT_SIDEKICK]
-		                        : check_assigned(&joystick[j], joystick[j].assignment[JOY_ASSIGNMENT(d)]) > (joystick_analog_max / 2);
+		joystick[j].action[d] = check_assigned(&joystick[j], joystick[j].assignment[JOY_ASSIGNMENT(d)]) > (joystick_analog_max / 2);
 		joydown |= joystick[j].action[d];
 		
 		joystick[j].action_pressed[d] = joystick[j].action[d] && (!old || repeat);
@@ -261,21 +259,12 @@ void poll_joysticks(void)
 		poll_joystick(j);
 }
 
-// Whether a joystick that SDL doesn't map as a gamepad can still steer a ship: two axes and four buttons, as arcade
-// sticks and generic HID pads have; devices without sticks never take a player.
-static bool joystick_like(int j)
-{
-	return SDL_GetNumJoystickAxes(joystick[j].handle) >= 2 && SDL_GetNumJoystickButtons(joystick[j].handle) >= 4;
-}
-
-// Two-player devices: the connected gamepads in order, then other joysticks with sticks, then the keyboard, then the mouse
+// Two-player devices: the connected gamepads in order, then the keyboard, then the mouse
 void resolve_input_devices(void)
 {
 	unsigned int assigned = 0;
-	for (int pass = 0; pass < 2; ++pass)
-		for (int j = 0; j < joysticks && assigned < COUNTOF(inputDevice); ++j)
-			if (pass == 0 ? joystick[j].gamepad != NULL : joystick[j].gamepad == NULL && joystick_like(j))
-				inputDevice[assigned++] = 3 + j;
+	for (int j = 0; j < joysticks && assigned < COUNTOF(inputDevice); ++j)
+		inputDevice[assigned++] = 3 + j;
 	for (JE_byte device = 1; assigned < COUNTOF(inputDevice); ++device)  // 1 keyboard, 2 mouse
 		inputDevice[assigned++] = device;
 }
@@ -310,8 +299,6 @@ void assign_joystick_input(int j, uint a, const Joystick_assignment *input)
 	for (uint other = 0; other < COUNTOF(joystick[j].assignment); ++other)
 		if (other != a && (a == bomb || other == bomb))
 			drop_input(j, other, input);
-	if (a == bomb)
-		joystick[j].sidekick_superbomb = false;
 
 	Joystick_assignment *row = joystick[j].assignment[a];
 	const uint slots = COUNTOF(joystick[j].assignment[a]);
@@ -347,8 +334,15 @@ static void open_joysticks(void)
 		memset(&joystick[j], 0, sizeof(*joystick));
 
 #ifdef WITH_SDL3
+		// Only devices SDL maps as gamepads are joysticks for the game; others never take a player or a menu slot.
+		if (!SDL_IsGamepad(joyIDs[k]))
+		{
+			const char *name = SDL_GetJoystickNameForID(joyIDs[k]);
+			SDL_Log("not a gamepad, ignored: %s", name ? name : "?");
+			continue;
+		}
         joystick[j].handle = SDL_OpenJoystick(joyIDs[k]);
-        joystick[j].gamepad = joystick[j].handle && SDL_IsGamepad(joyIDs[k]) ? SDL_OpenGamepad(joyIDs[k]) : NULL;
+        joystick[j].gamepad = joystick[j].handle ? SDL_OpenGamepad(joyIDs[k]) : NULL;
 #else
 		joystick[j].handle = SDL_JoystickOpen(k);
 #endif
@@ -491,8 +485,8 @@ static const SDL_GamepadButton default_gamepad_buttons[5] =
 };
 static const JoystickAction default_gamepad_actions[5] = { JOY_FIRE, JOY_CHANGE_FIRE, JOY_MENU, JOY_PAUSE, JOY_SUPERBOMB };
 
-// A, B, LB, RB, Back and Start for the first six actions: the defaults of earlier versions, and today's for a gamepad whose
-// triggers SDL doesn't map
+// A, B, LB, RB, Back and Start for the first six actions: the gamepad defaults of v1.0 and v1.1, and v1.2's for a gamepad
+// whose triggers SDL doesn't map
 static const SDL_GamepadButton shoulder_gamepad_buttons[6] =
 {
 	SDL_GAMEPAD_BUTTON_SOUTH,
@@ -550,32 +544,27 @@ static void find_switch_buttons(int j)
 			joystick[j].switch_button[b] = -1;
 }
 
-// Assigns the seven actions their gamepad defaults: the buttons SDL maps to default_gamepad_buttons, and the triggers
-// to the sidekicks; without mapped triggers, shoulder_gamepad_buttons and no super-bomb action, so the sidekicks drop
-// bombs. Changes nothing and returns false unless all the buttons map to plain buttons.
-static bool assign_gamepad_actions(int j)
+// Gives the seven actions the standard layout through SDL's gamepad mapping: A, B, Back, Start and X
+// (default_gamepad_buttons), and the triggers for the sidekicks. An input the pad's mapping lacks, or maps from
+// something other than a plain button, stays unassigned for the joystick menu.
+static void assign_gamepad_actions(int j)
 {
-	const bool triggers = joystick[j].gamepad && SDL_GamepadHasAxis(joystick[j].gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) &&
-	                      SDL_GamepadHasAxis(joystick[j].gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-	const SDL_GamepadButton *wanted = triggers ? default_gamepad_buttons : shoulder_gamepad_buttons;
-	const uint count = triggers ? COUNTOF(default_gamepad_buttons) : COUNTOF(shoulder_gamepad_buttons);
-	int buttons[6];
-	if (!mapped_buttons(j, wanted, count, buttons))
-		return false;
-	for (uint a = 0; a < count; ++a)
-		if (buttons[a] < 0)
-			return false;
+	int buttons[COUNTOF(default_gamepad_buttons)];
+	if (!mapped_buttons(j, default_gamepad_buttons, COUNTOF(default_gamepad_buttons), buttons))
+		return;
 
 	for (uint a = 0; a < JOY_ACTIONS; ++a)
 		memset(joystick[j].assignment[JOY_ASSIGNMENT(a)], 0, sizeof(joystick[j].assignment[0]));  // type NONE
-	for (uint a = 0; a < count; ++a)
-		joystick[j].assignment[JOY_ASSIGNMENT(triggers ? default_gamepad_actions[a] : a)][0] = (Joystick_assignment){ .type = BUTTON, .num = buttons[a] };
-	if (triggers)
+	for (uint a = 0; a < COUNTOF(buttons); ++a)
+		if (buttons[a] >= 0)
+			joystick[j].assignment[JOY_ASSIGNMENT(default_gamepad_actions[a])][0] = (Joystick_assignment){ .type = BUTTON, .num = buttons[a] };
+	static const struct { JoystickAction action; SDL_GamepadAxis axis; } triggers[] =
 	{
-		joystick[j].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_LEFT_TRIGGER };
-		joystick[j].assignment[JOY_ASSIGNMENT(JOY_RIGHT_SIDEKICK)][0] = (Joystick_assignment){ .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER };
-	}
-	return true;
+		{ JOY_LEFT_SIDEKICK, SDL_GAMEPAD_AXIS_LEFT_TRIGGER }, { JOY_RIGHT_SIDEKICK, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER },
+	};
+	for (uint i = 0; i < COUNTOF(triggers); ++i)
+		if (joystick[j].gamepad && SDL_GamepadHasAxis(joystick[j].gamepad, triggers[i].axis))
+			joystick[j].assignment[JOY_ASSIGNMENT(triggers[i].action)][0] = (Joystick_assignment){ .type = TRIGGER, .num = triggers[i].axis };
 }
 
 // Whether the first count actions hold exactly these assignments, one each
@@ -599,9 +588,15 @@ static bool has_action_buttons(int j, const int buttons[6])
 	return has_actions(j, expected, 6);
 }
 
-// Whether the actions hold v1.2's gamepad defaults: A, B, the triggers, Back, Start and RB for the super bomb
+static bool has_old_gamepad_defaults(int j);
+
+// Whether the actions hold v1.2's gamepad defaults: A, B, the triggers, Back, Start and RB for the super bomb; on a pad
+// without mapped triggers, the earlier defaults and no super bomb.
 static bool has_v12_gamepad_defaults(int j)
 {
+	if (!joystick[j].gamepad || !SDL_GamepadHasAxis(joystick[j].gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) ||
+	    !SDL_GamepadHasAxis(joystick[j].gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER))
+		return has_old_gamepad_defaults(j) && superbomb_unassigned(j);
 	static const SDL_GamepadButton wanted[5] =
 	{
 		SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
@@ -653,15 +648,6 @@ static void assign_default_superbomb(int j)
 	joystick[j].assignment[JOY_ASSIGNMENT(JOY_SUPERBOMB)][0] = input;
 }
 
-// Whether the actions hold the raw default of earlier versions, buttons 1-6 in order, which puts pause on a gamepad's Guide button
-static bool has_raw_action_defaults(int j)
-{
-	const int count = SDL_GetNumJoystickButtons(joystick[j].handle);
-	int buttons[6];
-	for (int a = 0; a < 6; ++a)
-		buttons[a] = a < count ? a : -1;
-	return has_action_buttons(j, buttons);
-}
 #else
 static void find_switch_buttons(int j)
 {
@@ -717,20 +703,6 @@ void reset_joystick_assignments(int j)
             joystick[j].assignment[a][1].num = remap[a];
 #endif
 		}
-#if !defined(VITA) && !defined(PSP) && !defined(__PS2__)
-		else if (a < JOY_ASSIGNMENT(JOY_SUPERBOMB))  // no raw default for the super bomb: the sidekick buttons drop bombs
-		{
-#ifdef WITH_SDL3
-            if (a - JOY_DIRECTIONS < (unsigned)SDL_GetNumJoystickButtons(joystick[j].handle))
-#else
-			if (a - JOY_DIRECTIONS < (unsigned)SDL_JoystickNumButtons(joystick[j].handle))
-#endif
-			{
-				joystick[j].assignment[a][0].type = BUTTON;
-				joystick[j].assignment[a][0].num = a - JOY_DIRECTIONS;
-			}
-		}
-#endif
 	}
 
 #if defined(__PS2__)
@@ -789,14 +761,12 @@ void reset_joystick_assignments(int j)
     joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].num = 3; // START (pause)
 #elif defined(GAMEPAD_MAPPED_DEFAULTS)
 	// A, B, the triggers, Back, Start and X; Android TV takes the Guide button for itself
-	if (!assign_gamepad_actions(j))
-		assign_default_superbomb(j);
+	assign_gamepad_actions(j);
 #endif
 
 	joystick[j].analog = false;
 	joystick[j].sensitivity = 5;
 	joystick[j].threshold = 5;
-	joystick[j].sidekick_superbomb = superbomb_unassigned(j);
 }
 
 // The assignments' layout in opentyrian.cfg: 1 (no number) the defaults of earlier versions, 2 v1.2's triggers on the
@@ -864,24 +834,17 @@ bool load_joystick_assignments(Config *config, int j)
 	if (!config_get_int_option(section, "layout", &layout))
 		layout = 1;
 #ifdef GAMEPAD_MAPPED_DEFAULTS
-	// Actions saved with an earlier default move to today's gamepad defaults once: before the layout number, buttons 1-6
-	// or A, B, LB, RB, Back and Start; at layout 2, v1.2's. Directions and other settings stay, as do custom actions,
-	// and a super-bomb action not saved before the layout number takes X. From then on the saved layout is the
-	// player's, whatever it holds.
-	if (layout < 2 &&
-	    !((has_raw_action_defaults(j) || has_old_gamepad_defaults(j)) && assign_gamepad_actions(j)) && !superbomb_saved)
-		assign_default_superbomb(j);
-	else if (layout == 2 && has_v12_gamepad_defaults(j))
+	// Actions saved with this pad's earlier gamepad defaults move to the standard layout once: before the layout number,
+	// A, B, LB, RB, Back and Start; at layout 2, v1.2's. Directions and other settings stay, as do custom actions, and
+	// a super-bomb action not saved before the layout number takes X. From then on the saved layout is the player's,
+	// whatever it holds. An old config's `sidekick bombs` item is ignored.
+	if (layout < 2 ? has_old_gamepad_defaults(j) : layout == 2 && has_v12_gamepad_defaults(j))
 		assign_gamepad_actions(j);
+	else if (layout < 2 && !superbomb_saved)
+		assign_default_superbomb(j);
 #else
-	(void)superbomb_saved;
+	(void)superbomb_saved, (void)layout;
 #endif
-	// Without the item: assignments from before the layout number never had a super-bomb action, and later ones
-	// take the pad's defaults' (the caller resets to them first).
-	bool sidekick_bombs;
-	if (!config_get_bool_option(section, "sidekick bombs", &sidekick_bombs))
-		sidekick_bombs = layout < 2 || joystick[j].sidekick_superbomb;
-	joystick[j].sidekick_superbomb = sidekick_bombs && superbomb_unassigned(j);
 
 	return true;
 }
@@ -908,8 +871,6 @@ bool save_joystick_assignments(Config *config, int j)
 	config_set_int_option(section, "threshold", joystick[j].threshold);
 
 	config_set_int_option(section, "layout", JOYSTICK_LAYOUT);
-
-	config_set_bool_option(section, "sidekick bombs", joystick[j].sidekick_superbomb, NO_YES);
 	
 	for (size_t a = 0; a < COUNTOF(assignment_names); ++a)
 	{

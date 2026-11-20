@@ -57,7 +57,7 @@ typedef struct
 Joystick_assignment;
 
 // A joystick's assignments are the four directions, then the actions; action[a] and action_pressed[a] come from
-// assignment[JOY_ASSIGNMENT(a)], so action[JOY_SUPERBOMB] reads assignment[10], except on a sidekick_superbomb pad.
+// assignment[JOY_ASSIGNMENT(a)], so action[JOY_SUPERBOMB] reads assignment[10].
 enum { JOY_UP, JOY_RIGHT, JOY_DOWN, JOY_LEFT, JOY_DIRECTIONS };
 typedef enum
 {
@@ -83,9 +83,6 @@ typedef struct
 
 	bool confirm, cancel;
 	bool action[JOY_ACTIONS], action_pressed[JOY_ACTIONS];
-	// No super-bomb action of its own, as its defaults or the move to them left it: the sidekick actions drop bombs,
-	// as in the original. Saved as `sidekick bombs`; an input on the super-bomb row ends it.
-	bool sidekick_superbomb;
 
 	Uint32 joystick_delay;
 	bool input_pressed;
@@ -109,9 +106,8 @@ bool joystick_analog_angle(int j, float *angle);
 void poll_joystick(int j);
 void poll_joysticks(void);
 
-// Two-player devices: the connected gamepads first, then other joysticks with two axes and four buttons, then the
-// keyboard, then the mouse. A new two-player game, a loaded one and every joystick connection or disconnection during
-// one apply it.
+// Two-player devices: the connected gamepads first, then the keyboard, then the mouse. A new two-player game, a loaded
+// one and every joystick connection or disconnection during one apply it.
 void resolve_input_devices(void);
 
 void init_joysticks(void);
