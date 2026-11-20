@@ -3783,7 +3783,7 @@ redo:
 						switch_pressed[REAR_WEAPON] |= joystick[j].switch_pressed[1];
 					}
 
-					// X switches the front gun and Y the rear; in two-player games either switches the player's own gun.
+					// LB switches the front gun and RB the rear; in two-player games either switches the player's own gun.
 					// A network peer doesn't send them.
 					if ((switch_pressed[FRONT_WEAPON] || switch_pressed[REAR_WEAPON]) && arcade_weapon_rules() && !isNetworkGame)
 					{

@@ -6,14 +6,14 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ### Added
 
-- In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each gun remembers its last three weapons. On a gamepad, X switches the front gun and Y the rear gun to the next remembered weapon, keeping its power; a front weapon brings its special weapon along. In two-player games each player's X or Y switches that player's own gun. Saves keep the remembered weapons, and a new game starts without any.
+- In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each gun remembers its last three weapons. On a gamepad, LB switches the front gun and RB the rear gun to the next remembered weapon, keeping its power; a front weapon brings its special weapon along. In two-player games each player's LB or RB switches that player's own gun. Saves keep the remembered weapons, and a new game starts without any.
 - In the same modes, a capsule for the weapon a gun already fires raises its power by one; at the maximum it gives 1000 cash instead.
 
 ### Changed
 
 - In the full game, 1 Player Arcade, 2 Player Arcade and Super Tyrian, the difficulty rises with progress through the episode instead of with the score: each episode starts at the chosen difficulty (one higher for two players) and goes up one step after 20%, 50% and 85% of its normal levels, three steps at most. Bonus levels and the mini-games don't count. Super Arcade, timed battle and demos keep the score rule.
 - Pickups are collected only once their pixels touch the ship's on screen, instead of when a box around the item touches the ship's box: a coin in an empty corner beside the ship's nose, or a spinning coin edge-on beside a wing, stays where it is. Sidekicks and glows don't count. Demos keep the original rule.
-- On gamepads, LT and RT fire the sidekicks and RB drops a super bomb, so firing a sidekick no longer spends a bomb; LB is free. Pads saved with the earlier defaults (LB and RB on the sidekicks) move to the new ones, and custom assignments stay. The keyboard, network games and demos keep the original rule: either sidekick button drops a bomb.
+- On gamepads, LT and RT fire the sidekicks and X drops a super bomb, so firing a sidekick no longer spends a bomb; LB and RB switch the guns and Y is free. Pads saved with the earlier defaults (LB and RB on the sidekicks) move to the new ones, and custom assignments stay. The keyboard, network games and demos keep the original rule: either sidekick button drops a bomb.
 
 ### Fixed
 

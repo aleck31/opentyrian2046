@@ -479,14 +479,15 @@ void refresh_joysticks(void)
 #if defined(WITH_SDL3) && !defined(__PS2__) && !defined(VITA) && !defined(PSP) && !defined(__3DS__)
 #define GAMEPAD_MAPPED_DEFAULTS
 
-// Gamepad buttons for fire, change fire, menu, pause and super bomb; the triggers fire the sidekicks and LB is free.
+// Gamepad buttons for fire, change fire, menu, pause and super bomb: A, B, Back, Start and X. The triggers fire the
+// sidekicks, LB and RB switch the guns (find_switch_buttons) and Y is free.
 static const SDL_GamepadButton default_gamepad_buttons[5] =
 {
 	SDL_GAMEPAD_BUTTON_SOUTH,
 	SDL_GAMEPAD_BUTTON_EAST,
 	SDL_GAMEPAD_BUTTON_BACK,
 	SDL_GAMEPAD_BUTTON_START,
-	SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+	SDL_GAMEPAD_BUTTON_WEST,
 };
 static const JoystickAction default_gamepad_actions[5] = { JOY_FIRE, JOY_CHANGE_FIRE, JOY_MENU, JOY_PAUSE, JOY_SUPERBOMB };
 
@@ -539,7 +540,7 @@ static bool mapped_buttons(int j, const SDL_GamepadButton *wanted, uint n, int *
 
 static void find_switch_buttons(int j)
 {
-	static const SDL_GamepadButton switches[2] = { SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH };  // X and Y
+	static const SDL_GamepadButton switches[2] = { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER };  // LB and RB
 	if (!mapped_buttons(j, switches, COUNTOF(switches), joystick[j].switch_button))
 		joystick[j].switch_button[0] = joystick[j].switch_button[1] = -1;
 }
@@ -572,17 +573,52 @@ static bool assign_gamepad_actions(int j)
 	return true;
 }
 
-// Whether the first six actions, fire to pause, hold exactly these buttons, one each
-static bool has_action_buttons(int j, const int buttons[6])
+// Whether the first count actions hold exactly these assignments, one each
+static bool has_actions(int j, const Joystick_assignment *expected, uint count)
 {
-	for (int a = 0; a < 6; ++a)
+	for (uint a = 0; a < count; ++a)
 	{
 		const Joystick_assignment *assignment = joystick[j].assignment[JOY_ASSIGNMENT(a)];
-		const Joystick_assignment expected = { .type = buttons[a] >= 0 ? BUTTON : NONE, .num = MAX(buttons[a], 0) };
-		if (!joystick_assignment_cmp(&assignment[0], &expected) || assignment[1].type != NONE)
+		if (!joystick_assignment_cmp(&assignment[0], &expected[a]) || assignment[1].type != NONE)
 			return false;
 	}
 	return true;
+}
+
+// Whether the first six actions, fire to pause, hold exactly these buttons, one each
+static bool has_action_buttons(int j, const int buttons[6])
+{
+	Joystick_assignment expected[6];
+	for (int a = 0; a < 6; ++a)
+		expected[a] = (Joystick_assignment){ .type = buttons[a] >= 0 ? BUTTON : NONE, .num = MAX(buttons[a], 0) };
+	return has_actions(j, expected, 6);
+}
+
+// Whether the actions hold v1.2's gamepad defaults: A, B, the triggers, Back, Start and RB for the super bomb
+static bool has_v12_gamepad_defaults(int j)
+{
+	static const SDL_GamepadButton wanted[5] =
+	{
+		SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START,
+		SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+	};
+	int buttons[COUNTOF(wanted)];
+	if (!mapped_buttons(j, wanted, COUNTOF(wanted), buttons))
+		return false;
+	for (uint a = 0; a < COUNTOF(buttons); ++a)
+		if (buttons[a] < 0)
+			return false;
+	const Joystick_assignment expected[JOY_ACTIONS] =
+	{
+		[JOY_FIRE] = { .type = BUTTON, .num = buttons[0] },
+		[JOY_CHANGE_FIRE] = { .type = BUTTON, .num = buttons[1] },
+		[JOY_LEFT_SIDEKICK] = { .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_LEFT_TRIGGER },
+		[JOY_RIGHT_SIDEKICK] = { .type = TRIGGER, .num = SDL_GAMEPAD_AXIS_RIGHT_TRIGGER },
+		[JOY_MENU] = { .type = BUTTON, .num = buttons[2] },
+		[JOY_PAUSE] = { .type = BUTTON, .num = buttons[3] },
+		[JOY_SUPERBOMB] = { .type = BUTTON, .num = buttons[4] },
+	};
+	return has_actions(j, expected, JOY_ACTIONS);
 }
 
 // Whether the actions hold the gamepad defaults of earlier versions, with LB and RB on the sidekicks
@@ -597,14 +633,14 @@ static bool has_old_gamepad_defaults(int j)
 	return has_action_buttons(j, buttons);
 }
 
-// A new super-bomb action takes RB unless another action already uses it.
+// A new super-bomb action takes X unless another action already uses it.
 static void assign_default_superbomb(int j)
 {
-	static const SDL_GamepadButton superbomb = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
-	int rb;
-	if (!mapped_buttons(j, &superbomb, 1, &rb) || rb < 0)
+	static const SDL_GamepadButton superbomb = SDL_GAMEPAD_BUTTON_WEST;
+	int x;
+	if (!mapped_buttons(j, &superbomb, 1, &x) || x < 0)
 		return;
-	const Joystick_assignment input = { .type = BUTTON, .num = rb };
+	const Joystick_assignment input = { .type = BUTTON, .num = x };
 	for (uint a = 0; a < JOY_ASSIGNMENT(JOY_SUPERBOMB); ++a)
 		for (uint i = 0; i < COUNTOF(joystick[j].assignment[a]); ++i)
 			if (joystick_assignment_cmp(&input, &joystick[j].assignment[a][i]))
@@ -746,7 +782,7 @@ void reset_joystick_assignments(int j)
     joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].type = BUTTON;
     joystick[j].assignment[JOY_ASSIGNMENT(JOY_PAUSE)][0].num = 3; // START (pause)
 #elif defined(GAMEPAD_MAPPED_DEFAULTS)
-	// A, B, the triggers, Back, Start and RB; Android TV takes the Guide button for itself
+	// A, B, the triggers, Back, Start and X; Android TV takes the Guide button for itself
 	if (!assign_gamepad_actions(j))
 		assign_default_superbomb(j);
 #endif
@@ -757,9 +793,9 @@ void reset_joystick_assignments(int j)
 	joystick[j].sidekick_superbomb = superbomb_unassigned(j);
 }
 
-// The assignments' layout in opentyrian.cfg: 1 (no number) the defaults of earlier versions, 2 the triggers on the
-// sidekicks and the super-bomb action.
-enum { JOYSTICK_LAYOUT = 2 };
+// The assignments' layout in opentyrian.cfg: 1 (no number) the defaults of earlier versions, 2 v1.2's triggers on the
+// sidekicks and super bomb on RB, 3 the super bomb on X with LB and RB free for the gun switches.
+enum { JOYSTICK_LAYOUT = 3 };
 
 static const char* const assignment_names[] =
 {
@@ -822,12 +858,15 @@ bool load_joystick_assignments(Config *config, int j)
 	if (!config_get_int_option(section, "layout", &layout))
 		layout = 1;
 #ifdef GAMEPAD_MAPPED_DEFAULTS
-	// Assignments saved before the layout number, with an earlier default, buttons 1-6 or A, B, LB, RB, Back and Start,
-	// move to today's gamepad defaults once; directions, other settings and custom actions stay, and a super-bomb
-	// action not saved yet takes RB. From then on the saved layout is the player's, whatever it holds.
-	if (layout < JOYSTICK_LAYOUT &&
+	// Actions saved with an earlier default move to today's gamepad defaults once: before the layout number, buttons 1-6
+	// or A, B, LB, RB, Back and Start; at layout 2, v1.2's. Directions and other settings stay, as do custom actions,
+	// and a super-bomb action not saved before the layout number takes X. From then on the saved layout is the
+	// player's, whatever it holds.
+	if (layout < 2 &&
 	    !((has_raw_action_defaults(j) || has_old_gamepad_defaults(j)) && assign_gamepad_actions(j)) && !superbomb_saved)
 		assign_default_superbomb(j);
+	else if (layout == 2 && has_v12_gamepad_defaults(j))
+		assign_gamepad_actions(j);
 #else
 	(void)superbomb_saved;
 #endif
@@ -835,7 +874,7 @@ bool load_joystick_assignments(Config *config, int j)
 	// take the pad's defaults' (the caller resets to them first).
 	bool sidekick_bombs;
 	if (!config_get_bool_option(section, "sidekick bombs", &sidekick_bombs))
-		sidekick_bombs = layout < JOYSTICK_LAYOUT || joystick[j].sidekick_superbomb;
+		sidekick_bombs = layout < 2 || joystick[j].sidekick_superbomb;
 	joystick[j].sidekick_superbomb = sidekick_bombs && superbomb_unassigned(j);
 
 	return true;

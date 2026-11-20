@@ -1,6 +1,6 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
 // JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory, and the
-// X, Y, triggers and RB of a virtual Xbox pad, two-player devices and the ships at level start; then the pickup reach
+// LB, RB, triggers and X of a virtual Xbox pad, two-player devices and the ships at level start; then the pickup reach
 // around a real ship under both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
@@ -129,7 +129,7 @@ static void weapon_test_run(void)
 	JE_initPlayerData();
 	weapon_expect(weapon_memory(REAR_WEAPON, 0, 0, 0), "a new game clears the memory");
 
-	// X and Y of an Xbox pad, unless an action uses them
+	// LB and RB of an Xbox pad switch the guns, unless an action uses them
 	SDL_VirtualJoystickDesc pad;
 	SDL_INIT_INTERFACE(&pad);
 	pad.type = SDL_JOYSTICK_TYPE_GAMEPAD;
@@ -145,27 +145,35 @@ static void weapon_test_run(void)
 	SDL_JoystickID pad_a = SDL_AttachVirtualJoystick(&pad);
 	weapon_expect(pad_a != 0, "virtual pad attached");
 	init_joysticks();
-	weapon_expect(joysticks == 1 && joystick[0].switch_button[0] == 2 && joystick[0].switch_button[1] == 3,
-	              "X and Y are the pad's buttons 2 and 3");
+	weapon_expect(joysticks == 1 && joystick[0].switch_button[0] == 9 && joystick[0].switch_button[1] == 10,
+	              "LB and RB are the pad's buttons 9 and 10");
 	if (joysticks == 1)
 	{
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, true);
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 9, true);
 		poll_joystick(0);
-		const bool x = joystick[0].switch_pressed[0] && !joystick[0].switch_pressed[1];
+		const bool lb = joystick[0].switch_pressed[0] && !joystick[0].switch_pressed[1];
 		poll_joystick(0);
-		weapon_expect(x && !joystick[0].switch_pressed[0], "a press of X switches once");
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, false);
-		joystick[0].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][1] = (Joystick_assignment){ .type = BUTTON, .num = 3 };  // Y also fires the left sidekick
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, true);
+		weapon_expect(lb && !joystick[0].switch_pressed[0], "a press of LB switches the front gun once");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 9, false);
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, true);
 		poll_joystick(0);
-		weapon_expect(!joystick[0].switch_pressed[1], "an assigned Y stays the action's");
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 3, false);
+		weapon_expect(joystick[0].switch_pressed[1] && !joystick[0].switch_pressed[0], "a press of RB switches the rear gun");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, false);
+		poll_joystick(0);
+		joystick[0].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][1] = (Joystick_assignment){ .type = BUTTON, .num = 10 };  // RB also fires the left sidekick
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, true);
+		poll_joystick(0);
+		weapon_expect(!joystick[0].switch_pressed[1], "an assigned RB stays the action's");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, false);
 		joystick[0].assignment[JOY_ASSIGNMENT(JOY_LEFT_SIDEKICK)][1].type = NONE;
+		poll_joystick(0);
 
-		// The triggers fire the sidekicks and RB drops a super bomb; a sidekick drops one only under the original rules.
+		// The triggers fire the sidekicks and X drops a super bomb, RB and LB none; a sidekick drops one only under the
+		// original rules.
 		static const struct { const char *name; int axis, button; bool left, right, bomb, original_bomb; } presses[] = {
 			{ "LT", 4, -1, true, false, false, true }, { "RT", 5, -1, false, true, false, true },
-			{ "RB", -1, 10, false, false, true, false }, { "LB", -1, 9, false, false, false, false },
+			{ "X", -1, 2, false, false, true, false }, { "RB", -1, 10, false, false, false, false },
+			{ "LB", -1, 9, false, false, false, false },
 		};
 		for (unsigned int i = 0; i < COUNTOF(presses); ++i)
 		{
@@ -194,15 +202,15 @@ static void weapon_test_run(void)
 				SDL_SetJoystickVirtualButton(joystick[0].handle, presses[i].button, false);
 			poll_joystick(0);
 		}
-		// RB assigned to fire in the joystick menu leaves the super bomb, and the sidekicks don't take it over.
-		assign_joystick_input(0, JOY_ASSIGNMENT(JOY_FIRE), &(Joystick_assignment){ .type = BUTTON, .num = 10 });
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, true);
+		// X assigned to fire in the joystick menu leaves the super bomb, and the sidekicks don't take it over.
+		assign_joystick_input(0, JOY_ASSIGNMENT(JOY_FIRE), &(Joystick_assignment){ .type = BUTTON, .num = 2 });
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, true);
 		poll_joystick(0);
 		clear_player_buttons();
 		joystick_player_buttons(0);
 		weapon_expect(joystick[0].assignment[JOY_ASSIGNMENT(JOY_SUPERBOMB)][0].type == NONE && button[0] && !superbomb_input(),
-		              "RB moved to fire fires and drops no bomb");
-		SDL_SetJoystickVirtualButton(joystick[0].handle, 10, false);
+		              "X moved to fire fires and drops no bomb");
+		SDL_SetJoystickVirtualButton(joystick[0].handle, 2, false);
 		SDL_SetJoystickVirtualAxis(joystick[0].handle, 4, SDL_JOYSTICK_AXIS_MAX);
 		poll_joystick(0);
 		clear_player_buttons();
