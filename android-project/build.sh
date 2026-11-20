@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the APK with an isolated JDK 17 + Android SDK 35 + NDK 27 (see README.md). Options accompany assembleRelease unless a task is specified.
+# Build the APK with JDK 17 or newer, Android SDK 35 and NDK 27 from an isolated toolchain (see README.md). Options accompany assembleRelease unless a task is specified.
 set -euo pipefail
 
 cd "$(dirname "$0")"
