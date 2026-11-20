@@ -480,7 +480,7 @@ void refresh_joysticks(void)
 #define GAMEPAD_MAPPED_DEFAULTS
 
 // Gamepad buttons for fire, change fire, menu, pause and super bomb: A, B, Back, Start and X. The triggers fire the
-// sidekicks, LB and RB switch the guns (find_switch_buttons) and Y is free.
+// sidekicks, and LB and RB switch the guns and Y the sidekicks (find_switch_buttons).
 static const SDL_GamepadButton default_gamepad_buttons[5] =
 {
 	SDL_GAMEPAD_BUTTON_SOUTH,
@@ -540,9 +540,14 @@ static bool mapped_buttons(int j, const SDL_GamepadButton *wanted, uint n, int *
 
 static void find_switch_buttons(int j)
 {
-	static const SDL_GamepadButton switches[2] = { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER };  // LB and RB
+	// LB, RB and Y
+	static const SDL_GamepadButton switches[3] =
+	{
+		SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_NORTH,
+	};
 	if (!mapped_buttons(j, switches, COUNTOF(switches), joystick[j].switch_button))
-		joystick[j].switch_button[0] = joystick[j].switch_button[1] = -1;
+		for (uint b = 0; b < COUNTOF(joystick[j].switch_button); ++b)
+			joystick[j].switch_button[b] = -1;
 }
 
 // Assigns the seven actions their gamepad defaults: the buttons SDL maps to default_gamepad_buttons, and the triggers
@@ -660,7 +665,8 @@ static bool has_raw_action_defaults(int j)
 #else
 static void find_switch_buttons(int j)
 {
-	joystick[j].switch_button[0] = joystick[j].switch_button[1] = -1;
+	for (uint b = 0; b < COUNTOF(joystick[j].switch_button); ++b)
+		joystick[j].switch_button[b] = -1;
 }
 #endif
 

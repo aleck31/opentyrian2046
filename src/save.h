@@ -38,6 +38,9 @@ typedef struct
 	bool game_has_repeated;
 	Uint8 levels_finished;      // normal levels finished in the episode, for progress difficulty
 	Uint8 weapons[2][3];        // gun_weapons; the keys are optional, absent when a gun remembers none
+	// sidekick_memory: player 1's left and right sidekicks, or player 2's series and level in two-player games, per
+	// entry; the key is optional, absent when no sidekicks are remembered
+	Uint8 sidekicks[3][2];
 } SaveGame;
 
 typedef struct

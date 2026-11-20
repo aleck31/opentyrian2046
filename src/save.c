@@ -38,8 +38,9 @@ SaveFile saves;
 enum { SAVES_VERSION = 1 };
 static const char *const mode_names[GAME_MODE_COUNT] = { "full", "arcade", "two player", "super arcade", "super tyrian", "timed" };
 static const char *const page_names[PAGE_COUNT] = { "full", "two-player", "arcade" };
-// Optional: a game without them remembers no weapons.
+// Optional: a game without them remembers no weapons, or no sidekicks.
 static const char *const weapon_keys[2] = { "front weapons", "rear weapons" };
+static const char *const sidekicks_key = "sidekicks";
 static const struct { const char *key; size_t offset; } item_fields[] = {
 	{ "ship", offsetof(SaveItems, ship) },
 	{ "front", offsetof(SaveItems, front) },
@@ -186,6 +187,12 @@ static void store_game(SaveGame *game, const char *name)
 		game->power[port] = player[twoPlayerMode ? port : 0].items.weapon[port].power;
 
 	memcpy(game->weapons, gun_weapons, sizeof(game->weapons));
+	for (unsigned int i = 0; i < COUNTOF(game->sidekicks); ++i)
+	{
+		const RememberedSidekicks *entry = &sidekick_memory[i];
+		game->sidekicks[i][0] = twoPlayerMode ? entry->series : entry->sidekick[0];
+		game->sidekicks[i][1] = twoPlayerMode ? (entry->series ? entry->level : 0) : entry->sidekick[1];
+	}
 }
 
 void save_store(unsigned int row, const char *name)
@@ -251,6 +258,23 @@ void save_load(SavePage page, unsigned int row)
 	for (uint port = 0; port < 2; ++port)
 		player[twoPlayerMode ? port : 0].items.weapon[port].power = game->power[port];
 	memcpy(gun_weapons, game->weapons, sizeof(gun_weapons));
+	memset(sidekick_memory, 0, sizeof(sidekick_memory));
+	for (unsigned int i = 0; i < COUNTOF(sidekick_memory); ++i)
+	{
+		RememberedSidekicks *entry = &sidekick_memory[i];
+		if (twoPlayerMode && game->sidekicks[i][0])
+		{
+			entry->series = game->sidekicks[i][0];
+			entry->level = game->sidekicks[i][1];
+			for (unsigned int side = 0; side < COUNTOF(entry->sidekick); ++side)
+				entry->sidekick[side] = optionSelect[entry->series][entry->level - 101][side];
+		}
+		else if (!twoPlayerMode)
+		{
+			entry->sidekick[0] = game->sidekicks[i][0];
+			entry->sidekick[1] = game->sidekicks[i][1];
+		}
+	}
 
 	int episode = game->episode;
 
@@ -347,6 +371,20 @@ static bool parse_row_name(const char *name, unsigned int *page, unsigned int *r
 	return false;
 }
 
+// Each remembered entry of the sidekicks key: a two-player series below optionSelect's end at level 101 to 103, or 0 0
+// for none; other modes' left and right sidekicks
+static bool sidekicks_valid(Uint8 mode, const long *values)
+{
+	for (unsigned int i = 0; i < COUNTOF(((SaveGame *)NULL)->sidekicks); ++i)
+	{
+		const long a = values[2 * i], b = values[2 * i + 1];
+		if (mode == GAME_TWO_PLAYER ? (a != 0 || b != 0) && (a < 1 || a >= (long)COUNTOF(optionSelect) || b < 101 || b > 103)
+		                            : a > OPTION_NUM || b > OPTION_NUM)
+			return false;
+	}
+	return true;
+}
+
 static bool parse_game(const ConfigSection *section, SaveGame *game)
 {
 	memset(game, 0, sizeof(*game));
@@ -366,7 +404,7 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 	    !get_byte(section, "secret hint", &game->secret_hint) || !get_byte(section, "cubes", &game->cubes) ||
 	    !config_get_bool_option(section, "game has repeated", &game->game_has_repeated))
 		return false;
-	// Optional keys keep their defaults when absent or malformed: no finished levels, no weapons.
+	// Optional keys keep their defaults when absent or malformed: no finished levels, no weapons, no sidekicks.
 	get_byte(section, "levels finished", &game->levels_finished);
 	// Every row has a name; the latest rows' is LAST LEVEL.
 	if (!get_text(section, "name", game->name, sizeof(game->name)))
@@ -385,6 +423,10 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 		if (get_numbers(section, weapon_keys[port], weapons, COUNTOF(weapons), 0, PORT_NUM))
 			for (unsigned int i = 0; i < COUNTOF(weapons); ++i)
 				game->weapons[port][i] = weapons[i];
+	long sidekicks[COUNTOF(game->sidekicks) * 2];
+	if (get_numbers(section, sidekicks_key, sidekicks, COUNTOF(sidekicks), 0, 255) && sidekicks_valid(game->mode, sidekicks))
+		for (unsigned int i = 0; i < COUNTOF(sidekicks); ++i)
+			game->sidekicks[i / 2][i % 2] = sidekicks[i];
 	for (unsigned int p = 0; p < COUNTOF(game->items); ++p)
 		for (unsigned int i = 0; i < COUNTOF(item_fields); ++i)
 		{
@@ -490,6 +532,13 @@ static void saves_format(FILE *file, const SaveFile *in)
 				if (game->weapons[port][0])
 					set_numbers(section, weapon_keys[port], (const long[]){ game->weapons[port][0], game->weapons[port][1],
 					                                                        game->weapons[port][2] }, 3);
+			if (game->sidekicks[0][0] || game->sidekicks[0][1])
+			{
+				long sidekicks[COUNTOF(game->sidekicks) * 2];
+				for (unsigned int i = 0; i < COUNTOF(sidekicks); ++i)
+					sidekicks[i] = game->sidekicks[i / 2][i % 2];
+				set_numbers(section, sidekicks_key, sidekicks, COUNTOF(sidekicks));
+			}
 			for (unsigned int p = 0; p < COUNTOF(game->items); ++p)
 				for (unsigned int i = 0; i < COUNTOF(item_fields); ++i)
 				{

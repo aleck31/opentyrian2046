@@ -19,6 +19,7 @@
 #include "player.h"
 
 #include "mainint.h"
+#include "network.h"
 #include "save.h"
 #include "varz.h"
 
@@ -117,6 +118,174 @@ bool switch_gun_weapon(uint port)
 	if (port == FRONT_WEAPON)
 		set_arcade_special(owner->items.weapon[port].id);
 	return true;
+}
+
+RememberedSidekicks sidekick_memory[3];
+
+bool arcade_sidekick_rules(void)
+{
+	return arcade_weapon_rules() && !isNetworkGame;
+}
+
+static Player *sidekick_owner(void)
+{
+	return &player[twoPlayerMode ? 1 : 0];
+}
+
+// The owner's sidekicks now, as an entry without state
+static RememberedSidekicks current_sidekicks(void)
+{
+	const Player *const owner = sidekick_owner();
+	RememberedSidekicks entry = { .sidekick = { owner->items.sidekick[LEFT_SIDEKICK], owner->items.sidekick[RIGHT_SIDEKICK] } };
+	if (twoPlayerMode)
+	{
+		entry.series = owner->items.sidekick_series;
+		entry.level = owner->items.sidekick_level;
+	}
+	return entry;
+}
+
+static bool no_sidekicks(const RememberedSidekicks *entry)
+{
+	return twoPlayerMode ? entry->series == 0 : entry->sidekick[0] == 0 && entry->sidekick[1] == 0;
+}
+
+// A two-player entry is its series at any level, player 1's its pair.
+static bool same_sidekicks(const RememberedSidekicks *a, const RememberedSidekicks *b)
+{
+	return twoPlayerMode ? a->series == b->series : a->sidekick[0] == b->sidekick[0] && a->sidekick[1] == b->sidekick[1];
+}
+
+static int remembered_sidekicks(const RememberedSidekicks *entry)
+{
+	for (unsigned int i = 0; i < COUNTOF(sidekick_memory) && !no_sidekicks(&sidekick_memory[i]); ++i)
+		if (same_sidekicks(&sidekick_memory[i], entry))
+			return i;
+	return -1;
+}
+
+// Puts sidekicks first in the memory in place of their earlier entry; when the memory is full, the oldest drops out.
+static void remember_sidekicks(const RememberedSidekicks *entry)
+{
+	if (no_sidekicks(entry))
+		return;
+	unsigned int i = 0;
+	while (i < COUNTOF(sidekick_memory) - 1 && !same_sidekicks(&sidekick_memory[i], entry))
+		++i;
+	memmove(sidekick_memory + 1, sidekick_memory, i * sizeof(*sidekick_memory));
+	sidekick_memory[0] = *entry;
+}
+
+// Records the owner's sidekicks' ammo and charge in their entry.
+static void keep_sidekick_state(RememberedSidekicks *entry)
+{
+	const Player *const owner = sidekick_owner();
+	entry->kept = true;
+	for (unsigned int i = 0; i < COUNTOF(entry->state); ++i)
+	{
+		entry->state[i].ammo = owner->sidekick[i].ammo;
+		entry->state[i].ammo_refill_ticks = owner->sidekick[i].ammo_refill_ticks;
+		entry->state[i].charge = owner->sidekick[i].charge;
+		entry->state[i].charge_ticks = owner->sidekick[i].charge_ticks;
+	}
+}
+
+// The sidekicks a capsule replaces stay remembered, ahead of older ones, as they were left.
+static void leave_sidekicks(void)
+{
+	RememberedSidekicks entry = current_sidekicks();
+	keep_sidekick_state(&entry);
+	remember_sidekicks(&entry);
+}
+
+void take_sidekick_capsule(Uint8 type)
+{
+	Player *const owner = sidekick_owner();
+	const bool memory = arcade_sidekick_rules();
+	if (twoPlayerMode)
+	{
+		// A different series than the current one starts at its least powerful level, or the level it was remembered at;
+		// the current one powers up.
+		if (type != owner->items.sidekick_series)
+		{
+			const int at = memory ? remembered_sidekicks(&(RememberedSidekicks){ .series = type }) : -1;
+			const Uint8 level = at >= 0 ? sidekick_memory[at].level : 101;
+			if (memory)
+				leave_sidekicks();
+			owner->items.sidekick_series = type;
+			owner->items.sidekick_level = level;
+		}
+		else if (owner->items.sidekick_level < 103)
+		{
+			++owner->items.sidekick_level;
+		}
+
+		const uint level = owner->items.sidekick_level - 100 - 1;
+		for (uint i = 0; i < COUNTOF(owner->items.sidekick); ++i)
+			owner->items.sidekick[i] = optionSelect[owner->items.sidekick_series][level][i];
+	}
+	else
+	{
+		if (memory && (owner->items.sidekick[LEFT_SIDEKICK] != type || owner->items.sidekick[RIGHT_SIDEKICK] != type))
+			leave_sidekicks();
+		for (uint i = 0; i < COUNTOF(owner->items.sidekick); ++i)
+			owner->items.sidekick[i] = type;
+	}
+	if (memory)
+	{
+		const RememberedSidekicks taken = current_sidekicks();
+		remember_sidekicks(&taken);
+	}
+	shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
+	shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
+	JE_initOptions();
+}
+
+bool switch_sidekicks(void)
+{
+	const RememberedSidekicks current = current_sidekicks();
+	if (no_sidekicks(&current))
+		return false;
+	if (remembered_sidekicks(&current) < 0)
+		remember_sidekicks(&current);
+
+	unsigned int count = 0, at = 0;
+	for (; count < COUNTOF(sidekick_memory) && !no_sidekicks(&sidekick_memory[count]); ++count)
+		if (same_sidekicks(&sidekick_memory[count], &current))
+			at = count;
+	if (count < 2)
+		return false;
+
+	// Presses go round the memory without reordering it, and leave each entry's ammo and charge as they were.
+	sidekick_memory[at] = current;
+	keep_sidekick_state(&sidekick_memory[at]);
+	const RememberedSidekicks *const next = &sidekick_memory[(at + 1) % count];
+	Player *const owner = sidekick_owner();
+	owner->items.sidekick[LEFT_SIDEKICK] = next->sidekick[0];
+	owner->items.sidekick[RIGHT_SIDEKICK] = next->sidekick[1];
+	if (twoPlayerMode)
+	{
+		owner->items.sidekick_series = next->series;
+		owner->items.sidekick_level = next->level;
+	}
+	shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
+	shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
+	JE_initOptions();
+	if (next->kept)
+		for (unsigned int i = 0; i < COUNTOF(next->state); ++i)
+		{
+			owner->sidekick[i].ammo = next->state[i].ammo;
+			owner->sidekick[i].ammo_refill_ticks = next->state[i].ammo_refill_ticks;
+			owner->sidekick[i].charge = next->state[i].charge;
+			owner->sidekick[i].charge_ticks = next->state[i].charge_ticks;
+		}
+	return true;
+}
+
+void refill_remembered_sidekicks(void)
+{
+	for (unsigned int i = 0; i < COUNTOF(sidekick_memory); ++i)
+		sidekick_memory[i].kept = false;
 }
 
 void set_arcade_special(Uint8 front_weapon)

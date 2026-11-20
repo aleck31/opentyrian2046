@@ -90,9 +90,10 @@ typedef struct
 	Uint32 joystick_delay;
 	bool input_pressed;
 
-	// LB and RB switch the arcade guns' weapons: the buttons SDL maps to them, or -1, and their presses since the last poll
-	int switch_button[2];
-	bool switch_held[2], switch_pressed[2];
+	// LB and RB switch the arcade guns' weapons and Y the sidekicks: the buttons SDL maps to them, or -1, and their
+	// presses since the last poll
+	int switch_button[3];
+	bool switch_held[3], switch_pressed[3];
 }
 Joystick;
 

@@ -149,6 +149,28 @@ bool switch_gun_weapon(uint port);
 // The special weapon a front weapon's capsule gives in the arcade modes.
 void set_arcade_special(Uint8 front_weapon);
 
+// The sidekick owner's last three sidekicks, most recent first: player 1's pair, or player 2's series at its level in
+// two-player games. A new game clears them; saves keep the sidekicks and levels, and each level starts them full.
+typedef struct
+{
+	Uint8 sidekick[2];    // left and right
+	Uint8 series, level;  // two-player games: the series and its level, 101 to 103; 0 when the entry is empty
+	bool kept;            // state holds the ammo and charge the sidekicks were left with; else they start full
+	struct { int ammo; uint ammo_refill_ticks, charge, charge_ticks; } state[2];
+}
+RememberedSidekicks;
+extern RememberedSidekicks sidekick_memory[3];
+
+// The arcade weapon rules outside network games: the sidekicks are remembered and Y switches them.
+bool arcade_sidekick_rules(void);
+// A sidekick capsule of this type for the sidekick owner: both of player 1's sides, or player 2's series, which goes up
+// a level when it is the current one.
+void take_sidekick_capsule(Uint8 type);
+// The next older remembered sidekicks, as they were left; false when the memory holds no others.
+bool switch_sidekicks(void);
+// A level start fills every remembered sidekick again, as it does the current ones.
+void refill_remembered_sidekicks(void);
+
 // The player a pointer steers in two-player games.
 extern JE_byte mousePlayerNumber;
 

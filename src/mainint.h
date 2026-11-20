@@ -32,6 +32,9 @@ extern bool button[4]; // fire, left fire, right fire, mode swap
 void reset_drawn_ships(void);
 // Clears a player's buttons before reading this tick's input.
 void clear_player_buttons(void);
+// A player's LB, RB and Y presses this tick: gun and sidekick switches under the arcade rules. A network peer doesn't
+// send them.
+void joystick_switch_presses(JE_byte playerNum, const bool guns[2], bool sidekicks);
 // Adds a joystick's buttons, menu and pause presses for the player it steers.
 void joystick_player_buttons(int j);
 // Whether this tick's input drops a super bomb: its own input under the 2046 rules, either sidekick button in

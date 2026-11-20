@@ -992,6 +992,7 @@ start_level_first:
 	memcpy(colors, palettes[pcxpal[hud_picture - 1]], sizeof(colors));
 
 	JE_initOptions();
+	refill_remembered_sidekicks();
 
 	hud_begin_level();
 

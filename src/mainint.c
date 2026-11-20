@@ -1071,6 +1071,7 @@ void JE_initPlayerData(void)
 
 	secretHint = (mt_rand() % 3) + 1;
 	memset(gun_weapons, 0, sizeof(gun_weapons));
+	memset(sidekick_memory, 0, sizeof(sidekick_memory));
 
 	for (uint p = 0; p < COUNTOF(player); ++p)
 	{
@@ -3755,7 +3756,7 @@ redo:
 				/* joystick input */
 				if ((inputDevice == 0 || inputDevice >= 3) && joysticks > 0)
 				{
-					bool switch_pressed[2] = { false, false };
+					bool switch_pressed[2] = { false, false }, sidekick_switch = false;
 					int j = inputDevice  == 0 ? 0 : inputDevice - 3;
 					int j_max = inputDevice == 0 ? joysticks : inputDevice - 3 + 1;
 					if (j_max > joysticks)  // the chosen joystick was disconnected
@@ -3781,19 +3782,10 @@ redo:
 
 						switch_pressed[FRONT_WEAPON] |= joystick[j].switch_pressed[0];
 						switch_pressed[REAR_WEAPON] |= joystick[j].switch_pressed[1];
+						sidekick_switch |= joystick[j].switch_pressed[2];
 					}
 
-					// LB switches the front gun and RB the rear; in two-player games either switches the player's own gun.
-					// A network peer doesn't send them.
-					if ((switch_pressed[FRONT_WEAPON] || switch_pressed[REAR_WEAPON]) && arcade_weapon_rules() && !isNetworkGame)
-					{
-						if (twoPlayerMode)
-							switch_gun_weapon(playerNum_ == 1 ? FRONT_WEAPON : REAR_WEAPON);
-						else
-							for (uint port = 0; port < COUNTOF(switch_pressed); ++port)
-								if (switch_pressed[port])
-									switch_gun_weapon(port);
-					}
+					joystick_switch_presses(playerNum_, switch_pressed, sidekick_switch);
 				}
 
 				service_SDL_events(false);
@@ -4893,6 +4885,23 @@ void joystick_player_buttons(int j)
 	pause_pressed |= pad->action_pressed[JOY_PAUSE];
 }
 
+void joystick_switch_presses(JE_byte playerNum, const bool guns[2], bool sidekicks)
+{
+	// LB switches the front gun and RB the rear; in two-player games either switches the player's own gun.
+	if ((guns[FRONT_WEAPON] || guns[REAR_WEAPON]) && arcade_weapon_rules() && !isNetworkGame)
+	{
+		if (twoPlayerMode)
+			switch_gun_weapon(playerNum == 1 ? FRONT_WEAPON : REAR_WEAPON);
+		else
+			for (uint port = 0; port < 2; ++port)
+				if (guns[port])
+					switch_gun_weapon(port);
+	}
+	// Y switches the sidekicks, which are player 2's in two-player games.
+	if (sidekicks && arcade_sidekick_rules() && (!twoPlayerMode || playerNum == 2))
+		switch_sidekicks();
+}
+
 bool superbomb_input(void)
 {
 	return original_gameplay() || isNetworkGame ? button[1] || button[2] : superbomb_button;
@@ -4998,25 +5007,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							else
 								snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[44-1], options[evalue - 32000].name);
 							JE_drawTextWindow(tempStr);
-
-							// if picked up a different sidekick than player already has, then reset sidekicks to least powerful, else power them up
-							if (evalue - 32000u != player[1].items.sidekick_series)
-							{
-								player[1].items.sidekick_series = evalue - 32000;
-								player[1].items.sidekick_level = 101;
-							}
-							else if (player[1].items.sidekick_level < 103)
-							{
-								++player[1].items.sidekick_level;
-							}
-
-							uint temp = player[1].items.sidekick_level - 100 - 1;
-							for (uint i = 0; i < COUNTOF(player[1].items.sidekick); ++i)
-								player[1].items.sidekick[i] = optionSelect[player[1].items.sidekick_series][temp][i];
-
-							shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
-							shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
-							JE_initOptions();
+							take_sidekick_capsule(evalue - 32000);
 							soundQueue[7] = S_POWERUP;
 						}
 						else if (onePlayerAction)
@@ -5024,13 +5015,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							enemyAvail[z] = 1;
 							snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[64-1], options[evalue - 32000].name);
 							JE_drawTextWindow(tempStr);
-
-							for (uint i = 0; i < COUNTOF(player[0].items.sidekick); ++i)
-								player[0].items.sidekick[i] = evalue - 32000;
-							shotMultiPos[SHOT_LEFT_SIDEKICK] = 0;
-							shotMultiPos[SHOT_RIGHT_SIDEKICK] = 0;
-
-							JE_initOptions();
+							take_sidekick_capsule(evalue - 32000);
 							soundQueue[7] = S_POWERUP;
 						}
 						if (enemyAvail[z] == 1)

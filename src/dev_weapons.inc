@@ -1,7 +1,7 @@
 // OPENTYRIAN_WEAPON_TEST=1 checks the arcade weapon rules outside any recording: capsules collected by the real
-// JE_playerCollide, switching, the same-capsule power-up, the original rules of recordings, the saved memory, and the
-// LB, RB, triggers and X of a virtual Xbox pad, two-player devices and the ships at level start; then the pickup reach
-// around a real ship under both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
+// JE_playerCollide, switching, the same-capsule power-up, the sidekick memory, the original rules of recordings, the
+// saved memory, and the LB, RB, triggers and X of a virtual Xbox pad, two-player devices and the ships at level start;
+// then the pickup reach around a real ship under both rules. It prints `weapon-test: pass CHECKS` or a FAIL line per check, then exits.
 static unsigned int weapon_checks, weapon_failures;
 
 static void weapon_expect(bool ok, const char *what)
@@ -21,6 +21,38 @@ static void weapon_expect(bool ok, const char *what)
 static bool weapon_memory(uint port, Uint8 a, Uint8 b, Uint8 c)
 {
 	return gun_weapons[port][0] == a && gun_weapons[port][1] == b && gun_weapons[port][2] == c;
+}
+
+// Player 1's remembered pairs, each of one type
+static bool sidekick_pairs(Uint8 a, Uint8 b, Uint8 c)
+{
+	const Uint8 types[3] = { a, b, c };
+	for (unsigned int i = 0; i < 3; ++i)
+		if (sidekick_memory[i].sidekick[0] != types[i] || sidekick_memory[i].sidekick[1] != types[i])
+			return false;
+	return true;
+}
+
+// Player 2's remembered series and levels, 0 0 when empty, with the pairs those levels give
+static bool sidekick_series(const Uint8 entries[3][2])
+{
+	for (unsigned int i = 0; i < 3; ++i)
+	{
+		const RememberedSidekicks *entry = &sidekick_memory[i];
+		if (entry->series != entries[i][0] || (entry->series && entry->level != entries[i][1]))
+			return false;
+		for (unsigned int side = 0; entry->series && side < 2; ++side)
+			if (entry->sidekick[side] != optionSelect[entry->series][entry->level - 101][side])
+				return false;
+	}
+	return true;
+}
+
+static bool player2_sidekicks(Uint8 series, Uint8 level)
+{
+	return player[1].items.sidekick_series == series && player[1].items.sidekick_level == level &&
+	       player[1].items.sidekick[0] == optionSelect[series][level - 101][0] &&
+	       player[1].items.sidekick[1] == optionSelect[series][level - 101][1];
 }
 
 // A capsule on top of the player, the only enemy slot in use
@@ -49,6 +81,130 @@ static void weapon_test_game(GameMode mode)
 		player[i].y = 150;
 		player[i].cash = 0;
 	}
+}
+
+static void weapon_test_sidekicks(void)
+{
+	// 1 Player Arcade: player 1's last three pairs, most recent first; a capsule sets both sides to its type.
+	weapon_test_game(GAME_ARCADE);
+	weapon_expect(arcade_sidekick_rules() && !switch_sidekicks(), "without sidekicks Y switches nothing");
+	weapon_capsule(1, 32001);
+	weapon_expect(!switch_sidekicks() && player[0].items.sidekick[0] == 1 && player[0].items.sidekick[1] == 1,
+	              "one remembered pair switches nowhere");
+	weapon_capsule(1, 32002);
+	weapon_capsule(1, 32003);
+	weapon_expect(sidekick_pairs(3, 2, 1), "the replaced sidekicks stay remembered");
+	weapon_capsule(1, 32004);
+	weapon_expect(sidekick_pairs(4, 3, 2), "a fourth pair pushes out the oldest");
+	weapon_capsule(1, 32002);
+	weapon_expect(sidekick_pairs(2, 4, 3) && player[0].items.sidekick[0] == 2, "a remembered pair moves to the front");
+	static const Uint8 cycle[] = { 4, 3, 2 };
+	for (unsigned int i = 0; i < COUNTOF(cycle); ++i)
+		weapon_expect(switch_sidekicks() && player[0].items.sidekick[0] == cycle[i] && player[0].items.sidekick[1] == cycle[i] &&
+		              sidekick_pairs(2, 4, 3), "Y goes round the memory without reordering it");
+
+	// Y leaves each pair's ammo and charge as they were, with no refill on the way back; a level start fills them.
+	Uint8 ammo_type = 0;
+	for (Uint8 id = 1; id <= OPTION_NUM && !ammo_type; ++id)
+		if (options[id].ammo > 1)
+			ammo_type = id;
+	const Uint8 other_type = ammo_type == 1 ? 2 : 1;
+	weapon_test_game(GAME_ARCADE);
+	weapon_capsule(1, 32000 + ammo_type);
+	weapon_capsule(1, 32000 + other_type);
+	weapon_expect(ammo_type && switch_sidekicks() && player[0].items.sidekick[0] == ammo_type &&
+	              player[0].sidekick[0].ammo == options[ammo_type].ammo, "a pair a capsule replaced comes back as it was left");
+	player[0].sidekick[0].ammo = 1;
+	player[0].sidekick[1].ammo = 0;
+	player[0].sidekick[0].ammo_refill_ticks = 7;
+	player[0].sidekick[1].charge = 1;
+	player[0].sidekick[1].charge_ticks = 5;
+	weapon_expect(switch_sidekicks() && player[0].items.sidekick[0] == other_type, "Y switches away from the spent pair");
+	weapon_expect(switch_sidekicks() && player[0].items.sidekick[0] == ammo_type && player[0].sidekick[0].ammo == 1 &&
+	              player[0].sidekick[1].ammo == 0 && player[0].sidekick[0].ammo_refill_ticks == 7 &&
+	              player[0].sidekick[1].charge == 1 && player[0].sidekick[1].charge_ticks == 5,
+	              "switching back keeps the ammo, the refill timer and the charge");
+	switch_sidekicks();
+	refill_remembered_sidekicks();
+	weapon_expect(switch_sidekicks() && player[0].sidekick[0].ammo == options[ammo_type].ammo &&
+	              player[0].sidekick[1].ammo == options[ammo_type].ammo, "a level start fills the remembered sidekicks");
+
+	// 2 Player Arcade: player 2's series, each with its level; the current series' capsule levels it up, to 103 at most.
+	weapon_test_game(GAME_TWO_PLAYER);
+	weapon_capsule(2, 32001);
+	weapon_capsule(2, 32001);
+	weapon_expect(player2_sidekicks(1, 102), "the current series' capsule levels it up");
+	weapon_capsule(2, 32002);
+	weapon_capsule(2, 32004);
+	weapon_expect(player2_sidekicks(4, 101) && sidekick_series((const Uint8[3][2]){ { 4, 101 }, { 2, 101 }, { 1, 102 } }),
+	              "a new series starts at its first level, in front");
+	weapon_expect(switch_sidekicks() && player2_sidekicks(2, 101) && switch_sidekicks() && player2_sidekicks(1, 102) &&
+	              sidekick_series((const Uint8[3][2]){ { 4, 101 }, { 2, 101 }, { 1, 102 } }), "Y keeps each series' level");
+	weapon_expect(switch_sidekicks() && player2_sidekicks(4, 101), "Y wraps to the newest series");
+	weapon_capsule(2, 32001);
+	weapon_expect(player2_sidekicks(1, 102) && sidekick_series((const Uint8[3][2]){ { 1, 102 }, { 4, 101 }, { 2, 101 } }),
+	              "a remembered series' capsule brings it back at its level");
+	const bool no_guns[2] = { false, false };
+	joystick_switch_presses(1, no_guns, true);
+	weapon_expect(player2_sidekicks(1, 102), "player 1's Y switches nothing in two-player games");
+	joystick_switch_presses(2, no_guns, true);
+	weapon_expect(player2_sidekicks(4, 101), "player 2's Y switches player 2's sidekicks");
+
+	// The memory goes into the save and comes back with it.
+	saveLevel = 3;
+	save_store(0, "SIDEKICK TEST");
+	memset(sidekick_memory, 0, sizeof(sidekick_memory));
+	saves_read();
+	save_load(PAGE_TWO_PLAYER, 0);
+	weapon_expect(sidekick_series((const Uint8[3][2]){ { 1, 102 }, { 4, 101 }, { 2, 101 } }) && !sidekick_memory[0].kept,
+	              "a save keeps the series and levels");
+	weapon_test_game(GAME_ARCADE);
+	weapon_capsule(1, 32003);
+	weapon_capsule(1, 32001);
+	save_store(0, "SIDEKICK TEST");
+	memset(sidekick_memory, 0, sizeof(sidekick_memory));
+	saves_read();
+	save_load(PAGE_ARCADE, 0);
+	weapon_expect(sidekick_pairs(1, 3, 0), "a save keeps player 1's pairs");
+	// A bad sidekicks key loads the save without the memory.
+	static char text[1 << 16];
+	FILE *file = dir_fopen(get_user_directory(), "saves.cfg", "r");
+	const size_t size = file ? fread(text, 1, sizeof(text) - 1, file) : 0;
+	if (file)
+		fclose(file);
+	text[size] = '\0';
+	char *const value = strstr(text, "'sidekicks' '1 1 3 3 0 0'");
+	if (value && (file = dir_fopen(get_user_directory(), "saves.cfg", "w")))
+	{
+		fwrite(text, 1, value - text, file);
+		fputs("'sidekicks' '1 99 3 3 0 0'", file);
+		fputs(value + strlen("'sidekicks' '1 1 3 3 0 0'"), file);
+		fclose(file);
+	}
+	saves_read();
+	save_load(PAGE_ARCADE, 0);
+	weapon_expect(value && save_row(PAGE_ARCADE, 0) && sidekick_pairs(0, 0, 0), "a bad sidekicks key leaves the save without them");
+
+	// Recordings and network games keep the original rules: no memory, and another series starts at its first level.
+	weapon_test_game(GAME_TWO_PLAYER);
+	weapon_capsule(2, 32001);
+	weapon_capsule(2, 32001);
+	weapon_capsule(2, 32002);
+	for (unsigned int rule = 0; rule < 2; ++rule)
+	{
+		record_demo = rule == 0;
+		isNetworkGame = rule == 1;
+		weapon_capsule(2, 32001);
+		joystick_switch_presses(2, no_guns, true);
+		weapon_expect(!arcade_sidekick_rules() && player2_sidekicks(1, 101) &&
+		              sidekick_series((const Uint8[3][2]){ { 2, 101 }, { 1, 102 }, { 0, 0 } }),
+		              rule == 0 ? "recordings keep the original sidekicks and Y" : "network games keep the original sidekicks and Y");
+		weapon_capsule(2, 32002);
+	}
+	record_demo = false;
+	isNetworkGame = false;
+	JE_initPlayerData();
+	weapon_expect(sidekick_memory[0].sidekick[0] == 0 && sidekick_memory[0].series == 0, "a new game clears the sidekicks");
 }
 
 static void weapon_test_run(void)
@@ -128,6 +284,7 @@ static void weapon_test_run(void)
 	weapon_expect(weapon_memory(REAR_WEAPON, 7, 15, 0) && weapon_memory(FRONT_WEAPON, 0, 0, 0), "a save keeps the memory");
 	JE_initPlayerData();
 	weapon_expect(weapon_memory(REAR_WEAPON, 0, 0, 0), "a new game clears the memory");
+	weapon_test_sidekicks();
 
 	// LB and RB of an Xbox pad switch the guns, unless an action uses them
 	SDL_VirtualJoystickDesc pad;
