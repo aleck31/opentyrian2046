@@ -2361,12 +2361,12 @@ static bool progress_difficulty(void)
 	                                game_mode == GAME_TWO_PLAYER || game_mode == GAME_SUPER_TYRIAN);
 }
 
-// The chosen difficulty (one more for two players), one step more at 20%, 50% and 85% of the episode's route.
+// The chosen difficulty, one step more at 20%, 50% and 85% of the episode's route.
 static JE_shortint progress_level(void)
 {
 	const unsigned int route = episode_route_levels[episodeNum - 1], done = levels_finished * 100u;
 	const int steps = done >= 85 * route ? 3 : done >= 50 * route ? 2 : done >= 20 * route ? 1 : 0;
-	return MIN(initialDifficulty + (game_mode == GAME_TWO_PLAYER) + steps, DIFFICULTY_NORTANEOUS);
+	return MIN(initialDifficulty + steps, DIFFICULTY_NORTANEOUS);
 }
 
 void difficulty_episode_start(void)

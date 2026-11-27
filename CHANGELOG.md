@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- 2 Player Arcade and network games start at the chosen difficulty instead of one step higher, which doubled the enemies' fire from the first level. Enemies there are 20% tougher instead, at every difficulty. Demos keep the original rule.
+
 ### Fixed
 
 - On Android TV, the remote and the device's built-in keypad and keyboard no longer become joysticks when a key is pressed while the game starts. They took the first joystick slots, so a two-player game put both players on them and left the gamepads as Joystick 4 and 5.

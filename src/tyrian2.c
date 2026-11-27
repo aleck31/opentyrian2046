@@ -3340,7 +3340,9 @@ void networkStartScreen(void)
 		{
 			initialDifficulty = difficultyLevel;
 
-			difficultyLevel++;  /*Make it one step harder for 2-player mode!*/
+			// Recordings keep the original step up for two players; the progress rule starts at the chosen difficulty.
+			if (original_gameplay())
+				difficultyLevel++;
 
 			network_prepare(PACKET_DETAILS);
 
@@ -3395,7 +3397,7 @@ void networkStartScreen(void)
 		difficultyLevel = SDLNet_Read16(&packet_in[0]->data[6]);
 #endif
 
-		initialDifficulty = difficultyLevel - 1;
+		initialDifficulty = original_gameplay() ? difficultyLevel - 1 : difficultyLevel;
 		fade_black(10);
 
 		network_update();
@@ -3818,7 +3820,8 @@ bool newGame(void)
 
 			player[0].items.ship = 11;  // Silver Ship
 
-			difficultyLevel++;
+			if (original_gameplay())
+				difficultyLevel++;
 
 			resolve_input_devices();
 		}
@@ -4332,6 +4335,10 @@ uint JE_makeEnemy(struct JE_SingleEnemyType *enemy, Uint16 eDatI, Sint16 uniqueS
 				tempArmor = enemyDat[eDatI].armor * 8;
 				break;
 			}
+
+			// Two ships fire twice as much: in two-player games enemies are 20% tougher instead of a step harder.
+			if (game_mode == GAME_TWO_PLAYER && !original_gameplay())
+				tempArmor = tempArmor * 1.2f;
 
 			if (tempArmor > 254)
 			{
