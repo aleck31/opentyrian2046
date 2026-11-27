@@ -85,9 +85,8 @@
         android:theme="@style/AppTheme"
         android:hardwareAccelerated="true" >
 
-        <!-- Example of setting SDL hints from AndroidManifest.xml:
-        <meta-data android:name="SDL_ENV.SDL_ANDROID_TRAP_BACK_BUTTON" android:value="0"/>
-         -->
+        <!-- TV remotes and keypads stay keyboards: SDL can list input devices on the first key press, before the game runs -->
+        <meta-data android:name="SDL_ENV.SDL_TV_REMOTE_AS_JOYSTICK" android:value="0"/>
 
         <activity android:name="OpentyrianActivity"
             android:label="@string/app_name"

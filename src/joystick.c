@@ -424,11 +424,6 @@ void init_joysticks(void)
 	if (ignore_joystick)
 		return;
 
-#if defined(WITH_SDL3) && (defined(ANDROID) || defined(__ANDROID__))
-	// TV remotes and keypads without sticks stay keyboard input instead of taking joystick slots
-	SDL_SetHint(SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
-#endif
-
 #ifdef WITH_SDL3
     if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) == false)
 #else
