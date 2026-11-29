@@ -4025,20 +4025,51 @@ redo:
 
 			/*Linking Routines*/
 
-			if (twoPlayerMode && !twoPlayerLinked && this_player->x == *mouseX_ && this_player->y == *mouseY_ &&
-			    abs(player[0].x - player[1].x) < 8 && abs(player[0].y - player[1].y) < 8 &&
-			    player[0].is_alive && player[1].is_alive && !galagaMode)
+			// Player 1 docks the ships by holding the left sidekick button (LT) while they overlap, and undocks them with
+			// a new press; player 2 can't leave. Recordings and network games dock when the ships meet and one stands
+			// still, and player 1's sidekick buttons undock.
+			const bool meeting_docks = original_gameplay() || isNetworkGame;
+			if (meeting_docks)
 			{
-				twoPlayerLinked = true;
+				if (twoPlayerMode && !twoPlayerLinked && this_player->x == *mouseX_ && this_player->y == *mouseY_ &&
+				    abs(player[0].x - player[1].x) < 8 && abs(player[0].y - player[1].y) < 8 &&
+				    player[0].is_alive && player[1].is_alive && !galagaMode)
+				{
+					twoPlayerLinked = true;
+				}
+
+				if (playerNum_ == 1 && (button[3-1] || button[2-1]) && !galagaMode)
+					twoPlayerLinked = false;
+			}
+			else if (twoPlayerMode && !galagaMode && twoPlayerLinked && (!player[0].is_alive || !player[1].is_alive))
+			{
+				twoPlayerLinked = false;  // a docked ship that is shot down undocks at once, so the other flies on its own
+			}
+			else if (twoPlayerMode && playerNum_ == 1 && !galagaMode)
+			{
+				static bool dock_held, dock_blocked;  // the button last frame; held since it undocked
+				const bool held = button[2-1], pressed = held && !dock_held;
+				dock_held = held;
+				if (!held)
+					dock_blocked = false;
+
+				if (twoPlayerLinked && pressed)
+				{
+					twoPlayerLinked = false;
+					dock_blocked = true;
+				}
+				else if (!twoPlayerLinked && held && !dock_blocked && player[0].is_alive && player[1].is_alive &&
+				         abs(player[0].x - player[1].x) < 24 && abs(player[0].y - player[1].y) < 28)
+				{
+					twoPlayerLinked = true;
+				}
 			}
 
-			if (playerNum_ == 1 && (button[3-1] || button[2-1]) && !galagaMode)
-				twoPlayerLinked = false;
-
+			// Docked, player 2's stick aims the gun; under meeting docks only while firing, and otherwise it undocks.
 			if (twoPlayerMode && twoPlayerLinked && playerNum_ == 2 &&
 			    (this_player->x != *mouseX_ || this_player->y != *mouseY_))
 			{
-				if (button[0])
+				if (button[0] || (!meeting_docks && !galagaMode))
 				{
 					if (link_gun_analog)
 					{

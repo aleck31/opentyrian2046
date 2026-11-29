@@ -6,6 +6,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ### Changed
 
+- In 2 Player Arcade the ships no longer dock whenever they overlap. Player 1 holds the left sidekick button (LT on a gamepad) to dock when the ships touch, and presses it again to undock; player 2 can't undock, and a docked ship that is shot down undocks at once. Docked, player 2's stick aims the gun without holding fire. Network games and demos keep the original docking.
 - 2 Player Arcade and network games start at the chosen difficulty instead of one step higher, which doubled the enemies' fire from the first level. Enemies there are 20% tougher instead, at every difficulty. Demos keep the original rule.
 
 ### Fixed
