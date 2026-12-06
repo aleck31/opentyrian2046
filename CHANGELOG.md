@@ -11,6 +11,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ### Fixed
 
+- In 2 Player Arcade, player 1 no longer gains 250 cash every tick while touching a rear weapon capsule, which only player 2 can collect. Demos keep the original.
 - On Android TV, the remote and the device's built-in keypad and keyboard no longer become joysticks when a key is pressed while the game starts. They took the first joystick slots, so a two-player game put both players on them and left the gamepads as Joystick 4 and 5.
 
 ## v1.2.0 — 2026-11-20

@@ -5053,7 +5053,9 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 					}
 					else if (evalue > 31000)
 					{
-						this_player->cash += 250;
+						// Cash only for a collected capsule; recordings keep the original, which paid player 1 every tick on player 2's.
+						if (original_gameplay())
+							this_player->cash += 250;
 						if (playerNum_ == 2)
 						{
 							if (isNetworkGame)
@@ -5078,6 +5080,8 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							if (player[0].items.weapon[REAR_WEAPON].power == 0)  // does this ever happen?
 								player[0].items.weapon[REAR_WEAPON].power = 1;
 						}
+						if (enemyAvail[z] == 1 && !original_gameplay())
+							this_player->cash += 250;
 					}
 					else if (evalue > 30000)
 					{
