@@ -824,6 +824,7 @@ void JE_main(void)
 
 start_level:
 	gameplay_clock_stop();
+	return_undropped_levels();  // before the level's checkpoint
 	display_list_reset();
 	// End-of-level drawing uses classic playfield coordinates.
 	view_overlay_begin();
@@ -944,6 +945,8 @@ start_level_first:
 
 	if (mainLevel == 0)  // if quit itemscreen
 		return;          // back to titlescreen
+
+	bind_player_lives();  // after the episode script, which can turn on Galaga mode and its original lives
 
 	if (!play_demo)
 #ifdef WITH_SDL3
@@ -4119,6 +4122,7 @@ uint JE_makeEnemy(struct JE_SingleEnemyType *enemy, Uint16 eDatI, Sint16 uniqueS
 	enemy->enemydatofs = &enemyDat[eDatI];
 
 	enemy->mapoffset = 0;
+	enemy->death_drop = false;
 
 	for (uint i = 0; i < 3; ++i)
 	{
@@ -4487,6 +4491,14 @@ bool JE_searchFor/*enemy*/(JE_byte PLType, JE_byte* out_index)
 	{
 		return false;
 	}
+}
+
+// A level's front power capsule becomes a random special weapon: under the arcade lives rule, where it is player 1's
+// life capsule, once player 1 has every life; else with a chance of player 1's lives in 15, always at 11.
+static bool front_capsule_turns_special(void)
+{
+	const Uint8 lives = *player[0].lives;
+	return arcade_lives_rules() ? lives >= ARCADE_LIVES_MAX : lives == 11 || (mt_rand() % 15) < lives;
 }
 
 void JE_eventSystem(void)
@@ -4950,9 +4962,7 @@ void JE_eventSystem(void)
 			}
 			else if (!superTyrian)
 			{
-				const Uint8 lives = *player[0].lives;
-
-				if (eventRec[eventLoc-1].eventdat == 533 && (lives == 11 || (mt_rand() % 15) < lives))
+				if (eventRec[eventLoc-1].eventdat == 533 && front_capsule_turns_special())
 				{
 					// enemy will drop random special weapon
 					eventRec[eventLoc-1].eventdat = 829 + (mt_rand() % 6);
@@ -5050,9 +5060,7 @@ void JE_eventSystem(void)
 	case 45: /* arcade-only enemy from other enemies */
 		if (!superTyrian)
 		{
-			const Uint8 lives = *player[0].lives;
-
-			if (eventRec[eventLoc-1].eventdat == 533 && (lives == 11 || (mt_rand() % 15) < lives))
+			if (eventRec[eventLoc-1].eventdat == 533 && front_capsule_turns_special())
 			{
 				eventRec[eventLoc-1].eventdat = 829 + (mt_rand() % 6);
 			}

@@ -64,6 +64,8 @@ A pickup is collected once its pixels touch the ship's on screen: a spinning coi
 
 Static pickups glow with a soft pulsing light, and the colour tells you the kind: red armour repair, gold cash, orange superbombs, blue front, rear and sidekick capsules (each in its own background colour), and a colour-cycling glow for special weapons. Animated pickups such as spinning coins and flashing datacubes have no glow. In two-player games a capsule only one player can collect shows "1P" or "2P" above it: front weapons and specials belong to player 1, rear weapons and sidekicks to player 2.
 
+In 1 Player Arcade, 2 Player Arcade and Super Tyrian, lives are their own count: each player starts with 3, keeps them from level to level and has at most 9. The front power capsule gives player 1 a life and the rear one player 2, whoever collects it, and brings that player back when they are out; in one-player games the rear capsule still powers up the rear gun. A gun's level rises with purple balls and capsules of its current weapon. A death costs a life and one level of the main gun; when the ship respawns, the level drops from just above it as a capsule of the gun's weapon, and collecting it gives the level and the weapon back. The last life keeps its level.
+
 ## Chinese
 
 Setup → Language switches the story text to Simplified Chinese. The translation (story briefings and all datacubes) is a local catalog, built from your own data with the development tools into the pack and not part of this repository. Story pages use Fusion Pixel 10px at double size in beige, datacube text Fusion Pixel 12px, and menu text such as the datacube senders Fusion Pixel 10px in the menu font's lighting, beside a hand-drawn 中文. The fonts are OFL 1.1.

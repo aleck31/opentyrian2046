@@ -18,9 +18,12 @@
  */
 #include "player.h"
 
+#include "backgrnd.h"
+#include "episodes.h"
 #include "mainint.h"
 #include "network.h"
 #include "save.h"
+#include "tyrian2.h"
 #include "varz.h"
 
 #include <string.h>
@@ -30,8 +33,9 @@ Player player[2];
 void calc_purple_balls_needed(Player *this_player)
 {
 	static const uint purple_balls_required[12] = { 1, 1, 2, 4, 8, 12, 16, 20, 25, 30, 40, 50 };
-	
-	this_player->purple_balls_needed = purple_balls_required[*this_player->lives];
+	const uint port = this_player->is_dragonwing ? REAR_WEAPON : FRONT_WEAPON;
+
+	this_player->purple_balls_needed = purple_balls_required[this_player->items.weapon[port].power];
 }
 
 bool power_up_weapon(Player *this_player, uint port)
@@ -82,11 +86,11 @@ static void remember_weapon(uint port, Uint8 weapon)
 	weapons[0] = weapon;
 }
 
-void take_weapon_capsule(Player *this_player, uint port, Uint8 weapon)
+void take_weapon_capsule(Player *this_player, uint port, Uint8 weapon, bool death_drop)
 {
 	if (arcade_weapon_rules())
 	{
-		if (this_player->items.weapon[port].id == weapon)
+		if (death_drop || this_player->items.weapon[port].id == weapon)
 			power_up_weapon(this_player, port);
 		// The weapon it replaces stays remembered, ahead of older ones.
 		remember_weapon(port, this_player->items.weapon[port].id);
@@ -125,6 +129,80 @@ RememberedSidekicks sidekick_memory[3];
 bool arcade_sidekick_rules(void)
 {
 	return arcade_weapon_rules() && !isNetworkGame;
+}
+
+bool arcade_lives_rules(void)
+{
+	return arcade_weapon_rules() && !isNetworkGame;
+}
+
+void bind_player_lives(void)
+{
+	const bool own_count = arcade_lives_rules();
+	for (uint p = 0; p < COUNTOF(player); ++p)
+	{
+		player[p].lives = own_count ? &player[p].arcade_lives : &player[p].items.weapon[p].power;
+		player[p].lost_level_weapon = 0;
+	}
+}
+
+static uint main_gun(const Player *this_player)
+{
+	return this_player->is_dragonwing ? REAR_WEAPON : FRONT_WEAPON;
+}
+
+// The capsule item the levels drop for a gun's weapon (value 30000 + weapon on the front gun, 31000 + on the rear one),
+// or -1 when it has none.
+static int capsule_item(uint port, Uint8 weapon)
+{
+	const int value = (port == FRONT_WEAPON ? 30000 : 31000) + weapon;
+	for (unsigned int i = 0; i <= ENEMY_NUM; ++i)
+		if (enemyDat[i].value == value && enemyDat[i].shapebank == 26 && enemyDat[i].esize == 1)
+			return i;
+	return -1;
+}
+
+void lose_level_on_death(Player *this_player)
+{
+	const uint port = main_gun(this_player);
+	Uint8 *const power = &this_player->items.weapon[port].power;
+	const Uint8 weapon = this_player->items.weapon[port].id;
+	if (!arcade_lives_rules() || *this_player->lives <= 1 || *power <= 1 || weapon == 0 || capsule_item(port, weapon) < 0)
+		return;
+	--*power;
+	shotMultiPos[port] = 0;
+	this_player->lost_level_weapon = weapon;
+}
+
+void drop_lost_level(Player *this_player)
+{
+	const Uint8 weapon = this_player->lost_level_weapon;
+	if (weapon == 0)
+		return;
+	this_player->lost_level_weapon = 0;
+	const uint port = main_gun(this_player);
+	const Sint16 b = JE_newEnemy(0, capsule_item(port, weapon), 0);  // the sky block, where the levels' capsules go
+	if (b == 0)
+	{
+		power_up_weapon(this_player, port);  // no free slot: the level stays
+		return;
+	}
+	struct JE_SingleEnemyType *const capsule = &enemy[b - 1];
+	capsule->death_drop = true;
+	// Drawing places the sky block at mapX2Ofs. The capsule sways about 8 right of where it starts, 32 either way, and
+	// drifts down a pixel a tick: from 50 above the ship it crosses the ship's row within its 100 invulnerable ticks.
+	capsule->ex = this_player->x - 8 - mapX2Ofs;
+	capsule->ey = this_player->y - 50;
+}
+
+void return_undropped_levels(void)
+{
+	for (uint p = 0; p < COUNTOF(player); ++p)
+		if (player[p].lost_level_weapon)
+		{
+			power_up_weapon(&player[p], main_gun(&player[p]));
+			player[p].lost_level_weapon = 0;
+		}
 }
 
 static Player *sidekick_owner(void)

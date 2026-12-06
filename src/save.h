@@ -37,6 +37,7 @@ typedef struct
 	Uint8 cubes, difficulty, initial_difficulty, secret_hint, input[2];
 	bool game_has_repeated;
 	Uint8 levels_finished;      // normal levels finished in the episode, for progress difficulty
+	Uint8 lives[2];             // arcade_lives under arcade_lives_rules(); the key is optional, absent (0) otherwise
 	Uint8 weapons[2][3];        // gun_weapons; the keys are optional, absent when a gun remembers none
 	// sidekick_memory: player 1's left and right sidekicks, or player 2's series and level in two-player games, per
 	// entry; the key is optional, absent when no sidekicks are remembered

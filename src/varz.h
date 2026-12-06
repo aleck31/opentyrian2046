@@ -100,6 +100,7 @@ struct JE_SingleEnemyType
 	JE_byte     explonum;
 	JE_word     mapoffset;
 	JE_boolean  scoreitem;
+	bool        death_drop;  // a capsule holding the level a death took from the main gun (drop_lost_level)
 
 	JE_boolean  special;
 	JE_byte     flagnum;

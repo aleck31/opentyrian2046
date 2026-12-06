@@ -83,6 +83,148 @@ static void weapon_test_game(GameMode mode)
 	}
 }
 
+// A level's power capsule (value -1 front, -2 rear) on top of a player, collected by the centre rule
+static void power_capsule(unsigned int number, int evalue)
+{
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	memset(&enemy[0], 0, sizeof(enemy[0]));
+	enemyAvail[0] = 0;
+	enemy[0].scoreitem = true;
+	enemy[0].enemycycle = 1;
+	enemy[0].ex = player[number - 1].x;
+	enemy[0].ey = player[number - 1].y;
+	enemy[0].evalue = evalue;
+	player[number - 1].ship_sheet = NULL;
+	JE_playerCollide(&player[number - 1], number);
+	weapon_expect(enemyAvail[0] == 1, "power capsule collected");
+}
+
+// The capsule a death dropped, if any: its enemy slot
+static int death_drop_slot(void)
+{
+	for (int i = 0; i < 100; ++i)
+		if (enemyAvail[i] != 1 && enemy[i].death_drop)
+			return i;
+	return -1;
+}
+
+static void weapon_test_lives(void)
+{
+	// 2 Player Arcade: three lives each, apart from power; a level's front capsule is player 1's life, the rear one
+	// player 2's, whoever collects it.
+	weapon_test_game(GAME_TWO_PLAYER);
+	bind_player_lives();
+	weapon_expect(arcade_lives_rules() && *player[0].lives == 3 && *player[1].lives == 3 &&
+	              player[0].items.weapon[FRONT_WEAPON].power == 1, "a new game: three lives each at power 1");
+	power_capsule(2, -1);
+	power_capsule(1, -2);
+	weapon_expect(*player[0].lives == 4 && *player[1].lives == 4 && player[0].items.weapon[FRONT_WEAPON].power == 1 &&
+	              player[1].items.weapon[REAR_WEAPON].power == 1, "power capsules give their owners lives, not power");
+	player[0].arcade_lives = ARCADE_LIVES_MAX;
+	player[0].cash = 0;
+	power_capsule(1, -1);
+	weapon_expect(*player[0].lives == ARCADE_LIVES_MAX && player[0].cash == 1000, "at nine lives a life capsule gives 1000 cash");
+
+	// A death takes a level of the main gun at once; the respawn drops it 50 above the ship as the weapon's capsule,
+	// which gives the level and the weapon back even after a switch.
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	player[0].arcade_lives = 3;
+	player[0].items.weapon[FRONT_WEAPON].power = 5;
+	lose_level_on_death(&player[0]);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 4 && player[0].lost_level_weapon == 1 && death_drop_slot() < 0,
+	              "a death takes the level at once and drops nothing yet");
+	drop_lost_level(&player[0]);
+	const int slot = death_drop_slot();
+	weapon_expect(slot >= 0 && enemy[slot].evalue == 30001 && enemy[slot].ex + mapX2Ofs == player[0].x - 8 &&
+	              enemy[slot].ey == player[0].y - 50 && player[0].lost_level_weapon == 0, "the respawn drops the gun's capsule above the ship");
+	const struct JE_SingleEnemyType drop = slot >= 0 ? enemy[slot] : enemy[0];
+	weapon_capsule(1, 30002);  // uses enemy slot 0
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].id == 2 && player[0].items.weapon[FRONT_WEAPON].power == 4,
+	              "another weapon's capsule leaves the level");
+	if (slot >= 0)
+	{
+		memset(enemyAvail, 1, sizeof(enemyAvail));
+		enemy[slot] = drop;
+		enemyAvail[slot] = 2;
+		enemy[slot].enemycycle = 1;
+		enemy[slot].mapoffset = 0;
+		enemy[slot].ex = player[0].x;
+		enemy[slot].ey = player[0].y;
+		player[0].ship_sheet = NULL;
+		JE_playerCollide(&player[0], 1);
+		weapon_expect(enemyAvail[slot] == 1 && player[0].items.weapon[FRONT_WEAPON].id == 1 &&
+		              player[0].items.weapon[FRONT_WEAPON].power == 5, "the dropped capsule gives the level and its weapon back");
+	}
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	player[1].arcade_lives = 2;
+	player[1].items.weapon[REAR_WEAPON].power = 3;
+	lose_level_on_death(&player[1]);
+	drop_lost_level(&player[1]);
+	weapon_expect(player[1].items.weapon[REAR_WEAPON].power == 2 && death_drop_slot() >= 0 &&
+	              enemy[death_drop_slot()].evalue == 31015, "player 2's death drops a level of the rear gun");
+	// A level ending before the respawn gives the level back.
+	player[1].items.weapon[REAR_WEAPON].power = 3;
+	lose_level_on_death(&player[1]);
+	return_undropped_levels();
+	weapon_expect(player[1].items.weapon[REAR_WEAPON].power == 3 && player[1].lost_level_weapon == 0,
+	              "a level that ends before the respawn returns the level");
+
+	// The last life goes out with its power and drops nothing; the owner's life capsule brings them back without a drop.
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	player[0].arcade_lives = 1;
+	lose_level_on_death(&player[0]);
+	drop_lost_level(&player[0]);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 5 && death_drop_slot() < 0, "the last life keeps its power");
+	player[0].is_alive = false;
+	power_capsule(2, -1);
+	weapon_expect(*player[0].lives == 2, "player 1's life capsule brings player 1 back");
+	player[0].is_alive = true;
+	memset(enemyAvail, 1, sizeof(enemyAvail));
+	player[0].arcade_lives = 3;
+	player[0].items.weapon[FRONT_WEAPON].power = 1;
+	lose_level_on_death(&player[0]);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 1 && player[0].lost_level_weapon == 0, "level 1 loses nothing");
+	player[0].items.weapon[FRONT_WEAPON].power = 5;
+	player[0].items.weapon[FRONT_WEAPON].id = 25;  // HotDog Front: no capsule
+	lose_level_on_death(&player[0]);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 5 && player[0].lost_level_weapon == 0,
+	              "a weapon without a capsule loses no level");
+
+	// Saves keep the lives; a save without them starts at three.
+	player[0].arcade_lives = 5;
+	player[1].arcade_lives = 2;
+	saveLevel = 3;
+	save_store(0, "LIVES TEST");
+	player[0].arcade_lives = player[1].arcade_lives = 7;
+	saves_read();
+	save_load(PAGE_TWO_PLAYER, 0);
+	weapon_expect(player[0].arcade_lives == 5 && player[1].arcade_lives == 2, "a save keeps the lives");
+
+	// 1 Player Arcade: the front capsule gives a life, the rear one still powers the rear gun.
+	weapon_test_game(GAME_ARCADE);
+	bind_player_lives();
+	player[0].items.weapon[REAR_WEAPON].id = 5;
+	power_capsule(1, -1);
+	power_capsule(1, -2);
+	weapon_expect(*player[0].lives == 4 && player[0].items.weapon[REAR_WEAPON].power == 2 &&
+	              player[0].items.weapon[FRONT_WEAPON].power == 1, "one player: a front life, a rear power-up");
+
+	// The original lives, which are the main gun's power, stay in recordings, network games and the other modes.
+	record_demo = true;
+	bind_player_lives();
+	power_capsule(1, -1);
+	weapon_expect(!arcade_lives_rules() && *player[0].lives == 2 && player[0].items.weapon[FRONT_WEAPON].power == 2,
+	              "recordings keep lives as power");
+	record_demo = false;
+	isNetworkGame = true;
+	weapon_expect(!arcade_lives_rules(), "network games keep lives as power");
+	isNetworkGame = false;
+	game_mode = GAME_FULL;
+	weapon_expect(!arcade_lives_rules(), "the full game keeps lives as power");
+	game_mode = GAME_ARCADE;
+	bind_player_lives();
+}
+
 static void weapon_test_sidekicks(void)
 {
 	// 1 Player Arcade: player 1's last three pairs, most recent first; a capsule sets both sides to its type.
@@ -285,6 +427,7 @@ static void weapon_test_run(void)
 	JE_initPlayerData();
 	weapon_expect(weapon_memory(REAR_WEAPON, 0, 0, 0), "a new game clears the memory");
 	weapon_test_sidekicks();
+	weapon_test_lives();
 
 	// LB and RB of an Xbox pad switch the guns, unless an action uses them
 	SDL_VirtualJoystickDesc pad;

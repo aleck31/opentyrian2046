@@ -65,7 +65,9 @@ typedef struct
 	PlayerItems items, last_items;
 	
 	bool is_dragonwing;  // i.e., is player 2
-	Uint8 *lives;
+	Uint8 *lives;        // the current life included: arcade_lives under arcade_lives_rules(), else the main gun's power
+	Uint8 arcade_lives;
+	Uint8 lost_level_weapon;  // the main gun's weapon when a death took a level, dropped as its capsule at the respawn; else 0
 	
 	// calculatable
 	uint shield_max;
@@ -142,8 +144,23 @@ extern Uint8 gun_weapons[2][3];
 // 1 Player Arcade, 2 Player Arcade and Super Tyrian outside recordings: guns remember their weapons, LB and RB switch
 // them, and a capsule for the current weapon powers it up.
 bool arcade_weapon_rules(void);
-// A weapon capsule for this player's gun on a port.
-void take_weapon_capsule(Player *, uint port, Uint8 weapon);
+// A weapon capsule for this player's gun on a port; a death drop gives the gun back the level it lost.
+void take_weapon_capsule(Player *, uint port, Uint8 weapon, bool death_drop);
+
+enum { ARCADE_LIVES_START = 3, ARCADE_LIVES_MAX = 9 };
+
+// The arcade weapon rules outside network games: lives are their own count, power capsules give lives, and a death
+// costs a level of the main gun, which drops as a capsule to collect again.
+bool arcade_lives_rules(void);
+// Each level start: points each player's lives at the count the current game uses and forgets levels not dropped.
+void bind_player_lives(void);
+// A ship that just blew up: under arcade_lives_rules(), unless it was its last life, its main gun loses a level. A gun at
+// level 1, or whose weapon has no capsule, loses none.
+void lose_level_on_death(Player *);
+// A respawn after a death that took a level drops it above the ship as a capsule of the gun's weapon.
+void drop_lost_level(Player *);
+// A level ending before such a respawn gives the level back, since no capsule could offer it.
+void return_undropped_levels(void);
 // The next older remembered weapon, with the gun's power; false when the gun remembers no other.
 bool switch_gun_weapon(uint port);
 // The special weapon a front weapon's capsule gives in the arcade modes.

@@ -1084,6 +1084,7 @@ void JE_initPlayerData(void)
 
 		player[p].is_dragonwing = (p == 1);
 		player[p].lives = &player[p].items.weapon[p].power;
+		player[p].arcade_lives = ARCADE_LIVES_START;
 
 	}
 
@@ -3663,6 +3664,7 @@ redo:
 					this_player->y = 160;
 					this_player->invulnerable_ticks = 100;
 					this_player->is_alive = true;
+					drop_lost_level(this_player);
 					endLevel = false;
 
 					if (galagaMode || episodeNum == 4)
@@ -3712,7 +3714,7 @@ redo:
 			VGAScreen = game_screen; /* side-effect of game_screen */
 
 			// as if instant death weren't enough, player also gets infinite lives in order to enjoy an infinite number of deaths -_-
-			if (*player[0].lives < 11)
+			if (*player[0].lives < (arcade_lives_rules() ? ARCADE_LIVES_MAX : 11))
 				++(*player[0].lives);
 		}
 	}
@@ -4937,6 +4939,36 @@ bool superbomb_input(void)
 	return original_gameplay() || isNetworkGame ? button[1] || button[2] : superbomb_button;
 }
 
+// A life capsule under the arcade lives rule: a life for its owner, the owner back in the game when they are out, or
+// 1000 cash at the most lives.
+static void take_life_capsule(Player *owner)
+{
+	char text[64];
+	const unsigned int number = owner == &player[0] ? 1 : 2;
+	if (!owner->is_alive && *owner->lives == 1)
+	{
+		++*owner->lives;  // the respawn takes it back at once
+		snprintf(text, sizeof(text), "Player %u is back!", number);
+	}
+	else if (*owner->lives < ARCADE_LIVES_MAX)
+	{
+		++*owner->lives;
+		if (twoPlayerMode)
+			snprintf(text, sizeof(text), "%s Extra Life", miscText[number == 1 ? 43-1 : 44-1]);
+		else
+			strlcpy(text, "Extra Life", sizeof(text));
+	}
+	else
+	{
+		owner->cash += 1000;
+		if (twoPlayerMode)
+			snprintf(text, sizeof(text), "Player %u: Lives Full", number);
+		else
+			strlcpy(text, "Lives Full", sizeof(text));
+	}
+	JE_drawTextWindow(text);
+}
+
 void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 {
 	char tempStr[256];
@@ -5063,7 +5095,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							else
 								snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[44-1], weaponPort[evalue - 31000].name);
 							JE_drawTextWindow(tempStr);
-							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000);
+							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000, enemy[z].death_drop);
 							shotMultiPos[SHOT_REAR] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5072,7 +5104,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 						{
 							snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[64-1], weaponPort[evalue - 31000].name);
 							JE_drawTextWindow(tempStr);
-							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000);
+							take_weapon_capsule(this_player, REAR_WEAPON, evalue - 31000, enemy[z].death_drop);
 							shotMultiPos[SHOT_REAR] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5092,7 +5124,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 							else
 								snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[43-1], weaponPort[evalue - 30000].name);
 							JE_drawTextWindow(tempStr);
-							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000);
+							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000, enemy[z].death_drop);
 							shotMultiPos[SHOT_FRONT] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5101,7 +5133,7 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 						{
 							snprintf(tempStr, sizeof(tempStr), "%s %s", miscText[64-1], weaponPort[evalue - 30000].name);
 							JE_drawTextWindow(tempStr);
-							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000);
+							take_weapon_capsule(this_player, FRONT_WEAPON, evalue - 30000, enemy[z].death_drop);
 							shotMultiPos[SHOT_FRONT] = 0;
 							enemyAvail[z] = 1;
 							soundQueue[7] = S_POWERUP;
@@ -5157,6 +5189,16 @@ void JE_playerCollide(Player *this_player, JE_byte playerNum_)
 					{
 						cubeMax++;
 						soundQueue[3] = V_DATA_CUBE;
+					}
+					else if (evalue == -1 && arcade_lives_rules())
+					{
+						take_life_capsule(&player[0]);
+						soundQueue[7] = S_POWERUP;
+					}
+					else if (evalue == -2 && arcade_lives_rules() && twoPlayerMode)
+					{
+						take_life_capsule(&player[1]);
+						soundQueue[7] = S_POWERUP;
 					}
 					else if (evalue == -1)  // got front weapon powerup
 					{

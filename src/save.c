@@ -150,6 +150,8 @@ static void store_game(SaveGame *game, const char *name)
 	game->game_has_repeated = gameHasRepeated;
 	game->levels_finished = levels_finished;
 	game->level = saveLevel;
+	for (uint p = 0; p < COUNTOF(game->lives); ++p)
+		game->lives[p] = arcade_lives_rules() ? player[p].arcade_lives : 0;
 
 	// Demo recording writes this byte into the demo header.
 	if (superTyrian)
@@ -257,6 +259,9 @@ void save_load(SavePage page, unsigned int row)
 
 	for (uint port = 0; port < 2; ++port)
 		player[twoPlayerMode ? port : 0].items.weapon[port].power = game->power[port];
+	// Saves without lives, from before the arcade lives rule or from other modes, start a game's lives over.
+	for (uint p = 0; p < COUNTOF(game->lives); ++p)
+		player[p].arcade_lives = game->lives[p] ? game->lives[p] : ARCADE_LIVES_START;
 	memcpy(gun_weapons, game->weapons, sizeof(gun_weapons));
 	memset(sidekick_memory, 0, sizeof(sidekick_memory));
 	for (unsigned int i = 0; i < COUNTOF(sidekick_memory); ++i)
@@ -404,8 +409,10 @@ static bool parse_game(const ConfigSection *section, SaveGame *game)
 	    !get_byte(section, "secret hint", &game->secret_hint) || !get_byte(section, "cubes", &game->cubes) ||
 	    !config_get_bool_option(section, "game has repeated", &game->game_has_repeated))
 		return false;
-	// Optional keys keep their defaults when absent or malformed: no finished levels, no weapons, no sidekicks.
+	// Optional keys keep their defaults when absent or malformed: no finished levels, no lives, no weapons, no sidekicks.
 	get_byte(section, "levels finished", &game->levels_finished);
+	if (get_numbers(section, "lives", pair, 2, 1, ARCADE_LIVES_MAX))
+		game->lives[0] = pair[0], game->lives[1] = pair[1];
 	// Every row has a name; the latest rows' is LAST LEVEL.
 	if (!get_text(section, "name", game->name, sizeof(game->name)))
 		return false;
@@ -525,6 +532,8 @@ static void saves_format(FILE *file, const SaveFile *in)
 			set_number(section, "cubes", game->cubes);
 			if (game->levels_finished)
 				set_number(section, "levels finished", game->levels_finished);
+			if (game->lives[0])
+				set_numbers(section, "lives", (const long[]){ game->lives[0], game->lives[1] }, 2);
 			set_numbers(section, "input", (const long[]){ game->input[0], game->input[1] }, 2);
 			set_numbers(section, "power", (const long[]){ game->power[0], game->power[1] }, 2);
 			set_numbers(section, "cash", (const long[]){ game->cash[0], game->cash[1] }, 2);

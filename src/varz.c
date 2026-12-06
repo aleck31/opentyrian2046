@@ -1028,6 +1028,7 @@ JE_byte JE_playerDamage(JE_byte temp,
 					levelEnd = 40;
 					tempVolume = tyrMusicVolume;
 					soundQueue[1] = S_EXPLOSION_22;
+					lose_level_on_death(this_player);
 				}
 			}
 			else
