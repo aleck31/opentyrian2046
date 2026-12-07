@@ -58,8 +58,8 @@ typedef struct
 enum { UNIT = 2, MAX_ELEMENTS = 64, LEVEL_NAME_TICKS = 100 };
 // Generator power 0..900 shows as levels 0..90, scaled to the well's rows.
 enum { POWER_LEVELS = 90 };
-// Empty bombs draw their icon this many brightness steps darker.
-enum { EMPTY_DIM = -5 };
+// A count of zero greys its icon: hue 0, this many brightness steps darker.
+enum { EMPTY_GREY = -2 };
 // The unlit LCD colour (the power track's): the dash of an empty sidekick plate.
 enum { LCD_UNLIT = 0x22 };
 
@@ -98,6 +98,11 @@ typedef enum { ARMOR_HIGH, ARMOR_MID, ARMOR_LOW } ArmorLevel;
 // bar goes low; flash_ticks counts those ticks and is 0 while no bar is low.
 enum { FLASH_TICKS = 9 };
 static unsigned int flash_ticks;
+// A charge that fills blinks unlit in alternate halves of CHARGE_BLINK_TICKS gameplay ticks, CHARGE_BLINKS halves in all,
+// then stays lit; charge_blink_ticks counts them down.
+enum { CHARGE_BLINK_TICKS = 4, CHARGE_BLINKS = 6 };
+static unsigned int charge_blink_ticks;
+static JE_byte last_charge;
 // The WARNING overlay's colour: the classic warningCol cycle (tyrian2.c) run while the wide warning shows.
 static Uint8 strip_colour = 120;
 static int strip_change = 1;
@@ -243,6 +248,19 @@ static void hud_text(int px, int py, const char *text, Uint8 bank, int brightnes
 	}
 }
 
+// hud_text's width without its shade.
+static int hud_text_width(const char *text)
+{
+	int width = 0;
+	for (const char *c = text; *c; ++c)
+	{
+		const int id = font_ascii[(unsigned char)*c];
+		const RenderImage *glyph = *c == ' ' || id < 0 ? NULL : sprite_image(TINY_FONT, id);
+		width += *c == ' ' ? 6 * UNIT : glyph ? glyph->width + UNIT : 0;
+	}
+	return MAX(width - UNIT, 0);
+}
+
 static void hud_sprite2x2(int px, int py, const Sprite2_array *sheet, unsigned int index)
 {
 	const unsigned int cells[] = { index, index + 1, index + 19, index + 20 };
@@ -316,6 +334,8 @@ void hud_begin_level(void)
 	boss_count = 0;
 	composed = false;
 	flash_ticks = 0;
+	charge_blink_ticks = 0;
+	last_charge = 0;
 	strip_colour = 120;
 	strip_change = 1;
 	if (!hud_art_ready())
@@ -378,11 +398,12 @@ static Uint64 element_state(const HudElement *e)
 	                             (Uint64)MIN(p->initial_armor, ARMOR_CAP) << 32;
 	case HUD_VALUE_WEAPON_POWER: return p->items.weapon[e->slot].power;
 	case HUD_VALUE_WEAPON_MODE: return p->weapon_mode;
-	case HUD_VALUE_CHARGE: return chargeLevel;
+	case HUD_VALUE_CHARGE: return chargeLevel | (Uint64)(charge_blink_ticks && (charge_blink_ticks - 1) / CHARGE_BLINK_TICKS % 2 == 0) << 8;
 	case HUD_VALUE_SIDEKICK_LEVEL: return player[1].items.sidekick_level;
 	case HUD_VALUE_SPECIAL: return player[0].items.special;
 	case HUD_VALUE_SUPERBOMBS: return p->superbombs;
-	case HUD_VALUE_LIVES: return *p->lives;
+	// *lives keeps a lost life until the respawn; a ship that blew up already shows the lives it has left.
+	case HUD_VALUE_LIVES: return *p->lives - (!p->is_alive && *p->lives > 0);
 	case HUD_VALUE_CASH: return p->cash;
 	case HUD_VALUE_WEAPON: return p->items.weapon[e->slot].id;
 	default: return 0;
@@ -576,13 +597,14 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 			hud_fill(e->x + (j - 1) * (e->cell_w + e->gap), e->y, e->cell_w, e->cell_h, e->colour + j);
 		break;
 	case HUD_PIPS:
+	{
 		hud_restore(e->x, e->y, e->w, e->h);
+		// The charge lights a pip a level, none while it blinks; the sidekick level, 101 to 103, lights one to three.
+		const int lit = e->value == HUD_VALUE_CHARGE ? (state >> 8 ? 0 : (int)(state & 0xff)) : (int)state - 100;
 		for (unsigned int k = 0; k < e->count; ++k)
-		{
-			const bool lit = e->value == HUD_VALUE_CHARGE ? k < state : (int)k + 1 == (int)state - 100;
-			hud_fill(e->x + k * (e->cell_w + e->gap), e->y, e->cell_w, e->cell_h, lit ? e->colour_on : e->colour_off);
-		}
+			hud_fill(e->x + k * (e->cell_w + e->gap), e->y, e->cell_w, e->cell_h, (int)k < lit ? e->colour_on : e->colour_off);
 		break;
+	}
 	case HUD_LAMPS:
 	{
 		hud_restore(e->x, e->y, e->w, e->h);
@@ -629,24 +651,17 @@ static void draw_element(size_t index, Uint64 state, bool had, Uint64 old)
 		const RenderImage *icon = sprite2_image(&spriteSheet9, e->sprite);
 		if (!icon)
 			break;
-		if (count == 0 && e->value == HUD_VALUE_SUPERBOMBS)
+		if (count > 0 && count < e->count_from)
 		{
-			hud_image(e->x, e->y, icon, RENDER_SHADE, 0, EMPTY_DIM);
-			hud_text(e->x + e->cell_w + 3 * UNIT, e->y + 4 * UNIT, "x0", 2, 6, true);
+			for (int k = 0; k < count; ++k)
+				hud_image(e->x + (k % e->per_row) * (e->cell_w + 2 * UNIT), e->y + (k / e->per_row) * e->cell_h, icon, RENDER_COPY, 0, 0);
 			break;
 		}
-		if (count <= 0)
-			break;
-		if (count >= e->count_from)
-		{
-			char text[16];
-			snprintf(text, sizeof(text), "x%d", count);
-			hud_image(e->x, e->y, icon, RENDER_COPY, 0, 0);
-			hud_text(e->x + e->cell_w + 3 * UNIT, e->y + 4 * UNIT, text, 2, 6, true);
-			break;
-		}
-		for (int k = 0; k < count; ++k)
-			hud_image(e->x + (k % e->per_row) * (e->cell_w + 2 * UNIT), e->y + (k / e->per_row) * e->cell_h, icon, RENDER_COPY, 0, 0);
+		// The icon, grey at zero, then xN; a long count moves left to end inside the plate.
+		char text[16];
+		snprintf(text, sizeof(text), "x%d", MAX(count, 0));
+		hud_image(e->x, e->y, icon, count > 0 ? RENDER_COPY : RENDER_HV, 0, count > 0 ? 0 : EMPTY_GREY);
+		hud_text(MIN(e->x + e->cell_w + 3 * UNIT, e->x + e->w - UNIT - hud_text_width(text)), e->y + 4 * UNIT, text, 2, 6, true);
 		break;
 	}
 	case HUD_NUMBER:
@@ -682,6 +697,11 @@ void hud_update(void)
 	if (two_player_layout != (twoPlayerMode && !galagaMode) || arcade_lives != onePlayerAction)
 		compose();
 	flash_ticks = armor_flashing(0) || (two_player_layout && armor_flashing(1)) ? flash_ticks + 1 : 0;
+	if (charge_blink_ticks)
+		--charge_blink_ticks;
+	if (chargeLevel == chargeMax && last_charge < chargeMax)
+		charge_blink_ticks = CHARGE_BLINK_TICKS * CHARGE_BLINKS;
+	last_charge = chargeLevel;
 	if (warning_for(0) || warning_for(1))
 	{
 		const int top = 113 + 14 - (int)(warning_for(0) ? player[0].armor : player[1].armor) * 2;
