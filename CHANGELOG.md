@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+## v1.3.0 — 2026-12-11
+
+These changes are relative to v1.2.0.
+
 ### Changed
 
 - In 1 Player Arcade, 2 Player Arcade and Super Tyrian, lives are their own count instead of the main gun's power, so dying no longer weakens the gun for good. Each player starts with 3 lives instead of 1, keeps them from level to level and has at most 9. The front power capsule gives player 1 a life and the rear one player 2, whoever collects it; a player who is out comes back when their capsule is collected, or at the next level with 1 life. In one-player games the rear capsule still powers up the rear gun. At 9 lives a life capsule gives 1000 cash; in 1 and 2 Player Arcade, the levels' front power capsules turn into special weapons only once player 1 has 9 lives. A gun's level rises with purple balls and capsules of its current weapon. A death costs a life and one level of the main gun. When the ship respawns, the level drops from just above it as a capsule of the gun's weapon that only its owner can collect, and collecting it gives the level and the weapon back; a level that ends before the respawn returns it. The last life keeps its level, and so does a gun at level 1 or with a weapon that has no capsule (HotDog, Banana Blast, Atomic RailGun). Saves keep the lives; older saves start with 3. Network games and demos keep the original lives.
@@ -13,6 +17,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ### Fixed
 
+- About 150 HD pickup icons and capsules get back colours the upscaling lost: red and yellow details beside dark outlines, a flame's tail, a warhead's highlight, and the two missiles of Guided Bombs.
 - In 2 Player Arcade, player 1 no longer gains 250 cash every tick while touching a rear weapon capsule, which only player 2 can collect. Demos keep the original.
 - On Android TV, the remote and the device's built-in keypad and keyboard no longer become joysticks when a key is pressed while the game starts. They took the first joystick slots, so a two-player game put both players on them and left the gamepads as Joystick 4 and 5.
 

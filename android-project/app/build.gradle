@@ -16,8 +16,8 @@ android {
         // Android 9 (32-bit TV/projector boxes) and newer
         minSdkVersion 28
         targetSdkVersion 35
-        versionCode 3
-        versionName "1.2.0"
+        versionCode 4
+        versionName "1.3.0"
         buildConfigField "boolean", "DEV_HARNESS", project.hasProperty('devHarness') ? "true" : "false"
         externalNativeBuild {
             ndkBuild {
