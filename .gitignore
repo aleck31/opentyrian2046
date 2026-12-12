@@ -49,6 +49,7 @@ tyrian.sav
 /android-project/build/
 /android-project/app/build/
 /android-project/local.properties
+/android-project/.idea/
 
 
 # Local derivative story translations
