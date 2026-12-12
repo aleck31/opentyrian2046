@@ -128,10 +128,7 @@ static bool fast_clock(void)
 
 static Uint64 next_period(void)
 {
-	unsigned int frames = frameCountMax;
-	if (pentiumMode)
-		frames = frames == 2 ? 3 : 2;
-	return nortsong_gameplay_period_ns(frames);
+	return nortsong_gameplay_period_ns(frameCountMax);
 }
 
 void gameplay_clock_start(void)

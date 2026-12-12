@@ -8,6 +8,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - Episode 3 lists five datacubes before Savara Y, one more than the game holds; the fifth no longer writes past the datacube list into other game state.
 - The joystick menu shows which action is selected while it waits for the input to assign.
+- At the Slow game speed every frame takes the same 35.9 ms instead of alternating between 43.1 ms and 28.8 ms, so motion no longer judders. The speed is unchanged.
 
 ## v1.3.0 — 2026-12-11
 
