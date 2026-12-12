@@ -7,6 +7,7 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 ### Fixed
 
 - Episode 3 lists five datacubes before Savara Y, one more than the game holds; the fifth no longer writes past the datacube list into other game state.
+- The joystick menu shows which action is selected while it waits for the input to assign.
 
 ## v1.3.0 — 2026-12-11
 
