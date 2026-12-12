@@ -8,7 +8,7 @@ Requires JDK 17 or newer (the isolated toolchain uses Temurin 21), Android SDK p
 
 Bundled SDL is 3.4.20 (upstream revision `f00dc919ca35b9756316e86c4777392de442f9b2`). Headers and four native ABI libraries come from the official `SDL3-devel-3.4.20-android.zip` (SHA-256 `535320e58f3bd7235b3e15f940595cdeeb9b8c0aa6b3810ff127345e3567d4da`); the 12 `org/libsdl/app` Java sources come from the matching `SDL3-3.4.20.zip` (SHA-256 `9850235fa6c9e99631dbe6f30dd620e4fba2e9c879b551a8c479e505e9e3f617`). The native package targets API 21 and uses no STL. SDL3_net and libc++ are separate prebuilt dependencies.
 
-All game content comes from the resource pack `tyrian2046.pak`, which the development tools build from your unmodified Tyrian 2000 files in `../data/` (the repo's top-level `data/`, gitignored) and the HD art they generate; they aren't part of this repository. The build stores `../.dev/assets/tyrian2046.pak`, or the file `-Ppack=FILE` names, uncompressed in the APK beside the font notices, and stops without it. The game maps the pack where it lies in the APK; nothing is copied.
+All game content comes from the resource pack `tyrian2046.pak`, which the development tools build from your unmodified Tyrian 2000 files in `../data/` (the repo's top-level `data/`, gitignored) and the HD art they generate; they aren't part of this repository. The build stores `../data/tyrian2046.pak`, or the file `-Ppack=FILE` names, uncompressed in the APK beside the font notices, and stops without it. The game maps the pack where it lies in the APK; nothing is copied.
 
 ```sh
 ./build.sh                      # assembleRelease

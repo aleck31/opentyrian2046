@@ -267,7 +267,7 @@ FILE * dir_fopen_die(const char *dir, const char *file, const char *mode)
 		_fprintf(stderr, "error: failed to open '%s': %s\n", file, strerror(errno));
 #endif
 		_fprintf(stderr, "error: One or more of the required Tyrian " TYRIAN_VERSION " data files could not be found.\n"
-		                "       Please read the README file.\n");
+		                "       Please read README.md.\n");
 		JE_tyrianHalt(1);
 	}
 

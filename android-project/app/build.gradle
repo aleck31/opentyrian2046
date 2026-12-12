@@ -16,8 +16,8 @@ android {
         // Android 9 (32-bit TV/projector boxes) and newer
         minSdkVersion 28
         targetSdkVersion 35
-        versionCode 4
-        versionName "1.3.0"
+        versionCode 5
+        versionName "1.3.1"
         buildConfigField "boolean", "DEV_HARNESS", project.hasProperty('devHarness') ? "true" : "false"
         externalNativeBuild {
             ndkBuild {
@@ -80,12 +80,12 @@ android {
 
 // The resource pack holds all game content; the development tools build it from the Tyrian 2000 data.
 def packChoice = project.findProperty('pack')?.toString()
-def packFile = packChoice != null ? file(packChoice) : rootProject.file('../.dev/assets/tyrian2046.pak')
+def packFile = packChoice != null ? file(packChoice) : rootProject.file('../data/tyrian2046.pak')
 
 tasks.register('stageTyrianData', Sync) {
     description = "Stage the resource pack and the font notices as APK assets."
     doFirst {
-        if (!packFile.isFile()) throw new GradleException("Missing resource pack: ${packFile}; build it from the Tyrian 2000 data or pass -Ppack=FILE.")
+        if (!packFile.isFile()) throw new GradleException("Missing resource pack: ${packFile}; put tyrian2046.pak in data/ or pass -Ppack=FILE.")
     }
     from(packFile) { rename { 'tyrian2046.pak' } }
     from(rootProject.file('../assets/i18n/licenses')) { into 'i18n/licenses' }

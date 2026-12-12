@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+## v1.3.1 — 2026-12-12
+
+These changes are relative to v1.3.0.
+
 ### Changed
 
 - In 2 Player Arcade, player 2's RB switches the sidekicks instead of the rear gun, so they switch without lifting the thumb off A. LB still switches the rear gun, and Y no longer does anything there.
