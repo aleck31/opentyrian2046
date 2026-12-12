@@ -4917,19 +4917,22 @@ void joystick_player_buttons(int j)
 	pause_pressed |= pad->action_pressed[JOY_PAUSE];
 }
 
-void joystick_switch_presses(JE_byte playerNum, const bool guns[2], bool sidekicks)
+void joystick_switch_presses(JE_byte playerNum, const bool shoulders[2], bool y)
 {
-	// LB switches the front gun and RB the rear; in two-player games either switches the player's own gun.
-	if ((guns[FRONT_WEAPON] || guns[REAR_WEAPON]) && arcade_weapon_rules() && !isNetworkGame)
+	// One player: LB switches the front gun, RB the rear and Y the sidekicks. Two players: LB switches the player's own
+	// gun; player 1's RB does too, and player 2's RB switches the sidekicks, which are player 2's. Y does nothing there.
+	bool gun[2] = { shoulders[0], shoulders[1] }, sidekicks = y;
+	if (twoPlayerMode)
 	{
-		if (twoPlayerMode)
-			switch_gun_weapon(playerNum == 1 ? FRONT_WEAPON : REAR_WEAPON);
-		else
-			for (uint port = 0; port < 2; ++port)
-				if (guns[port])
-					switch_gun_weapon(port);
+		const uint own = playerNum == 1 ? FRONT_WEAPON : REAR_WEAPON;
+		gun[own] = shoulders[0] || (playerNum == 1 && shoulders[1]);
+		gun[1 - own] = false;
+		sidekicks = playerNum == 2 && shoulders[1];
 	}
-	// Y switches the sidekicks, which are player 2's in two-player games.
+	if (arcade_weapon_rules() && !isNetworkGame)
+		for (uint port = 0; port < 2; ++port)
+			if (gun[port])
+				switch_gun_weapon(port);
 	if (sidekicks && arcade_sidekick_rules() && (!twoPlayerMode || playerNum == 2))
 		switch_sidekicks();
 }

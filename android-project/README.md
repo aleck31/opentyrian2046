@@ -25,7 +25,6 @@ An APK signed with a different key (for example an upstream release) has to be u
 
 ## Controllers
 
-- Only devices with sticks count as joysticks. TV remotes and keypads act as keyboards, so two gamepads are Joystick 1 and Joystick 2.
+- Only gamepads SDL recognises count as joysticks. TV remotes and keypads act as keyboards, so two gamepads are Joystick 1 and Joystick 2.
 - Joysticks are re-detected when one connects or disconnects, including a pad that wakes from sleep.
-- Gamepads: A fires, B changes fire mode, LB and RB fire the sidekicks, Back opens the in-game menu and Start pauses. In menus, A and Start confirm and B and Back go back. Assignments saved with the old default, which put pause on the Guide button that Android TV keeps, switch to this layout; custom ones stay.
-- A new 2-player arcade game gives player 1 Joystick 1 and player 2 Joystick 2. A player whose joystick isn't connected gets the keyboard (the remote), or the mouse when the other player has the keyboard. Saved games that hold the old keyboard-and-mouse default switch to the joysticks.
+- Gamepads use the button layout and the two-player device rules in the top-level README's [Controllers](../README.md#new-settings-and-controls) notes. Assignments that still hold an earlier version's defaults switch to that layout, and saved games that hold the old keyboard-and-mouse default switch to the joysticks; custom assignments stay.

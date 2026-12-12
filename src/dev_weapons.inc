@@ -287,10 +287,16 @@ static void weapon_test_sidekicks(void)
 	weapon_expect(player2_sidekicks(1, 102) && sidekick_series((const Uint8[3][2]){ { 1, 102 }, { 4, 101 }, { 2, 101 } }),
 	              "a remembered series' capsule brings it back at its level");
 	const bool no_guns[2] = { false, false };
+	const bool lb[2] = { true, false }, rb[2] = { false, true };
 	joystick_switch_presses(1, no_guns, true);
-	weapon_expect(player2_sidekicks(1, 102), "player 1's Y switches nothing in two-player games");
 	joystick_switch_presses(2, no_guns, true);
-	weapon_expect(player2_sidekicks(4, 101), "player 2's Y switches player 2's sidekicks");
+	weapon_expect(player2_sidekicks(1, 102), "Y switches nothing in two-player games");
+	joystick_switch_presses(1, rb, false);
+	weapon_expect(player2_sidekicks(1, 102), "player 1's RB leaves player 2's sidekicks");
+	joystick_switch_presses(2, rb, false);
+	weapon_expect(player2_sidekicks(4, 101), "player 2's RB switches player 2's sidekicks");
+	joystick_switch_presses(2, lb, false);
+	weapon_expect(player2_sidekicks(4, 101), "player 2's LB leaves the sidekicks");
 
 	// The memory goes into the save and comes back with it.
 	saveLevel = 3;
@@ -337,10 +343,10 @@ static void weapon_test_sidekicks(void)
 		record_demo = rule == 0;
 		isNetworkGame = rule == 1;
 		weapon_capsule(2, 32001);
-		joystick_switch_presses(2, no_guns, true);
+		joystick_switch_presses(2, rb, false);
 		weapon_expect(!arcade_sidekick_rules() && player2_sidekicks(1, 101) &&
 		              sidekick_series((const Uint8[3][2]){ { 2, 101 }, { 1, 102 }, { 0, 0 } }),
-		              rule == 0 ? "recordings keep the original sidekicks and Y" : "network games keep the original sidekicks and Y");
+		              rule == 0 ? "recordings keep the original sidekicks and RB" : "network games keep the original sidekicks and RB");
 		weapon_capsule(2, 32002);
 	}
 	record_demo = false;
@@ -416,6 +422,11 @@ static void weapon_test_run(void)
 	weapon_expect(player[1].items.weapon[REAR_WEAPON].id == 7 && weapon_memory(REAR_WEAPON, 7, 15, 0) &&
 	              switch_gun_weapon(REAR_WEAPON) && player[1].items.weapon[REAR_WEAPON].id == 15 &&
 	              player[0].items.weapon[REAR_WEAPON].id == 0, "player 2 switches the rear gun");
+	const bool lb[2] = { true, false }, rb[2] = { false, true };
+	joystick_switch_presses(2, rb, false);
+	weapon_expect(player[1].items.weapon[REAR_WEAPON].id == 15, "player 2's RB leaves the rear gun");
+	joystick_switch_presses(2, lb, false);
+	weapon_expect(player[1].items.weapon[REAR_WEAPON].id == 7, "player 2's LB switches the rear gun");
 
 	// The memory goes into the save and comes back with it; a new game clears it.
 	saveLevel = 3;

@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- In 2 Player Arcade, player 2's RB switches the sidekicks instead of the rear gun, so they switch without lifting the thumb off A. LB still switches the rear gun, and Y no longer does anything there.
+
 ### Fixed
 
 - Episode 3 lists five datacubes before Savara Y, one more than the game holds; the fifth no longer writes past the datacube list into other game state.

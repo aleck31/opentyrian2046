@@ -178,7 +178,8 @@ typedef struct
 RememberedSidekicks;
 extern RememberedSidekicks sidekick_memory[3];
 
-// The arcade weapon rules outside network games: the sidekicks are remembered and Y switches them.
+// The arcade weapon rules outside network games: the sidekicks are remembered, and Y switches them in one-player games
+// and player 2's RB in two-player games.
 bool arcade_sidekick_rules(void);
 // A sidekick capsule of this type for the sidekick owner: both of player 1's sides, or player 2's series, which goes up
 // a level when it is the current one.
