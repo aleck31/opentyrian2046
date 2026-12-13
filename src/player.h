@@ -83,6 +83,7 @@ typedef struct
 	uint weapon_mode;
 	uint superbombs;
 	uint purple_balls_needed;
+	uint rear_balls_needed;   // one player under the arcade rules: purple-ball worth the rear gun needs for its next level
 	
 	int x, y;
 	int old_x[20], old_y[20];
@@ -134,6 +135,8 @@ static inline bool all_players_alive(void)
 }
 
 void calc_purple_balls_needed(Player *);
+// A level start or respawn restarts the rear gun's capsule progress, as it does the purple balls'.
+void reset_rear_balls(Player *);
 bool power_up_weapon(Player *, uint port);
 void handle_got_purple_ball(Player *);
 

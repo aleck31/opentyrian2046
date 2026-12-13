@@ -3658,6 +3658,7 @@ redo:
 					reallyEndLevel = false;
 					shotMultiPos[playerNum_-1] = 0;
 					calc_purple_balls_needed(this_player);
+					reset_rear_balls(this_player);
 					twoPlayerLinked = false;
 					if (galagaMode)
 						twoPlayerMode = false;

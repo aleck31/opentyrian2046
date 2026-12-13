@@ -30,12 +30,18 @@
 
 Player player[2];
 
+static const uint purple_balls_required[12] = { 1, 1, 2, 4, 8, 12, 16, 20, 25, 30, 40, 50 };
+
 void calc_purple_balls_needed(Player *this_player)
 {
-	static const uint purple_balls_required[12] = { 1, 1, 2, 4, 8, 12, 16, 20, 25, 30, 40, 50 };
 	const uint port = this_player->is_dragonwing ? REAR_WEAPON : FRONT_WEAPON;
 
 	this_player->purple_balls_needed = purple_balls_required[this_player->items.weapon[port].power];
+}
+
+void reset_rear_balls(Player *this_player)
+{
+	this_player->rear_balls_needed = purple_balls_required[this_player->items.weapon[REAR_WEAPON].power];
 }
 
 bool power_up_weapon(Player *this_player, uint port)
@@ -48,6 +54,8 @@ bool power_up_weapon(Player *this_player, uint port)
 		shotMultiPos[port] = 0; // TODO: should be part of Player structure
 		
 		calc_purple_balls_needed(this_player);
+		if (port == REAR_WEAPON)
+			reset_rear_balls(this_player);
 	}
 	else  // cash consolation prize
 	{
@@ -86,12 +94,48 @@ static void remember_weapon(uint port, Uint8 weapon)
 	weapons[0] = weapon;
 }
 
+static uint main_gun(const Player *this_player)
+{
+	return this_player->is_dragonwing ? REAR_WEAPON : FRONT_WEAPON;
+}
+
+// Under the arcade weapon rules a capsule of the gun's current weapon is worth this many purple balls.
+enum { CAPSULE_PURPLE_BALLS = 4 };
+
+// The balls go into the gun's progress, and those past a level count toward the next. At the top level the capsule gives
+// the cash prize instead.
+static void take_capsule_balls(Player *this_player, uint port)
+{
+	Uint8 *const power = &this_player->items.weapon[port].power;
+	if (*power >= 11)
+	{
+		power_up_weapon(this_player, port);
+		return;
+	}
+	for (uint b = 0; b < CAPSULE_PURPLE_BALLS && *power < 11; ++b)
+	{
+		if (port == main_gun(this_player))
+			handle_got_purple_ball(this_player);
+		else if (this_player->rear_balls_needed > 1)
+			--this_player->rear_balls_needed;
+		else
+		{
+			// One player's rear gun: its level doesn't restart the front gun's purple balls.
+			++*power;
+			shotMultiPos[port] = 0;
+			reset_rear_balls(this_player);
+		}
+	}
+}
+
 void take_weapon_capsule(Player *this_player, uint port, Uint8 weapon, bool death_drop)
 {
 	if (arcade_weapon_rules())
 	{
-		if (death_drop || this_player->items.weapon[port].id == weapon)
+		if (death_drop)
 			power_up_weapon(this_player, port);
+		else if (this_player->items.weapon[port].id == weapon)
+			take_capsule_balls(this_player, port);
 		// The weapon it replaces stays remembered, ahead of older ones.
 		remember_weapon(port, this_player->items.weapon[port].id);
 		remember_weapon(port, weapon);
@@ -144,11 +188,6 @@ void bind_player_lives(void)
 		player[p].lives = own_count ? &player[p].arcade_lives : &player[p].items.weapon[p].power;
 		player[p].lost_level_weapon = 0;
 	}
-}
-
-static uint main_gun(const Player *this_player)
-{
-	return this_player->is_dragonwing ? REAR_WEAPON : FRONT_WEAPON;
 }
 
 // The capsule item the levels drop for a gun's weapon (value 30000 + weapon on the front gun, 31000 + on the rear one),

@@ -384,10 +384,19 @@ static void weapon_test_run(void)
 		              "a switch cycles the memory with the gun's power and the special weapon");
 	}
 
-	// The current weapon's capsule: one more power level, and 1000 more cash at the maximum.
+	// The current weapon's capsule is worth four purple balls, carried past a level, and 1000 more cash at the maximum.
+	calc_purple_balls_needed(&player[0]);
 	weapon_capsule(1, 30002);
-	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 5 && weapon_memory(FRONT_WEAPON, 2, 4, 3),
-	              "the current weapon's capsule powers it up");
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 4 && player[0].purple_balls_needed == 4 &&
+	              weapon_memory(FRONT_WEAPON, 2, 4, 3), "the current weapon's capsule adds four of level 4's eight balls");
+	weapon_capsule(1, 30002);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 5 && player[0].purple_balls_needed == 12,
+	              "a second capsule completes the level");
+	player[0].items.weapon[FRONT_WEAPON].power = 1;
+	calc_purple_balls_needed(&player[0]);
+	weapon_capsule(1, 30002);
+	weapon_expect(player[0].items.weapon[FRONT_WEAPON].power == 3 && player[0].purple_balls_needed == 3,
+	              "at level 1 a capsule's balls carry through two levels");
 	player[0].items.weapon[FRONT_WEAPON].power = 11;
 	player[0].cash = 0;
 	weapon_capsule(1, 30002);
@@ -397,6 +406,14 @@ static void weapon_test_run(void)
 	// The rear gun has its own memory; None is never remembered.
 	weapon_capsule(1, 31005);
 	weapon_capsule(1, 31006);
+	// Its capsules fill its own progress and leave the front gun's purple balls.
+	player[0].items.weapon[REAR_WEAPON].power = 2;
+	reset_rear_balls(&player[0]);
+	const uint front_balls = player[0].purple_balls_needed;
+	weapon_capsule(1, 31006);
+	weapon_expect(player[0].items.weapon[REAR_WEAPON].power == 3 && player[0].rear_balls_needed == 2 &&
+	              player[0].purple_balls_needed == front_balls, "one player's rear capsule fills the rear gun's own progress");
+	player[0].items.weapon[REAR_WEAPON].power = 1;
 	weapon_expect(weapon_memory(REAR_WEAPON, 6, 5, 0) && switch_gun_weapon(REAR_WEAPON) &&
 	              player[0].items.weapon[REAR_WEAPON].id == 5, "the rear gun remembers and switches on its own");
 

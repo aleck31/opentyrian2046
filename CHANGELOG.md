@@ -4,6 +4,10 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- In 1 Player Arcade, 2 Player Arcade and Super Tyrian, a capsule of a gun's current weapon is worth four purple balls instead of a whole level, so later levels take more capsules: one capsule lifts a level 1 gun to level 3, and level 10 to 11 takes ten. A one-player rear gun keeps its own count. The capsule a death drops still gives the lost level back.
+
 ## v1.3.1 — 2026-12-12
 
 These changes are relative to v1.3.0.

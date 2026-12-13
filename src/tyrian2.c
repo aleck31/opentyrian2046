@@ -1217,7 +1217,10 @@ start_level_first:
 	linkGunDirec = M_PI;
 
 	for (uint i = 0; i < COUNTOF(player); ++i)
+	{
 		calc_purple_balls_needed(&player[i]);
+		reset_rear_balls(&player[i]);
+	}
 
 	damageRate = 2;  /*Normal Rate for Collision Damage*/
 
