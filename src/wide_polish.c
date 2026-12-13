@@ -210,6 +210,11 @@ void pickup_glows_tick(void)
 	++glow_clock;
 }
 
+bool death_drop_lit(void)
+{
+	return glow_clock / 6 % 2;
+}
+
 enum { PAD = GLOW_REACH, CELL_W = 24, CELL_H = 28, GLOW_CACHE = 32 };
 enum { GRID_W = 2 * CELL_W + 2 * PAD, GRID_H = 2 * CELL_H + 2 * PAD };
 

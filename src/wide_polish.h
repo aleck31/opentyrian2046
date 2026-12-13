@@ -33,6 +33,10 @@ void pickup_glows_classify(void);
 void pickup_glows_tick(void);
 void pickup_glow_draw(SDL_Surface *surface, int x, int y, unsigned int enemy_type, bool large, const Sprite2_array *sheet,
                       unsigned int index, const RenderImage *piece);
+// A death's capsule (drop_lost_level) flashes so it stands out: lit, DEATH_DROP_FLASH brightness steps up, for half of
+// every 12 gameplay ticks. Display only.
+enum { DEATH_DROP_FLASH = 6 };
+bool death_drop_lit(void);
 // Drops a consumed glow command's reference to its cached field.
 typedef struct GlowMask GlowMask;
 void pickup_glow_release(GlowMask *mask);

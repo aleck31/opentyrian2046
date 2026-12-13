@@ -245,6 +245,8 @@ inline static void blit_enemy(SDL_Surface *surface, unsigned int i, signed int x
 
 	if (enemy[i].filter != 0)
 		blit_sprite2_filter(surface, x, y, *enemy[i].sprite2s, index, enemy[i].filter);
+	else if (enemy[i].death_drop && death_drop_lit())
+		blit_sprite2_shade(surface, x, y, *enemy[i].sprite2s, index, DEATH_DROP_FLASH);
 	else
 		blit_sprite2(surface, x, y, *enemy[i].sprite2s, index);
 }

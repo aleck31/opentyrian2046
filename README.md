@@ -15,7 +15,7 @@ It runs on Android 9 and newer (armeabi-v7a, arm64-v8a), including 32-bit Androi
 ## Changes to play
 
 - **Pickups** are collected as soon as their pixels touch the ship. Static pickups glow in the colour of their kind: red armour, gold cash, orange superbombs, blue capsules and a colour-cycling glow for specials. In two-player games a capsule only one player can collect shows "1P" or "2P".
-- **Lives.** In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each player starts with 3 lives and keeps up to 9. The front power capsule gives player 1 a life and the rear one player 2, and brings that player back when they are out. A death costs a life and one level of the main gun, which drops as a capsule to collect again; the last life keeps its level.
+- **Lives.** In 1 Player Arcade, 2 Player Arcade and Super Tyrian, each player starts with 3 lives and keeps up to 9. The front power capsule gives player 1 a life and the rear one player 2, and brings that player back when they are out. A death costs a life and one level of the main gun, which drops as a flashing capsule to collect again; the last life keeps its level.
 - **Weapon memory.** In the same modes each gun remembers its last three weapons and the sidekicks their last three sets, switched with the gamepad buttons below; a capsule of the current weapon counts as four purple balls toward its next level.
 - **Difficulty** in the full game and the arcade modes rises with progress through each episode instead of with the score: one step after 20%, 50% and 85% of its normal levels. 2 Player Arcade starts at the chosen difficulty with enemies 20% tougher.
 - **Docking.** In 2 Player Arcade the ships dock only when player 1 holds LT as they touch.
