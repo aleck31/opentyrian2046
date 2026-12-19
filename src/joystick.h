@@ -81,7 +81,7 @@ typedef struct
 	int analog_direction[JOY_DIRECTIONS];
 	bool direction[JOY_DIRECTIONS], direction_pressed[JOY_DIRECTIONS]; // (_pressed, for emulating key presses)
 
-	bool confirm, cancel;
+	bool confirm, cancel, remove;
 	bool action[JOY_ACTIONS], action_pressed[JOY_ACTIONS];
 
 	Uint32 joystick_delay;

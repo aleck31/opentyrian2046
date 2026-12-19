@@ -1356,6 +1356,20 @@ void JE_itemScreen(void)
 				}
 				break;
 
+			case MENU_ACTION_DELETE:
+				if (curMenu == MENU_LOAD_SAVE)
+				{
+					// Only manual rows: AUTOSAVE is the game's, and empty rows and Exit hold nothing.
+					const SavePage page = save_page(game_mode);
+					const unsigned int row = curSel[curMenu] - 2;
+					const SaveGame *game = row < ROW_LATEST ? save_row(page, row) : NULL;
+					if (!game)
+						JE_playSampleNum(S_CLINK);
+					else if (JE_deleteRequest(game, false))
+						save_delete(page, row);
+				}
+				break;
+
 			case MENU_ACTION_UP:
 				keyboardUsed = true;
 				lastDirection = -1;
@@ -2444,6 +2458,10 @@ void JE_drawMainMenuHelpText(void)
 	{
 		memcpy(tempStr, mainMenuHelp[12-1], sizeof(tempStr));
 	}
+	else if (curMenu == MENU_LOAD_SAVE)
+	{
+		strlcpy(tempStr, "Press up or down to select a slot, X to delete its save.", sizeof(tempStr));
+	}
 	else
 	{
 		memcpy(tempStr, mainMenuHelp[17 + curMenu - 3], sizeof(tempStr));
@@ -2452,9 +2470,12 @@ void JE_drawMainMenuHelpText(void)
 	JE_textShade(VGAScreen, 10, 187, tempStr, 14, 1, DARKEN);
 }
 
-JE_boolean JE_saveRequest(const char *original, const char *savename)
+// A message box over the current screen: question, body (drawn by the caller) and OK / Cancel, answered by keys,
+// gamepad or mouse; selected starts on OK. plain draws a black panel instead of the shop's box, whose colours need the
+// shop's palette. The harness sees it as screen.
+static bool confirm_request(const char *screen, const char *question, void (*body)(const void *), const void *context, bool selected, bool plain)
 {
-	bool save_selected = true, done = false;
+	bool done = false;
 
 	JE_clearKeyboard();
 	JE_wipeKey();
@@ -2468,7 +2489,7 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 		int colC = 1;
 
 #ifdef OPENTYRIAN_DEV_HARNESS
-		dev_harness_screen_poll("save-request", 0, save_selected);
+		dev_harness_screen_poll(screen, 0, selected);
 #endif
 
 		do
@@ -2476,12 +2497,18 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 			menu_poll(true);
 			setDelay(4);
 
-			blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
-			JE_textShade(VGAScreen, 70, 66, miscText[68], 0, 5, FULL_SHADE); // Are you sure you want to save?
-			JE_textShade(VGAScreen, 74, 90, miscText[1], 12, 1, FULL_SHADE); // Save name:
-			JE_textShade(VGAScreen, 135, 90, savename, 12, 1, FULL_SHADE);
-			JE_textShade(VGAScreen, 74, 100, miscText[69], 12, 1, FULL_SHADE); // Original save:
-			JE_textShade(VGAScreen, 140, 100, original, 12, 1, FULL_SHADE);
+			if (plain)
+			{
+				fill_rectangle_xy(VGAScreen, 51, 51, 244, 154, 0);
+				JE_rectangle(VGAScreen, 50, 50, 245, 155, 13 * 16 + 8);
+				JE_textShade(VGAScreen, 70, 66, question, 15, 2, FULL_SHADE);
+			}
+			else
+			{
+				blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
+				JE_textShade(VGAScreen, 70, 66, question, 0, 5, FULL_SHADE);
+			}
+			body(context);
 
 			col += colC;
 			if (col > 8 || col < 2)
@@ -2490,12 +2517,12 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 			int temp_x, temp_c;
 
 			temp_x = 54 + 45 - (JE_textWidth(miscText[9], FONT_SHAPES) / 2);
-			temp_c = save_selected ? col - 12 : -5;
+			temp_c = selected ? col - 12 : -5;
 
 			JE_outTextAdjust(VGAScreen, temp_x, 128, miscText[9], 15, temp_c, FONT_SHAPES, true);
 
 			temp_x = 149 + 45 - (JE_textWidth(miscText[10], FONT_SHAPES) / 2);
-			temp_c = !save_selected ? col - 12 : -5;
+			temp_c = !selected ? col - 12 : -5;
 
 			JE_outTextAdjust(VGAScreen, temp_x, 128, miscText[10], 15, temp_c, FONT_SHAPES, true);
 
@@ -2522,12 +2549,12 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 			{
 				if (lastmouse_x > 56 && lastmouse_x < 142)
 				{
-					save_selected = true;
+					selected = true;
 					done = true;
 				}
 				else if (lastmouse_x > 151 && lastmouse_x < 237)
 				{
-					save_selected = false;
+					selected = false;
 					done = true;
 				}
 			}
@@ -2541,14 +2568,14 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 			{
 				case MENU_ACTION_LEFT:
 				case MENU_ACTION_RIGHT:
-					save_selected = !save_selected;
+					selected = !selected;
 					JE_playSampleNum(S_CURSOR);
 					break;
 				case MENU_ACTION_CONFIRM:
 					done = true;
 					break;
 				case MENU_ACTION_BACK:
-					save_selected = false;
+					selected = false;
 					done = true;
 					break;
 				default:
@@ -2557,7 +2584,7 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 			switch (key)
 			{
 				case SDL_SCANCODE_TAB:
-					save_selected = !save_selected;
+					selected = !selected;
 					JE_playSampleNum(S_CURSOR);
 					break;
 				default:
@@ -2566,120 +2593,54 @@ JE_boolean JE_saveRequest(const char *original, const char *savename)
 		}
 	}
 
-	JE_playSampleNum(save_selected ? S_SELECT : S_CLICK);
-	return save_selected;
+	return selected;
+}
+
+typedef struct { const char *original, *savename; } SaveRequest;
+
+static void save_request_body(const void *context)
+{
+	const SaveRequest *request = context;
+	JE_textShade(VGAScreen, 74, 90, miscText[1], 12, 1, FULL_SHADE); // Save name:
+	JE_textShade(VGAScreen, 135, 90, request->savename, 12, 1, FULL_SHADE);
+	JE_textShade(VGAScreen, 74, 100, miscText[69], 12, 1, FULL_SHADE); // Original save:
+	JE_textShade(VGAScreen, 140, 100, request->original, 12, 1, FULL_SHADE);
+}
+
+JE_boolean JE_saveRequest(const char *original, const char *savename)
+{
+	const SaveRequest request = { original, savename };
+	const bool save = confirm_request("save-request", miscText[68], save_request_body, &request, true, false); // Are you sure you want to save?
+	JE_playSampleNum(save ? S_SELECT : S_CLICK);
+	return save;
+}
+
+static void delete_request_body(const void *context)
+{
+	const SaveGame *game = context;
+	char buffer[64];
+	JE_textShade(VGAScreen, 74, 90, miscText[1], 12, 1, FULL_SHADE); // Save name:
+	JE_textShade(VGAScreen, 135, 90, game->name, 12, 1, FULL_SHADE);
+	snprintf(buffer, sizeof(buffer), "%s %s   %s %u", miscTextB[2], game->level_name, miscTextB[1], game->episode);
+	JE_textShade(VGAScreen, 74, 100, buffer, 12, 1, FULL_SHADE);
+}
+
+JE_boolean JE_deleteRequest(const SaveGame *game, bool plain)
+{
+	const bool remove = confirm_request("delete-request", "Delete this save?", delete_request_body, game, false, plain);
+	JE_playSampleNum(remove ? S_SPRING : S_CLICK);
+	return remove;
+}
+
+static void quit_request_body(const void *context)
+{
+	(void)context;
+	JE_helpBox(VGAScreen, 70, 90, miscText[30], 30);
 }
 
 JE_boolean JE_quitRequest(void)
 {
-	bool quit_selected = true, done = false;
-
-	JE_clearKeyboard();
-	JE_wipeKey();
-	wait_noinput(true, true, true);
-
-	JE_barShade(VGAScreen, 65, 55, 255, 155);
-
-	while (!done)
-	{
-		Uint8 col = 8;
-		int colC = 1;
-
-#ifdef OPENTYRIAN_DEV_HARNESS
-		dev_harness_screen_poll("quit-request", 0, quit_selected);
-#endif
-
-		do
-		{
-			menu_poll(true);
-			setDelay(4);
-
-			blit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);  // message box
-			JE_textShade(VGAScreen, 70, 66, miscText[28], 0, 5, FULL_SHADE);
-			JE_helpBox(VGAScreen, 70, 90, miscText[30], 30);
-
-			col += colC;
-			if (col > 8 || col < 2)
-				colC = -colC;
-
-			int temp_x, temp_c;
-
-			temp_x = 54 + 45 - (JE_textWidth(miscText[9], FONT_SHAPES) / 2);
-			temp_c = quit_selected ? col - 12 : -5;
-
-			JE_outTextAdjust(VGAScreen, temp_x, 128, miscText[9], 15, temp_c, FONT_SHAPES, true);
-
-			temp_x = 149 + 45 - (JE_textWidth(miscText[10], FONT_SHAPES) / 2);
-			temp_c = !quit_selected ? col - 12 : -5;
-
-			JE_outTextAdjust(VGAScreen, temp_x, 128, miscText[10], 15, temp_c, FONT_SHAPES, true);
-
-			if (has_mouse)
-			{
-				JE_mouseStart();
-				JE_showVGA();
-				JE_mouseReplace();
-			}
-			else
-			{
-				JE_showVGA();
-			}
-
-			wait_delay();
-
-			menu_poll(false);
-
-		} while (!menu_new() && !mousedown);
-
-		if (mousedown)
-		{
-			if (lastmouse_y > 123 && lastmouse_y < 149)
-			{
-				if (lastmouse_x > 56 && lastmouse_x < 142)
-				{
-					quit_selected = true;
-					done = true;
-				}
-				else if (lastmouse_x > 151 && lastmouse_x < 237)
-				{
-					quit_selected = false;
-					done = true;
-				}
-			}
-			mousedown = false;
-		}
-		else
-		{
-			// Other keys, read before an action can open another screen and leave its own key
-			const SDL_Scancode key = newkey ? lastkey_scan : SDL_SCANCODE_UNKNOWN;
-			switch (menu_action(MENU_KEYS_NAV))
-			{
-				case MENU_ACTION_LEFT:
-				case MENU_ACTION_RIGHT:
-					quit_selected = !quit_selected;
-					JE_playSampleNum(S_CURSOR);
-					break;
-				case MENU_ACTION_CONFIRM:
-					done = true;
-					break;
-				case MENU_ACTION_BACK:
-					quit_selected = false;
-					done = true;
-					break;
-				default:
-					break;
-			}
-			switch (key)
-			{
-				case SDL_SCANCODE_TAB:
-					quit_selected = !quit_selected;
-					JE_playSampleNum(S_CURSOR);
-					break;
-				default:
-					break;
-			}
-		}
-	}
+	const bool quit_selected = confirm_request("quit-request", miscText[28], quit_request_body, NULL, true, false);
 
 	JE_playSampleNum(quit_selected ? S_SPRING : S_CLICK);
 

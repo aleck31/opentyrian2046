@@ -723,7 +723,7 @@ bool JE_loadScreen(void)
 			blit_sprite2x2(VGAScreen, xRightControl, yControls, shopSpriteSheet, 281);
 
 		helpBoxColor = 15;
-		JE_helpBox(VGAScreen, 103, 182, "~Left~ or ~right~ for 1P, 2P or arcade games.", 25);
+		JE_helpBox(VGAScreen, 103, 182, "~Left~/~right~: 1P, 2P, arcade. ~X~ deletes.", 25);
 
 		if (restart)
 		{
@@ -761,6 +761,7 @@ bool JE_loadScreen(void)
 		bool leftAction = false;
 		bool rightAction = false;
 		bool action = false;
+		bool deleteAction = false;
 		bool done = false;
 
 		if (mouseMoved || newmouse)
@@ -877,6 +878,11 @@ bool JE_loadScreen(void)
 				done = true;
 				break;
 			}
+			case MENU_ACTION_DELETE:
+			{
+				deleteAction = true;
+				break;
+			}
 			default:
 				break;
 			}
@@ -916,6 +922,15 @@ bool JE_loadScreen(void)
 					return gameLoaded;
 				}
 			}
+		}
+		else if (deleteAction)
+		{
+			// Only manual rows: AUTOSAVE is the game's, and empty rows and Exit hold nothing.
+			const SaveGame *game = selectedIndex < ROW_LATEST ? save_row(playersIndex, selectedIndex) : NULL;
+			if (!game)
+				JE_playSampleNum(S_CLINK);
+			else if (JE_deleteRequest(game, true))
+				save_delete(playersIndex, selectedIndex);
 		}
 
 		if (done)

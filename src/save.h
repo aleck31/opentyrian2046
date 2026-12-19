@@ -70,6 +70,7 @@ const SaveGame *save_row(SavePage page, unsigned int row);  // NULL when the row
 void save_store(unsigned int row, const char *name);        // the game's page; a manual row also refreshes the latest row
 void save_checkpoint(void);           // level start and the 'b' savepoint: the latest row; nothing in a timed battle
 void save_load(SavePage page, unsigned int row);           // the game, its flags from the saved mode
+void save_delete(SavePage page, unsigned int row);         // empties a manual row and writes the file
 bool save_valid(const SaveGame *game);
 
 void saves_read(void);   // saves.cfg, else tyrian.sav once, else first-run defaults; a bad saves.cfg becomes saves.cfg.bad

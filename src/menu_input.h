@@ -13,6 +13,7 @@ typedef enum
 	MENU_ACTION_RIGHT,
 	MENU_ACTION_CONFIRM,
 	MENU_ACTION_BACK,
+	MENU_ACTION_DELETE,  // Delete, or a gamepad's X
 } MenuAction;
 
 // Which keyboard keys stand for actions: NAV for menus, TEXT where Space types a space, NONE where keys keep their own meaning.

@@ -42,7 +42,7 @@ It runs on Android 9 and newer (armeabi-v7a, arm64-v8a), including 32-bit Androi
 | Left Ctrl, Left Alt | Left, right sidekick; either drops a super bomb |
 | Escape, P | Menu, pause |
 
-In menus, A, Start or Enter confirm and B, Back or Escape go back; a TV remote's OK and Back work in every menu, and Back on the title quits. Setup reassigns keys and gamepad buttons. Only gamepads SDL recognises count as joysticks; remotes and keypads act as keyboards. A 2-player arcade game gives its players the connected gamepads first, then the keyboard, then the mouse, and does so again whenever a gamepad connects or disconnects. Mouse, touch and air-mouse steering keep the original gain.
+In menus, A, Start or Enter confirm and B, Back or Escape go back; on the save pages X or Delete deletes the selected save; a TV remote's OK and Back work in every menu, and Back on the title quits. Setup reassigns keys and gamepad buttons. Only gamepads SDL recognises count as joysticks; remotes and keypads act as keyboards. A 2-player arcade game gives its players the connected gamepads first, then the keyboard, then the mouse, and does so again whenever a gamepad connects or disconnects. Mouse, touch and air-mouse steering keep the original gain.
 
 ## Settings and saves
 

@@ -21,8 +21,9 @@ static const MenuTestStep menu_test_setup_walk[] = {
 	{ "title", 0, 4, SDL_SCANCODE_ESCAPE },  // Back on the title quits.
 };
 
-// A full game to the shop, Options -> Save Game: slot 1 saved with confirm, slot 2's name entry left with back; Quit
-// Game, then Load Game's first two pages.
+// A full game to the shop, Options -> Save Game: slot 1 saved with confirm and its delete request cancelled, slot 2's
+// name entry left with back; Quit Game, then Load Game's first two pages, and slot 1 deleted there: its request left
+// with back once, then confirmed.
 static const MenuTestStep menu_test_shop_walk[] = {
 	{ "title", 0, 0, SDL_SCANCODE_RETURN },
 	{ "gameplay", 0, 0, SDL_SCANCODE_RETURN },
@@ -33,6 +34,8 @@ static const MenuTestStep menu_test_shop_walk[] = {
 	{ "shop", 6, 2, SDL_SCANCODE_RETURN },          // slot 1
 	{ "name", 0, 0, SDL_SCANCODE_RETURN },
 	{ "save-request", 0, 1, SDL_SCANCODE_RETURN },  // Yes
+	{ "shop", 6, 2, SDL_SCANCODE_DELETE },          // slot 1's delete request
+	{ "delete-request", 0, 0, SDL_SCANCODE_RETURN },  // Cancel
 	{ "shop", 6, 3, SDL_SCANCODE_RETURN },          // slot 2
 	{ "name", 0, 0, SDL_SCANCODE_ESCAPE },
 	{ "shop", 6, 3, SDL_SCANCODE_ESCAPE },
@@ -42,6 +45,11 @@ static const MenuTestStep menu_test_shop_walk[] = {
 	{ "title", 0, 1, SDL_SCANCODE_RETURN },         // Load Game
 	{ "load", 0, 0, SDL_SCANCODE_RIGHT },
 	{ "load", 1, 0, SDL_SCANCODE_LEFT },
+	{ "load", 0, 0, SDL_SCANCODE_DELETE },
+	{ "delete-request", 0, 0, SDL_SCANCODE_ESCAPE },  // starts on Cancel
+	{ "load", 0, 0, SDL_SCANCODE_DELETE },
+	{ "delete-request", 0, 0, SDL_SCANCODE_RIGHT },
+	{ "delete-request", 0, 1, SDL_SCANCODE_RETURN },  // OK
 	{ "load", 0, 0, SDL_SCANCODE_ESCAPE },
 	{ "title", 0, 1, SDL_SCANCODE_ESCAPE },
 };

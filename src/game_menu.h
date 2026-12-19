@@ -21,6 +21,7 @@
 
 #include "helptext.h"
 #include "opentyr.h"
+#include "save.h"
 
 typedef JE_byte JE_MenuChoiceType[MENU_MAX];
 
@@ -50,6 +51,7 @@ void JE_doShipSpecs(void);
 void JE_drawMainMenuHelpText(void);
 JE_boolean JE_saveRequest(const char *original, const char *savename);
 JE_boolean JE_quitRequest(void);
+JE_boolean JE_deleteRequest(const SaveGame *game, bool plain);  // starts on Cancel; plain over the Load Game screen
 void JE_genItemMenu(JE_byte itemnum);
 void JE_scaleInPicture(SDL_Surface *dst, const SDL_Surface *src);
 void JE_drawScore(void);

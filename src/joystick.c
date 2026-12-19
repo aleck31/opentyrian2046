@@ -227,9 +227,10 @@ void poll_joystick(int j)
 		joystick[j].input_pressed |= joystick[j].action_pressed[d];
 	}
 
-	// In menus fire and pause confirm, change fire and menu go back: A/Start and B/Back on a gamepad
+	// In menus fire and pause confirm, change fire and menu go back, super bomb deletes: A/Start, B/Back and X on a gamepad
 	joystick[j].confirm = joystick[j].action[JOY_FIRE] || joystick[j].action[JOY_PAUSE];
 	joystick[j].cancel = joystick[j].action[JOY_CHANGE_FIRE] || joystick[j].action[JOY_MENU];
+	joystick[j].remove = joystick[j].action[JOY_SUPERBOMB];
 	
 	// if new input, reset press-repeat delay
 	if (joystick[j].input_pressed)

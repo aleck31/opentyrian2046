@@ -206,6 +206,13 @@ void save_store(unsigned int row, const char *name)
 	JE_saveConfiguration();
 }
 
+void save_delete(SavePage page, unsigned int row)
+{
+	assert(page < PAGE_COUNT && row < ROW_LATEST);
+	memset(&saves.rows[page][row], 0, sizeof(saves.rows[page][row]));
+	JE_saveConfiguration();
+}
+
 void save_checkpoint(void)
 {
 	if (game_mode == GAME_TIMED)

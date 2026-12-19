@@ -28,6 +28,8 @@ static void queue_gamepad_presses(void)
 			enqueue(MENU_ACTION_CONFIRM);
 		if (joystick[j].cancel)
 			enqueue(MENU_ACTION_BACK);
+		if (joystick[j].remove)
+			enqueue(MENU_ACTION_DELETE);
 		for (unsigned int d = 0; d < COUNTOF(directions); ++d)
 			if (joystick[j].direction_pressed[d])
 				enqueue(directions[d]);
@@ -86,6 +88,8 @@ static MenuAction key_action(SDL_Scancode key, MenuKeys keys)
 	case SDL_SCANCODE_ESCAPE:
 	case SDL_SCANCODE_AC_BACK:  // a remote's Back
 		return MENU_ACTION_BACK;
+	case SDL_SCANCODE_DELETE:
+		return keys == MENU_KEYS_NAV ? MENU_ACTION_DELETE : MENU_ACTION_NONE;
 	default:
 		return MENU_ACTION_NONE;
 	}

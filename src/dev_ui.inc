@@ -32,6 +32,7 @@ static bool front_pad_seen(SDL_Scancode key)
 	{
 	case SDL_SCANCODE_RETURN: return joystick[0].action[JOY_FIRE];
 	case SDL_SCANCODE_ESCAPE: return joystick[0].action[JOY_CHANGE_FIRE];
+	case SDL_SCANCODE_DELETE: return joystick[0].action[JOY_SUPERBOMB];
 	case SDL_SCANCODE_UP: return joystick[0].direction[0];
 	case SDL_SCANCODE_RIGHT: return joystick[0].direction[1];
 	case SDL_SCANCODE_DOWN: return joystick[0].direction[2];
@@ -40,15 +41,18 @@ static bool front_pad_seen(SDL_Scancode key)
 	}
 }
 
-// Holds a walk key on the virtual gamepad: arrows on the D-pad, Return as A, Escape as B; SDL_SCANCODE_UNKNOWN releases.
+// Holds a walk key on the virtual gamepad: arrows on the D-pad, Return as A, Escape as B, Delete as X;
+// SDL_SCANCODE_UNKNOWN releases.
 static void front_pad(SDL_Scancode key)
 {
 	const Uint8 hat = key == SDL_SCANCODE_UP ? SDL_HAT_UP : key == SDL_SCANCODE_DOWN ? SDL_HAT_DOWN :
 	                  key == SDL_SCANCODE_LEFT ? SDL_HAT_LEFT : key == SDL_SCANCODE_RIGHT ? SDL_HAT_RIGHT : SDL_HAT_CENTERED;
-	if (joysticks < 1 || (key && hat == SDL_HAT_CENTERED && key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_ESCAPE)) abort();
+	if (joysticks < 1 || (key && hat == SDL_HAT_CENTERED && key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_ESCAPE &&
+	                      key != SDL_SCANCODE_DELETE)) abort();
 	if (!SDL_SetJoystickVirtualHat(joystick[0].handle, 0, hat) ||
 	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 0, key == SDL_SCANCODE_RETURN) ||
-	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 1, key == SDL_SCANCODE_ESCAPE)) abort();
+	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 1, key == SDL_SCANCODE_ESCAPE) ||
+	    !SDL_SetJoystickVirtualButton(joystick[0].handle, 2, key == SDL_SCANCODE_DELETE)) abort();
 }
 
 static void front_start(FrontKey key, bool any)

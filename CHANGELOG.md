@@ -4,6 +4,14 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 ## Unreleased
 
+## v1.3.2 — 2026-12-19
+
+These changes are relative to v1.3.1.
+
+### Added
+
+- X on a gamepad, or Delete on a keyboard, deletes the selected save on the Load Game screen and on the Save and Load page between levels, after a confirmation that starts on Cancel. `[AUTOSAVE]` can't be deleted.
+
 ### Changed
 
 - In 1 Player Arcade, 2 Player Arcade and Super Tyrian, a capsule of a gun's current weapon is worth four purple balls instead of a whole level, so later levels take more capsules: one capsule lifts a level 1 gun to level 3, and level 10 to 11 takes ten. A one-player rear gun keeps its own count. The capsule a death drops still gives the lost level back.
