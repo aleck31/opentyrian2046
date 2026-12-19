@@ -62,6 +62,7 @@
 #include <assert.h>
 #include <ctype.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef VITA
 #include "keyboard_vita.h"
@@ -685,17 +686,23 @@ bool JE_loadScreen(void)
 
 			char buffer[64];
 
+			const int brightness = selected ? 6 : disabled ? 0 : 2;
+			const char *name = i == ROW_LATEST ? AUTOSAVE_LABEL : disabled ? miscText[2] : saveFile->name;
+			JE_textShade(VGAScreen, xMenuItemName, y, name, 13, brightness, FULL_SHADE);
+			if (i == ROW_LATEST)
+			{
+				const int right = xMenuItemName + JE_textWidth(name, TINY_FONT) - 1;
+				fill_rectangle_xy(VGAScreen, xMenuItemName - 1, y + 8, right + 1, y + 10, 0);
+				fill_rectangle_xy(VGAScreen, xMenuItemName, y + 9, right, y + 9, 13 * 16 + 9 + brightness);
+			}
+
 			if (disabled)
 			{
-				JE_textShade(VGAScreen, xMenuItemName, y, miscText[2], 13, selected ? 6 : 0, FULL_SHADE);
-
 				snprintf(buffer, sizeof(buffer), "%s -----", miscTextB[2]);
 				JE_textShade(VGAScreen, xMenuItemLastLevel, y, buffer, 5, selected ? 6 : 0, FULL_SHADE);
 			}
 			else
 			{
-				JE_textShade(VGAScreen, xMenuItemName, y, saveFile->name, 13, selected ? 6 : 2, FULL_SHADE);
-
 				snprintf(buffer, sizeof(buffer), "%s %s", miscTextB[2], saveFile->level_name);
 				JE_textShade(VGAScreen, xMenuItemLastLevel, y, buffer, 5, selected ? 6 : 2, FULL_SHADE);
 
@@ -3042,6 +3049,17 @@ bool str_pop_int(char *str, int *val)
 	return success;
 }
 
+// The name offered for a row without one: when it is saved, which the Load Game screen doesn't otherwise show.
+static void suggested_save_name(char *name, size_t size)
+{
+	time_t now = time(NULL);
+#ifdef OPENTYRIAN_DEV_HARNESS
+	if (dev_harness_seeded())
+		now = 0;  // seeded runs write the same saves
+#endif
+	strftime(name, size, "%m-%d %H:%M", localtime(&now));
+}
+
 void JE_operation(SavePage page, unsigned int row)
 {
 #ifndef __PS2__
@@ -3063,8 +3081,14 @@ void JE_operation(SavePage page, unsigned int row)
 	else if (row != ROW_LATEST)
 	{
 		const char *original = existing ? existing->name : "";
+		// A row without a name, or with a blank one, is offered a suggestion, which the first key typed replaces.
+		char suggested[15];
+		bool suggesting = original[strspn(original, " ")] == '\0';
+		if (suggesting)
+			suggested_save_name(suggested, sizeof(suggested));
+		const char *initial = suggesting ? suggested : original;
 		strlcpy(stemp, "              ", sizeof(stemp));
-		memcpy(stemp, original, strlen(original));
+		memcpy(stemp, initial, strlen(initial));
 		temp = strlen(stemp);
 		while (stemp[temp-1] == ' ' && --temp);
 
@@ -3104,8 +3128,7 @@ void JE_operation(SavePage page, unsigned int row)
 				flash = (flash == 8 * 16 + 10) ? 8 * 16 + 2 : 8 * 16 + 10;
 				temp3 = (temp3 == 6) ? 2 : 6;
 
-				strlcpy(tempStr, miscText[2-1], sizeof(tempStr));
-				strlcat(tempStr, stemp, temp);
+				snprintf(tempStr, sizeof(tempStr), "%s%.*s", miscText[2-1], (int)temp, stemp);
 				JE_outText(VGAScreen, 65, 89, tempStr, 8, 3);
 				tempW = 65 + JE_textWidth(tempStr, TINY_FONT);
 				JE_barShade(VGAScreen, tempW + 2, 90, tempW + 6, 95);
@@ -3149,6 +3172,8 @@ void JE_operation(SavePage page, unsigned int row)
 			}
 			else if (new_text)
 			{
+				if (suggesting)
+					suggesting = false, temp = 0, memset(stemp, ' ', 14);
 				for (size_t ti = 0U; last_text[ti] != '\0'; ++ti)
 				{
 					const char c = (unsigned char)last_text[ti] <= 127U ? toupper(last_text[ti]) : 0;
@@ -3183,7 +3208,12 @@ void JE_operation(SavePage page, unsigned int row)
 				{
 					case SDL_SCANCODE_BACKSPACE:
 					case SDL_SCANCODE_DELETE:
-						if (temp)
+						if (suggesting)
+						{
+							suggesting = false, temp = 0, memset(stemp, ' ', 14);
+							JE_playSampleNum(S_CLICK);
+						}
+						else if (temp)
 						{
 							temp--;
 							stemp[temp] = ' ';

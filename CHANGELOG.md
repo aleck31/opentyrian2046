@@ -8,6 +8,12 @@ This file lists the notable changes to OpenTyrian 2046. It follows the [Keep a C
 
 - In 1 Player Arcade, 2 Player Arcade and Super Tyrian, a capsule of a gun's current weapon is worth four purple balls instead of a whole level, so later levels take more capsules: one capsule lifts a level 1 gun to level 3, and level 10 to 11 takes ten. A one-player rear gun keeps its own count. The capsule a death drops still gives the lost level back.
 - The capsule a death drops flashes, so it stands out from ordinary weapon capsules.
+- Saving to a row without a name offers the time of the save (month-day hour:minute) as its name, so saves made with a gamepad, which can't type, are told apart. The first key typed replaces it.
+- The save screens show the row the game saves by itself as an underlined `[AUTOSAVE]` instead of LAST LEVEL. Save dims it and its cursor skips it, since only the game writes it.
+
+### Fixed
+
+- The name being typed when saving shows as it is typed; before, at most its first few letters showed.
 
 ## v1.3.1 — 2026-12-12
 

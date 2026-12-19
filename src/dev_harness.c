@@ -74,6 +74,7 @@ static bool i18n_fixture_input, i18n_setup_fixture, i18n_setup_ready;
 static int i18n_setup_menu, i18n_setup_selection, i18n_setup_picker, i18n_setup_value, i18n_setup_count;
 static bool fixture_i18n_setup_events(bool clear_new);
 static bool fast = false;
+static bool seeded = false;
 static int demo = 0;
 static bool selected_demo;
 static FILE *dump = NULL, *golden = NULL;
@@ -241,7 +242,7 @@ void dev_harness_init(void)
 	const char *v;
 
 	if ((v = getenv("OPENTYRIAN_SEED")) != NULL)
-		mt_srand(strtoul(v, NULL, 10));
+		mt_srand(strtoul(v, NULL, 10)), seeded = true;
 	if ((v = getenv("OPENTYRIAN_DEMO")) != NULL)
 		demo = atoi(v);
 	if ((v = getenv("OPENTYRIAN_FAST")) != NULL)
@@ -333,6 +334,11 @@ void dev_harness_demo_end(void)
 	diagnostics_report();
 	printf("dev harness: demo-end frames=%llu ticks=%llu\n", (unsigned long long)frame_number, (unsigned long long)tick_number);
 	exit(EXIT_SUCCESS);
+}
+
+bool dev_harness_seeded(void)
+{
+	return seeded;
 }
 
 bool dev_harness_fast(void)

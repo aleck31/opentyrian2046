@@ -175,6 +175,13 @@ JE_longint JE_cashLeft(void)
 	return tempL;
 }
 
+// Save skips the latest row, which only the game writes, moving the cursor on in its direction.
+static void skip_autosave_row(int direction)
+{
+	if (curMenu == MENU_LOAD_SAVE && performSave && curSel[MENU_LOAD_SAVE] == 2 + ROW_LATEST)
+		curSel[MENU_LOAD_SAVE] += direction;
+}
+
 void JE_itemScreen(void)
 {
 	bool quit = false;
@@ -369,12 +376,16 @@ void JE_itemScreen(void)
 			{
 				const SaveGame *game = x < max ? save_row(page, x - min) : NULL;
 
-				/* Highlight if current selection */
-				temp2 = (x - min + 2 == curSel[curMenu]) ? 15 : 28;
+				const bool autosave = x - min == ROW_LATEST, locked = autosave && performSave;
+
+				/* Highlight if current selection; Save dims the row it skips */
+				temp2 = (x - min + 2 == curSel[curMenu]) ? 15 : locked ? 24 : 28;
 
 				/* Write the row's name */
 				if (x == max)
 					strlcpy(tempStr, miscText[6-1], sizeof(tempStr));
+				else if (autosave)
+					strlcpy(tempStr, AUTOSAVE_LABEL, sizeof(tempStr));
 				else if (!game)
 					strlcpy(tempStr, miscText[3-1], sizeof(tempStr));
 				else
@@ -383,11 +394,13 @@ void JE_itemScreen(void)
 				int tempY = 38 + (x - min)*11;
 
 				JE_textShade(VGAScreen, 163, tempY, tempStr, temp2 / 16, temp2 % 16 - 8, DARKEN);
+				if (autosave)
+					fill_rectangle_xy(VGAScreen, 164, tempY + 8, 163 + JE_textWidth(tempStr, TINY_FONT), tempY + 8, (temp2 / 16) * 16 + SDL_min(15, 9 + temp2 % 16 - 8));
 
 				if (x < max) /* x == max is Exit */
 				{
 					/* Highlight if current selection */
-					temp2 = (x - min + 2 == curSel[curMenu]) ? 252 : 250;
+					temp2 = (x - min + 2 == curSel[curMenu]) ? 252 : locked ? 248 : 250;
 
 					if (!game)
 					{
@@ -1047,6 +1060,7 @@ void JE_itemScreen(void)
 						oldMenu = curMenu;
 						curMenu = MENU_LOAD_SAVE;
 						performSave = true;
+						skip_autosave_row(-1);
 						newPal = 1;
 						oldPal = curPal;
 					}
@@ -1352,6 +1366,7 @@ void JE_itemScreen(void)
 				curSel[curMenu]--;
 				if (curSel[curMenu] < 2)
 					curSel[curMenu] = menuChoices[curMenu];
+				skip_autosave_row(-1);
 
 				// if in front or rear weapon upgrade screen
 				if (curMenu == MENU_UPGRADE_SUB &&
@@ -1383,6 +1398,7 @@ void JE_itemScreen(void)
 				curSel[curMenu]++;
 				if (curSel[curMenu] > menuChoices[curMenu])
 					curSel[curMenu] = 2;
+				skip_autosave_row(1);
 
 				// if in front or rear weapon upgrade screen
 				if (curMenu == MENU_UPGRADE_SUB &&
@@ -2836,6 +2852,7 @@ void JE_menuFunction(JE_byte select)
 			curMenu = MENU_LOAD_SAVE;
 			performSave = true;
 			quikSave = false;
+			skip_autosave_row(-1);
 			break;
 		case 6:
 			curMenu = MENU_JOYSTICK_CONFIG;

@@ -18,6 +18,8 @@
 typedef enum { GAME_FULL, GAME_ARCADE, GAME_TWO_PLAYER, GAME_SUPER_ARCADE, GAME_SUPER_TYRIAN, GAME_TIMED, GAME_MODE_COUNT } GameMode;
 typedef enum { PAGE_FULL, PAGE_TWO_PLAYER, PAGE_ARCADE, PAGE_COUNT } SavePage;  // the Load Game page order
 enum { SAVE_ROWS = 10, ROW_LATEST = SAVE_ROWS };                                // rows 0-9 manual, row 10 latest
+// The latest row as the save screens show it, underlined, whatever name it was written with (LAST LEVEL).
+#define AUTOSAVE_LABEL "[AUTOSAVE]"
 
 typedef struct  // PlayerItems without weapon power, which SaveGame.power holds
 {

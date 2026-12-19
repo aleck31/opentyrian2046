@@ -51,7 +51,7 @@ In menus, A, Start or Enter confirm and B, Back or Escape go back; a TV remote's
 | Setup → Graphics → Haze | On | The playfield outside the classic area is drawn two brightness steps darker. |
 | Setup → Language | English | 中文 switches story briefings and datacubes to Simplified Chinese when the pack holds a translation. |
 
-The 384×216 canvas scales by whole multiples with sharp pixels; 5× fills 1920×1080. Choosing a mode with saved progress offers to resume it. `saves.cfg` keeps three Load Game pages (full game, two players, arcade) with ten named rows and a latest row each; a `tyrian.sav` from OpenTyrian2000 is imported once. A ship from the original's ship editor (`newsh$.shp`) goes in `/sdcard/Android/data/org.libsdl.opentyrian/files/`.
+The 384×216 canvas scales by whole multiples with sharp pixels; 5× fills 1920×1080. Choosing a mode with saved progress offers to resume it. `saves.cfg` keeps three Load Game pages (full game, two players, arcade) with ten named rows and an `[AUTOSAVE]` row each, which the game keeps up to date by itself; a save is named after the time it is made unless you type a name; a `tyrian.sav` from OpenTyrian2000 is imported once. A ship from the original's ship editor (`newsh$.shp`) goes in `/sdcard/Android/data/org.libsdl.opentyrian/files/`.
 
 ## Building
 

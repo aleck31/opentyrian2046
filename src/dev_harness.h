@@ -46,6 +46,7 @@ void dev_harness_level_begin(void);
 bool dev_harness_service_events(bool clear_new);
 void dev_harness_demo_end(void);
 bool dev_harness_fast(void);
+bool dev_harness_seeded(void);  // OPENTYRIAN_SEED given: also fixes the wall clock
 bool dev_harness_present(bool normal, bool capped);
 Uint32 dev_harness_ticks(void);
 void dev_harness_advance_to(Uint32 ticks);
